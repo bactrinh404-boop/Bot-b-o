@@ -15,7 +15,7 @@ def home():
     return "Bot Fishing Master Ultimate is Online!"
 
 def run_flask():
-    # Render sẽ cấp PORT qua biến môi trường, mặc định 8080 nếu chạy local
+    # Render sẽ cấp PORT qua biến môi trường
     port = int(os.environ.get("PORT", 8080))
     app.run(host='0.0.0.0', port=port)
 
@@ -24,22 +24,21 @@ def keep_alive():
     t.start()
 
 # ==========================================
-# [2] CẤU HÌNH BOT & ID
+# [2] CẤU HÌNH BOT & DANH SÁCH ADMIN
 # ==========================================
-# Lấy token từ biến môi trường (Bảo mật)
 TOKEN = os.getenv('DISCORD_TOKEN') 
 
-# ID các kênh và Admin (Thay đổi nếu cần)
-ADMIN_IDS = [ 
-    1199996452999532565,
-    1329789949372797001
+# --- DANH SÁCH ADMIN (QUAN TRỌNG) ---
+ADMIN_IDS = [
+    1199996452999532565,  # Admin 1 (Bạn)
+    1329789949372797001   # Admin 2 (Người bạn yêu cầu thêm)
 ]
+
 TY_GIA_KC = 10000000 
 ID_KENH_THONG_BAO = 1359853999976615978
 ID_KENH_CA_HIEM = 1391406922674208820
 ID_KENH_BACKUP = 1468827017393737901 
 
-# Setup Intents
 intents = discord.Intents.default()
 intents.message_content = True 
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
@@ -54,7 +53,7 @@ CODE_FILE = "giftcodes.json"
 data = {} 
 codes = {}
 
-# Hệ thống Cần câu (Cập nhật mới nhất)
+# Cần câu (Update mới nhất)
 RODS = {
     1: {"n": "🎋 Cần Tre", "price": 0, "rate": 30},
     2: {"n": "🪵 Cần Gỗ Sồi", "price": 150000, "rate": 45},
@@ -83,7 +82,7 @@ RODS = {
     25: {"n": "♾️ Cần Vô Cực", "price": 999999999999999999999, "rate": 1000},
 }
 
-# Hệ thống Địa điểm (Full Map từ bản cập nhật)
+# Địa điểm (Full Map từ bản cập nhật)
 LOCATIONS = {
     "ho_lang": {"n": "🌿 Hồ Làng", "price": 0, "diff": 0},
     "song_amazon": {"n": "🐊 Sông Amazon", "price": 2000000, "diff": 15},
@@ -116,7 +115,7 @@ LOCATIONS = {
     "coi_huyen_bi": {"n": "🧙 Cõi Huyền Bí", "price": 5000000000000000000000000, "diff": 900},
 }
 
-# Database Cá (Full list từ bản cập nhật)
+# Database Cá (Full list)
 FISH_DB = [
     {"n": "Cá Rô", "p": 3000, "loc": "ho_lang", "w": 120},
     {"n": "Cá Trê", "p": 4000, "loc": "ho_lang", "w": 90},
@@ -236,7 +235,7 @@ FISH_DB = [
     {"n": "Cá Mây Trắng", "p": 300000000000000000000, "loc": "cong_thien_duong", "w": 40},
     {"n": "Cá Thánh Ca", "p": 800000000000000000000, "loc": "cong_thien_duong", "w": 30},
     {"n": "Hộ Vệ Thiên Giới", "p": 1500000000000000000000, "loc": "cong_thien_duong", "w": 20},
-    {"n": "Cá Cánh Bạc", "p": 2500000000000000000000, "loc": "cong_thien_duong", "w": 5},
+    {"n": "Cá Cánh Bạc", "p": 250000000000000000000, "loc": "cong_thien_duong", "w": 5},
     {"n": "☁️ Tổng Lãnh Thiên Thần", "p": 3000000000000000000000, "loc": "cong_thien_duong", "w": 1},
     {"n": "Cá Quá Khứ", "p": 1000000000000000000000, "loc": "dong_thoi_gian", "w": 40},
     {"n": "Cá Hiện Tại", "p": 2500000000000000000000, "loc": "dong_thoi_gian", "w": 30},
@@ -324,7 +323,6 @@ async def load_data_from_discord():
 
     print("☁️ Đang tìm bản backup trên Discord...")
     try:
-        # Tìm trong 10 tin nhắn gần nhất
         async for message in channel.history(limit=10):
             if message.attachments:
                 for att in message.attachments:
@@ -370,14 +368,12 @@ def get_user(uid):
             "luck_end": 0 
         }
     
-    # Validate dữ liệu cũ/thiếu
     if "maps" not in data[uid] or not isinstance(data[uid]["maps"], list): 
         data[uid]["maps"] = ["ho_lang"]
     if "kc" not in data[uid]: data[uid]["kc"] = 0
     if "luck_end" not in data[uid]: data[uid]["luck_end"] = 0
     if "rod" not in data[uid]: data[uid]["rod"] = 1
     
-    # Ép kiểu cần câu về int để tránh lỗi
     try:
         data[uid]["rod"] = int(data[uid]["rod"])
     except:
@@ -509,17 +505,18 @@ class MainView(View):
 
     @discord.ui.button(label="Admin", emoji="🛠️", style=discord.ButtonStyle.danger, row=1)
     async def admin_btn(self, interaction, button):
-        if interaction.user.id != ADMIN_ID:
+        # Kiểm tra ID trong danh sách ADMIN_IDS (dùng int để chắc chắn)
+        if int(interaction.user.id) not in ADMIN_IDS:
             return await interaction.response.send_message("⛔ Bạn không phải Admin!", ephemeral=True)
         msg = "**🛠️ ADMIN MENU**\n`!giovang`, `!taocode`, `!thongbao`, `!congtien`, `!trutien`, `!setrod`"
         await interaction.response.send_message(msg, ephemeral=True)
 
 # ==========================================
-# [6] LỆNH ADMIN (QUẢN TRỊ)
+# [6] LỆNH ADMIN (QUẢN TRỊ - HỖ TRỢ ĐA ADMIN)
 # ==========================================
 @bot.command()
 async def giovang(ctx, phut: int, he_so: int):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     GOLDEN_HOUR["active"] = True
     GOLDEN_HOUR["end_time"] = time.time() + (phut * 60)
     GOLDEN_HOUR["multiplier"] = he_so
@@ -536,26 +533,26 @@ async def giovang(ctx, phut: int, he_so: int):
 
 @bot.command()
 async def taocode(ctx, ma: str, tien: int, luot: int = 999):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     codes[ma.upper()] = {"val": tien, "left": luot}
     await save_system()
     await ctx.send(f"✅ Code `{ma.upper()}`: {tien:,}$ ({luot} lượt)")
 
 @bot.command()
 async def thongbao(ctx, *, noidung: str):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     channel = bot.get_channel(ID_KENH_THONG_BAO)
     if channel:
         embed = discord.Embed(title="📢 THÔNG BÁO", description=noidung, color=0xe74c3c)
         embed.set_footer(text=f"Admin: {ctx.author.name}")
-        # Quan trọng: allowed_mentions=discord.AllowedMentions.none() để KHÔNG ping everyone dù có tag
+        # Chặn ping everyone tuyệt đối
         await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none()) 
         await ctx.send("✅ Đã gửi (Không ping everyone).")
     else: await ctx.send("❌ Không tìm thấy kênh thông báo.")
 
 @bot.command()
 async def congtien(ctx, member: discord.Member, amount: int):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
     u['money'] += amount
     await save_system()
@@ -563,7 +560,7 @@ async def congtien(ctx, member: discord.Member, amount: int):
 
 @bot.command()
 async def trutien(ctx, member: discord.Member, amount: int):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
     u['money'] -= amount
     if u['money'] < 0: u['money'] = 0
@@ -572,7 +569,7 @@ async def trutien(ctx, member: discord.Member, amount: int):
 
 @bot.command()
 async def setrod(ctx, member: discord.Member, rod_lvl: int):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
     u['rod'] = rod_lvl
     await save_system()
@@ -580,14 +577,14 @@ async def setrod(ctx, member: discord.Member, rod_lvl: int):
 
 @bot.command()
 async def check(ctx, member: discord.Member):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
     msg = f"👤 **{member.name}**\n💰 Tiền: {u['money']:,}\n🎣 Cần: {u['rod']}\n🗺️ Maps: {len(u['maps'])}"
     await ctx.send(msg)
 
 @bot.command()
 async def reset(ctx, member: discord.Member):
-    if ctx.author.id != ADMIN_IDS: return
+    if int(ctx.author.id) not in ADMIN_IDS: return
     if str(member.id) in data:
         del data[str(member.id)]
         await save_system()
@@ -875,7 +872,6 @@ async def xoso(ctx, cuoc: int, so: int):
 
 @bot.event
 async def setup_hook():
-    # Load extension nếu bạn có file fun_commands.py
     try:
         await bot.load_extension("fun_commands")
         print("✅ Đã load thành công Extension")
@@ -898,7 +894,7 @@ async def on_ready():
         print("✅ Đã bật Auto Backup")
         
     try:
-        await bot.change_presence(activity=discord.Game(name="!menu or !help | Fishing V6"))
+        await bot.change_presence(activity=discord.Game(name="!menu or !help | Fishing Ultimate"))
     except: pass
 
 if __name__ == "__main__":
