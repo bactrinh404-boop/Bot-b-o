@@ -393,47 +393,98 @@ def get_title(money):
 class HelpSelect(Select):
     def __init__(self):
         options = [
-            discord.SelectOption(label="🔰 Tân Thủ", description="Cách bắt đầu cho người mới", emoji="👶", value="newbie"),
-            discord.SelectOption(label="🎣 Kỹ Thuật Câu", description="Tỷ lệ dính cá và độ khó Map", emoji="🐟", value="fishing"),
-            discord.SelectOption(label="🛶 Hệ Thống Đảo", description="Danh sách các vùng đất và mã mua", emoji="🗺️", value="maps"),
-            discord.SelectOption(label="💰 Kinh Tế & Shop", description="Cần câu, Kim Cương và Bùa", emoji="💵", value="shop"),
-            discord.SelectOption(label="🎲 Casino & Giải Trí", description="Cách chơi các Game cá cược", emoji="🎰", value="game"),
-            discord.SelectOption(label="👑 Danh Hiệu", description="Các mốc vinh danh đại gia", emoji="🏆", value="title"),
+            discord.SelectOption(label="🔰 Người Mới", description="Hướng dẫn cơ bản để bắt đầu", emoji="👶", value="newbie"),
+            discord.SelectOption(label="📜 Danh Sách Lệnh", description="Tất cả các lệnh trong bot", emoji="💻", value="commands"),
+            discord.SelectOption(label="🎣 Cần Câu & Cá", description="Thông số cần câu và cơ chế", emoji="🐠", value="rods"),
+            discord.SelectOption(label="🗺️ Bản Đồ & Map", description="Danh sách vùng đất và giá", emoji="🌍", value="maps"),
+            discord.SelectOption(label="🎲 Casino & Game", description="Tỷ lệ cược và cách chơi", emoji="🎰", value="casino"),
+            discord.SelectOption(label="💎 Shop & Kinh Tế", description="Mua bán, giao dịch", emoji="💰", value="eco"),
         ]
-        super().__init__(placeholder="🔻 Chọn chủ đề bạn muốn tìm hiểu...", min_values=1, max_values=1, options=options)
+        super().__init__(placeholder="🔻 Chọn chủ đề bạn cần giúp đỡ...", min_values=1, max_values=1, options=options)
 
     async def callback(self, interaction: discord.Interaction):
         val = self.values[0]
-        embed = discord.Embed(color=0x3498db)
-        if val == "newbie":
-            embed.title = "🔰 HƯỚNG DẪN CHO TÂN THỦ"
-            embed.description = (
-                "Chào mừng bạn đến với **Fishing Master**!\n\n"
-                "**• Bước 1:** Sử dụng lệnh `!cau` để bắt đầu câu cá tại Hồ Làng (miễn phí).\n"
-                "**• Bước 2:** Sau khi câu được cá, dùng `!banca` để đổi lấy tiền mặt.\n"
-                "**• Bước 3:** Dùng tiền để `!muacan` (tăng tỷ lệ dính cá) hoặc `!mua [tên_map]` để đi đến các vùng đất mới với loài cá đắt tiền hơn."
-            )
-        elif val == "fishing":
-            embed.title = "🎣 CƠ CHẾ CÂU CÁ"
-            embed.description = (
-                "Tỷ lệ thành công = **(Sức mạnh Cần) - (Độ khó Map)**\n\n"
-                "• Map càng xa xôi (Vũ trụ, Địa ngục) thì độ khó càng cao.\n"
-                "• Nếu Cần yếu hơn Map, tỷ lệ câu trúng sẽ cực thấp (2%).\n"
-                "• Dùng **Bùa May Mắn** để tăng tỷ lệ gặp cá hiếm."
-            )
-        elif val == "maps":
-            embed.title = "🗺️ HỆ THỐNG ĐẢO"
-            embed.description = "Gõ `!maps` để xem danh sách đầy đủ.\nDùng `!mua [mã]` để mở khóa map mới."
-        elif val == "shop":
-            embed.title = "💰 SHOP"
-            embed.description = "`!muacan`, `!muakc`, `!muabua`"
-        elif val == "game":
-            embed.title = "🎲 CASINO"
-            embed.description = "`!taixiu`, `!baucua`, `!slot`, `!xoso`"
-        elif val == "title":
-            embed.title = "👑 DANH HIỆU"
-            embed.description = "Danh hiệu sẽ tự động cập nhật khi bạn đạt mốc tiền yêu cầu."
+        embed = discord.Embed(color=0x2f3136)
         
+        if val == "newbie":
+            embed.title = "🔰 HƯỚNG DẪN TÂN THỦ"
+            embed.description = (
+                "Chào mừng bạn đến với **Fishing Master Ultimate**! Hãy làm theo các bước sau để trở thành tỷ phú:\n\n"
+                "**Bước 1: Khởi đầu**\n"
+                "• Gõ lệnh `!cau` để câu cá tại **Hồ Làng** (Miễn phí).\n"
+                "• Gõ `!bag` để xem túi cá bạn vừa câu được.\n\n"
+                "**Bước 2: Kiếm tiền**\n"
+                "• Gõ `!banca` để bán hết cá trong túi lấy tiền.\n"
+                "• Dùng tiền đó để nâng cấp cần câu `!muacan`.\n\n"
+                "**Bước 3: Mở rộng**\n"
+                "• Khi đủ tiền, mua map mới bằng lệnh `!mua [mã_map]`.\n"
+                "• Map càng đắt, cá càng giá trị nhưng khó câu hơn (Cần phải xịn!).\n\n"
+                "**Mẹo:** Canh **Giờ Vàng** để bán cá giá cao gấp đôi!"
+            )
+            embed.set_thumbnail(url="https://cdn-icons-png.flaticon.com/512/3063/3063822.png")
+
+        elif val == "commands":
+            embed.title = "📜 DANH SÁCH LỆNH ĐẦY ĐỦ"
+            embed.add_field(name="🎮 Gameplay", value=(
+                "`!menu` - Xem thông tin cá nhân & Menu chính\n"
+                "`!cau [map]` - Câu cá (Mặc định: ho_lang)\n"
+                "`!banca` - Bán tất cả cá trong túi\n"
+                "`!bag` - Xem túi đồ\n"
+                "`!maps` - Xem danh sách bản đồ\n"
+                "`!muacan` - Nâng cấp cần câu tiếp theo\n"
+                "`!mua [mã]` - Mua bản đồ mới\n"
+                "`!top` - Xem bảng xếp hạng đại gia\n"
+                "`!pay @user [tiền]` - Chuyển tiền cho người khác"
+            ), inline=False)
+            embed.add_field(name="🎲 Giải Trí", value=(
+                "`!taixiu [tiền] [tai/xiu]` - Chơi Tài Xỉu\n"
+                "`!baucua [tiền] [bầu/cua/...]` - Chơi Bầu Cua\n"
+                "`!slot [tiền]` - Quay số Slot Machine\n"
+                "`!xoso [tiền] [00-99]` - Đánh lô trúng x70"
+            ), inline=False)
+            embed.add_field(name="🔧 Hệ Thống", value=(
+                "`!help` - Mở menu hướng dẫn này\n"
+                "`!code [mã]` - Nhập Giftcode\n"
+                "`!muakc [số_lượng]` - Mua Kim Cương\n"
+                "`!muabua [số_luợng]` - Mua bùa may mắn"
+            ), inline=False)
+
+        elif val == "rods":
+            embed.title = "🎣 THÔNG SỐ CẦN CÂU"
+            embed.description = "Cần câu quyết định tỷ lệ dính cá. **Rate** càng cao, câu càng dễ trúng ở Map khó."
+            # Hiển thị 10 cần đầu tiên tượng trưng để đỡ dài, hoặc list dạng rút gọn
+            txt = ""
+            for i in range(1, 12): # Show 11 cần đầu
+                r = RODS[i]
+                txt += f"**Lv{i}. {r['n']}**\n└ 💰 {r['price']:,}$ | 🎯 Rate: {r['rate']}\n"
+            txt += "...(Và còn nhiều cần cấp thần thoại phía sau)"
+            embed.add_field(name="📋 Danh sách Cần (Cơ bản)", value=txt, inline=False)
+
+        elif val == "maps":
+            embed.title = "🗺️ HỆ THỐNG BẢN ĐỒ"
+            embed.description = "Mỗi map có độ khó (**Diff**) riêng. Nếu `Rate Cần < Diff Map` thì tỷ lệ câu trúng chỉ là **2%**."
+            txt = ""
+            count = 0
+            for k, v in LOCATIONS.items():
+                if count < 10: # Show 10 map đầu
+                    txt += f"**{v['n']}** (`{k}`)\n└ 💰 {v['price']:,}$ | 💀 Diff: {v['diff']}\n"
+                    count += 1
+            txt += f"...(Tổng cộng {len(LOCATIONS)} bản đồ đa vũ trụ)"
+            embed.add_field(name="🌍 Các vùng đất khởi đầu", value=txt, inline=False)
+
+        elif val == "casino":
+            embed.title = "🎲 SÒNG BẠC HOÀNG GIA"
+            embed.add_field(name="🔴 Tài Xỉu", value="• Tỷ lệ 1:1\n• Tổng 3 xúc xắc: 3-10 (Xỉu), 11-18 (Tai)", inline=True)
+            embed.add_field(name="🎰 Slot Machine", value="• 3 hình giống nhau: x10\n• 2 hình giống nhau: x2", inline=True)
+            embed.add_field(name="🦐 Bầu Cua", value="• Đoán trúng 1 con: x1\n• Trúng 2 con: x2...", inline=True)
+            embed.add_field(name="🎟️ Xổ Số", value="• Chọn số 00-99\n• Trúng nhận **x70** lần cược", inline=True)
+
+        elif val == "eco":
+            embed.title = "💎 KINH TẾ & SHOP"
+            embed.add_field(name="💵 Tiền (Money)", value="Dùng để mua Cần, Map và chơi Casino. Kiếm bằng cách bán cá.", inline=False)
+            embed.add_field(name="💎 Kim Cương (KC)", value=f"Tiền tệ cao cấp. Giá quy đổi: **1 KC = {TY_GIA_KC:,}$**.", inline=False)
+            embed.add_field(name="🔮 Bùa May Mắn", value="Tăng tỷ lệ gặp cá hiếm (x2 weight) trong 5 phút. Giá mua bằng Kim Cương.", inline=False)
+
         await interaction.response.edit_message(embed=embed, view=self.view)
 
 class HelpView(View):
@@ -457,7 +508,7 @@ class MainView(View):
         next_rod_id = current_rod_id + 1
         if next_rod_id in RODS:
             rod_info = RODS[next_rod_id]
-            rod_text = f"🪝 **{rod_info['n']}**\n💰 Giá: {rod_info['price']:,}$"
+            rod_text = f"🪝 **{rod_info['n']}**\n💰 Giá: {rod_info['price']:,}$ | 🎯 Rate: +{rod_info['rate']}"
         else:
             rod_text = "✨ Bạn đã Max Cấp!"
         embed.add_field(name="🎣 Nâng Cấp Cần", value=rod_text, inline=False)
@@ -470,7 +521,7 @@ class MainView(View):
             if k not in user_maps:
                 map_text += f"• `{k}`: {v['n']} - 💰 {v['price']:,}$\n"
                 count += 1
-                if count >= 3: # Chỉ hiện 3 map gợi ý
+                if count >= 3: 
                     map_text += "...(Gõ `!maps` để xem thêm)"
                     break
         if not map_text: map_text = "✅ Đã sở hữu tất cả!"
@@ -485,7 +536,7 @@ class MainView(View):
         for i, (uid, info) in enumerate(sorted_users, 1):
             icon = "🥇" if i==1 else "🥈" if i==2 else "🥉" if i==3 else f"#{i}"
             desc += f"{icon} **{info['name']}**: {info['money']:,}$ - *{get_title(info['money'])}*\n"
-        embed = discord.Embed(title="🏆 BẢNG XẾP HẠNG", description=desc, color=0xffd700)
+        embed = discord.Embed(title="🏆 BẢNG XẾP HẠNG ĐẠI GIA", description=desc, color=0xffd700)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @discord.ui.button(label="Túi Đồ", emoji="🎒", style=discord.ButtonStyle.secondary, row=1)
@@ -493,19 +544,23 @@ class MainView(View):
         u = get_user(interaction.user.id)
         if not u['bag']: return await interaction.response.send_message("Túi trống!", ephemeral=True)
         count = {}
-        for f in u['bag']: count[f['n']] = count.get(f['n'], 0) + 1
-        msg = "\n".join([f"🐟 {k} x{v}" for k,v in count.items()])
+        total_val = 0
+        for f in u['bag']: 
+            count[f['n']] = count.get(f['n'], 0) + 1
+            total_val += f['p']
+        
+        msg = f"💰 **Tổng giá trị:** {total_val:,}$\n\n"
+        msg += "\n".join([f"🐟 {k} x{v}" for k,v in count.items()])
         if len(msg) > 1900: msg = msg[:1900] + "\n... (Hãy bán bớt)"
-        await interaction.response.send_message(embed=discord.Embed(title="🎒 Túi Cá", description=msg), ephemeral=True)
+        await interaction.response.send_message(embed=discord.Embed(title="🎒 TÚI CÁ CỦA BẠN", description=msg, color=0xe67e22), ephemeral=True)
 
     @discord.ui.button(label="Giải Trí", emoji="🎲", style=discord.ButtonStyle.success, row=1)
     async def game_btn(self, interaction, button):
-        msg = "**🎲 GAME CASINO**\n`!taixiu`, `!baucua`, `!xoso`, `!slot`"
-        await interaction.response.send_message(embed=discord.Embed(title="🎲 MENU GAME", description=msg, color=0xe91e63), ephemeral=True)
+        msg = "**🎲 GAME CASINO**\n`!taixiu [tiền] [tai/xiu]`\n`!baucua [tiền] [con]`\n`!xoso [tiền] [số]`\n`!slot [tiền]`"
+        await interaction.response.send_message(embed=discord.Embed(title="🎲 MENU GIẢI TRÍ", description=msg, color=0xe91e63), ephemeral=True)
 
     @discord.ui.button(label="Admin", emoji="🛠️", style=discord.ButtonStyle.danger, row=1)
     async def admin_btn(self, interaction, button):
-        # Kiểm tra ID trong danh sách ADMIN_IDS (dùng int để chắc chắn)
         if int(interaction.user.id) not in ADMIN_IDS:
             return await interaction.response.send_message("⛔ Bạn không phải Admin!", ephemeral=True)
         msg = "**🛠️ ADMIN MENU**\n`!giovang`, `!taocode`, `!thongbao`, `!congtien`, `!trutien`, `!setrod`"
@@ -597,25 +652,47 @@ async def reset(ctx, member: discord.Member):
 async def menu(ctx):
     u = get_user(ctx.author.id) 
     u['name'] = ctx.author.name 
-    rod_id = int(u.get('rod', 1)) 
-    rod_info = RODS.get(rod_id, {"n": f"Cần Cấp {rod_id}"})
     
-    embed = discord.Embed(title="🎣 FISHING MASTER", color=0x2ecc71)
+    # Lấy thông tin cần
+    rod_id = int(u.get('rod', 1)) 
+    rod_info = RODS.get(rod_id, {"n": f"Cần Cấp {rod_id}", "rate": 0})
+    
+    # Tính toán tiến độ map
+    total_maps = len(LOCATIONS)
+    user_maps_count = len(u.get('maps', []))
+    map_progress = int((user_maps_count / total_maps) * 100)
+    progress_bar = "▓" * (map_progress // 10) + "░" * (10 - (map_progress // 10))
+
+    embed = discord.Embed(title=f"🎣 DASHBOARD CÁ NHÂN", description=f"Chào mừng **{ctx.author.name}** trở lại đại dương!", color=0x2ecc71)
+    
     if ctx.author.display_avatar:
         embed.set_thumbnail(url=ctx.author.display_avatar.url)
 
-    embed.add_field(name="👤 Hồ Sơ", value=f"💵 Tiền: **{u['money']:,}$**\n💎 KC: **{u['kc']:,}**\n🎣 Cần: **{rod_info['n']}**", inline=True)
-    embed.add_field(name="🏆 Danh Hiệu", value=f"**{get_title(u['money'])}**", inline=True)
+    # Cột 1: Tài chính
+    embed.add_field(name="💳 Tài Chính", value=f"💵 **{u['money']:,}$**\n💎 **{u['kc']:,} KC**", inline=True)
+    
+    # Cột 2: Cần câu
+    embed.add_field(name="🎣 Trang Bị", value=f"**{rod_info['n']}**\n🎯 Rate: {rod_info['rate']}", inline=True)
+    
+    # Cột 3: Túi
+    embed.add_field(name="🎒 Hành Trang", value=f"{len(u['bag'])} con cá", inline=True)
 
-    if GOLDEN_HOUR["active"]:
-        embed.add_field(name="🌟 SỰ KIỆN", value=f"🔥 **X{GOLDEN_HOUR['multiplier']}** giá trị cá bán ra!", inline=False)
+    # Hàng 2: Map & Danh hiệu
+    embed.add_field(name="🗺️ Khám Phá Thế Giới", value=f"{progress_bar} {map_progress}%\n(Sở hữu {user_maps_count}/{total_maps} bản đồ)", inline=False)
+    
+    embed.add_field(name="🏆 Danh Hiệu Cao Quý", value=f"👑 **{get_title(u['money'])}**", inline=False)
 
-    embed.set_footer(text="Chọn nút bên dưới 👇")
+    # Hàng 3: Sự kiện
+    event_status = "Đang diễn ra! (x{} tiền)".format(GOLDEN_HOUR['multiplier']) if GOLDEN_HOUR["active"] else "Không có sự kiện."
+    embed.add_field(name="🕒 Trạng Thái Server", value=f"🔥 Giờ Vàng: {event_status}", inline=False)
+
+    embed.set_footer(text="Fishing Master Ultimate • Sử dụng các nút bên dưới để thao tác nhanh 👇")
     await ctx.send(embed=embed, view=MainView(ctx))
 
 @bot.command()
 async def help(ctx):
-    embed = discord.Embed(title="📖 CẨM NANG NGƯ DÂN", description="Chọn chủ đề bên dưới:", color=0x00a8ff)
+    embed = discord.Embed(title="📖 CẨM NANG NGƯ DÂN TOÀN THƯ", description="Hãy chọn một chủ đề bên dưới để xem hướng dẫn chi tiết:", color=0x00a8ff)
+    embed.set_image(url="https://media.discordapp.net/attachments/1199996452999532565/1329789949372797001/banner_fishing.png?ex=67c5e200&is=67c49080&hm=80a0a0a0") # Ví dụ placeholder banner
     await ctx.send(embed=embed, view=HelpView())
 
 @bot.command()
@@ -685,7 +762,7 @@ async def maps(ctx):
     temp = "**🗺️ DANH SÁCH BẢN ĐỒ**\n"
     for k, v in LOCATIONS.items():
         status = "✅" if k in user_maps else f"💰 {v['price']:,}$"
-        line = f"`{k}` : {v['n']} ({status})\n"
+        line = f"`{k}` : {v['n']} (Diff: {v['diff']}) - {status}\n"
         if len(temp) + len(line) > 1900:
             chunks.append(temp)
             temp = line
