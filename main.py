@@ -1069,7 +1069,7 @@ if __name__ == "__main__":
             bot.run(TOKEN)
         except Exception as e:
             print(f"Lỗi khởi động: {e}")
-                  if __name__ == "__main__":
+if __name__ == "__main__":
     # Chạy Bot Discord trong một luồng (Thread) riêng
     t = threading.Thread(target=run_bot)
     t.start()
