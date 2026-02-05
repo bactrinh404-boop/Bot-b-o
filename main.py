@@ -1,7 +1,7 @@
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks # Thêm tasks để backup tự động
 from discord.ui import View, Button, Select
-import random, json, os, asyncio, time
+import random, json, os, asyncio, time, io
 from threading import Thread
 from flask import Flask
 
@@ -13,7 +13,9 @@ def home():
     return "Bot Fishing Master Ultimate is Online!"
 
 def run_flask():
-    app.run(host='0.0.0.0', port=8080)
+    # Render yêu cầu dùng PORT từ môi trường
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host='0.0.0.0', port=port)
 
 def keep_alive():
     t = Thread(target=run_flask)
@@ -21,20 +23,66 @@ def keep_alive():
 
 # --- CẤU HÌNH BOT ---
 TOKEN = os.getenv('DISCORD_TOKEN') 
-# Nếu chạy máy cá nhân thì thay dòng trên bằng: TOKEN = "TOKEN_CUA_BAN"
-
 ADMIN_ID = 1199996452999532565
 TY_GIA_KC = 10000000 
 ID_KENH_THONG_BAO = 1359853999976615978
 ID_KENH_CA_HIEM = 1391406922674208820
-
+ID_KENH_BACKUP = 1468827017393737901 # Kênh bạn đã cấp
 
 intents = discord.Intents.default()
 intents.message_content = True 
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
+# --- [ PHẦN DỮ LIỆU THÊM VÀO ] ---
+data_memory = {}
+
+async def load_data_from_discord():
+    global data_memory
+    await bot.wait_until_ready()
+    channel = bot.get_channel(ID_KENH_BACKUP)
+    if not channel:
+        print("❌ Không tìm thấy kênh Backup!")
+        return
+    try:
+        async for message in channel.history(limit=10):
+            if message.attachments:
+                for att in message.attachments:
+                    if att.filename == "fishing_v6_data.json":
+                        content = await att.read()
+                        data_memory = json.loads(content.decode('utf-8'))
+                        print("✅ Đã khôi phục dữ liệu từ Discord!")
+                        return
+    except Exception as e:
+        print(f"Lỗi load data: {e}")
+
+async def save_data_to_discord():
+    channel = bot.get_channel(ID_KENH_BACKUP)
+    if not channel: return
+    try:
+        json_data = json.dumps(data_memory, indent=4, ensure_ascii=False)
+        file_bytes = io.BytesIO(json_data.encode('utf-8'))
+        file_discord = discord.File(file_bytes, filename="fishing_v6_data.json")
+        await channel.send(f"🔄 **Auto Backup:** {time.ctime()}", file=file_discord)
+    except Exception as e:
+        print(f"Lỗi save data: {e}")
+
+# Tự động backup mỗi 10 phút cho an toàn
+@tasks.loop(minutes=10)
+async def auto_backup():
+    await save_data_to_discord()
+
+# --- [ KẾT THÚC PHẦN DỮ LIỆU ] ---
+
+@bot.event
+async def on_ready():
+    print(f'Bot đã đăng nhập: {bot.user}')
+    await load_data_from_discord() # Tải data khi vừa mở máy
+    if not auto_backup.is_running():
+        auto_backup.start()
+
+# Giữ nguyên các phần code DB_FILE và CODE_FILE cũ của bạn bên dưới
 DB_FILE = "fishing_v6_data.json"
-CODE_FILE = "giftcodes.json"
+CODE_FILE = "giftcodes.json
 
 # --- [2] DỮ LIỆU GAME (ĐÃ MỞ RỘNG) ---
 GOLDEN_HOUR = {"active": False, "end_time": 0, "multiplier": 1}
