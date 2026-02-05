@@ -1068,4 +1068,12 @@ if __name__ == "__main__":
             TOKEN = os.getenv('DISCORD_TOKEN') 
             bot.run(TOKEN)
         except Exception as e:
-            print(f"Lỗi khởi động: {e}")
+            print(f"Lỗi khởi động: {e}"
+                  if __name__ == "__main__":
+    # Chạy Bot Discord trong một luồng (Thread) riêng
+    t = threading.Thread(target=run_bot)
+    t.start()
+    
+    # Chạy Flask ở luồng chính để Render giữ kết nối
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host='0.0.0.0', port=port)
