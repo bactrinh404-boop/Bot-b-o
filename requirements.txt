@@ -1,3 +1,6 @@
 discord.py
 flask
 cloudscraper
+g4f
+curl_cffi
+aiohttp
