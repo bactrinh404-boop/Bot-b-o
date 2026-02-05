@@ -82,7 +82,7 @@ async def on_ready():
 
 # Giữ nguyên các phần code DB_FILE và CODE_FILE cũ của bạn bên dưới
 DB_FILE = "fishing_v6_data.json"
-CODE_FILE = "giftcodes.json
+CODE_FILE = "giftcodes.json"
 
 # --- [2] DỮ LIỆU GAME (ĐÃ MỞ RỘNG) ---
 GOLDEN_HOUR = {"active": False, "end_time": 0, "multiplier": 1}
