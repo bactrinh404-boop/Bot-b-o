@@ -1037,25 +1037,44 @@ async def xoso(ctx, cuoc: int, so: int):
     await ctx.send(embed=embed)
 
 # ==========================================
-# [9] CHẠY BOT
+# [9] CHẠY BOT (ĐÃ SỬA ĐỂ BẮT LỖI)
 # ==========================================
 
 @bot.event
 async def on_ready():
-    print(f'✅ KẾT NỐI THÀNH CÔNG: {bot.user}')
+    print(f'🚀 THÀNH CÔNG: Bot đã Online với tên {bot.user}')
 
 async def main():
-    async with bot:
-        # Chạy Web song song với Bot
-        keep_alive() 
-        # Thử đăng nhập
-        if TOKEN is None:
-            print("❌ LỖI: Chưa có DISCORD_TOKEN trong Environment Variables")
-            return
-        try:
+    # 1. Chạy Flask web trước
+    print("🌐 Đang khởi tạo Flask...")
+    keep_alive()
+    
+    # 2. Kiểm tra Token
+    if not TOKEN:
+        print("❌ LỖI NGHIÊM TRỌNG: Biến 'DISCORD_TOKEN' đang trống! Kiểm tra lại tab Environment trên Render.")
+        return
+
+    # 3. Khởi động Bot
+    print(f"🤖 Đang kết nối Discord với Token: {TOKEN[:10]}***")
+    try:
+        async with bot:
+            # Load extension nếu có
+            try:
+                # Nếu bạn đã xóa file fun_commands.py thì dòng này sẽ báo lỗi, 
+                # nhưng nó nằm trong try-except nên bot vẫn sẽ chạy tiếp.
+                await bot.load_extension("fun_commands")
+            except Exception as e:
+                print(f"ℹ️ Lưu ý: Không load được extension (Có thể do bạn đã xóa file): {e}")
+            
+            # Cài đặt dữ liệu
+            load_local_db()
+            
+            # Chạy chính thức
             await bot.start(TOKEN)
-        except Exception as e:
-            print(f"❌ LỖI ĐĂNG NHẬP DISCORD: {e}")
+    except discord.errors.LoginFailure:
+        print("❌ LỖI: Token Discord không hợp lệ hoặc đã bị Reset. Hãy lấy Token mới!")
+    except Exception as e:
+        print(f"❌ LỖI PHÁT SINH KHI CHẠY BOT: {e}")
 
 if __name__ == "__main__":
     asyncio.run(main())
