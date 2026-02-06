@@ -1,10 +1,30 @@
 import discord
 from discord.ext import commands, tasks
 from discord.ui import View, Select, Button
-import random, json, os, asyncio, time, io
+import random
+import json
+import os
+import asyncio
+import time
+import io
+import aiohttp 
 from threading import Thread
 from flask import Flask
+from datetime import datetime
 
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0.3 Safari/605.1.15",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:89.0) Gecko/20100101 Firefox/89.0",
+]
+
+def get_headers():
+    return {
+        "User-Agent": random.choice(USER_AGENTS),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "Connection": "keep-alive"
+    }
+    
 # ==========================================
 # [1] CẤU HÌNH SERVER & FLASK (KEEP ALIVE)
 # ==========================================
@@ -407,6 +427,16 @@ TITLES = [
 # ==========================================
 # [4] HỆ THỐNG QUẢN LÝ DỮ LIỆU & BACKUP
 # ==========================================
+async def safe_send(ctx, content=None, embed=None, view=None):
+    try:
+        await ctx.send(content=content, embed=embed, view=view)
+    except discord.HTTPException as e:
+        if e.status == 429:
+            await asyncio.sleep(3)
+            await ctx.send(content=content, embed=embed, view=view)
+        else:
+            print(f"Lỗi gửi tin: {e}")
+            
 def load_local_db():
     global data, codes
     if not os.path.exists(DB_FILE):
@@ -1037,34 +1067,51 @@ async def xoso(ctx, cuoc: int, so: int):
     await ctx.send(embed=embed)
 
 # ==========================================
-# [9] CHẠY BOT (ĐÃ SỬA ĐỂ BẮT LỖI)
+# [9] vòng lặp
 # ==========================================
+
+@tasks.loop(seconds=60)
+async def auto_backup():
+    """Tự động lưu file mỗi 60 giây nếu có thay đổi"""
+    global IS_DATA_DIRTY
+    if IS_DATA_DIRTY:
+        await force_save_to_disk()
+        IS_DATA_DIRTY = False
+
+@bot.event
+async def setup_hook():
+    # Khởi tạo session mạng với Header giả lập (nếu cần dùng request)
+    bot.session = aiohttp.ClientSession(headers=get_headers())
 
 @bot.event
 async def on_ready():
     print(f'🚀 THÀNH CÔNG: Bot đã Online với tên {bot.user}')
+    
+    # 1. Load Data
+    load_database()
+    
+    # 2. Bắt đầu vòng lặp lưu file
+    if not auto_backup.is_running():
+        auto_backup.start()
+        print("✅ Đã bật hệ thống Auto-Save (60s)")
+    
+    # 3. Set trạng thái bot
+    await bot.change_presence(activity=discord.Game(name="Fishing Master V9 🐟"))
 
-async def main():
+# ======================================================
+# [10] chạy bot
+# ======================================================
+if __name__ == '__main__':
     keep_alive() # Chạy Flask web
+    
     if not TOKEN:
         print("❌ LỖI: Thiếu DISCORD_TOKEN trong Environment Variables!")
-        return
-    
-    async with bot:
-        # Load extension nếu bạn chưa xóa dòng này
+    else:
         try:
-            await bot.load_extension("fun_commands")
-        except:
-            pass
-            
-        print("🤖 Đang kết nối Discord...")
-        await bot.start(TOKEN)
-
-if __name__ == "__main__":
-    import asyncio
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
-    except Exception as e:
-        print(f"❌ Bot sập do lỗi: {e}")
+            asyncio.run(bot.start(TOKEN))
+        except KeyboardInterrupt:
+            # Đóng session khi tắt thủ công
+            if hasattr(bot, 'session') and not bot.session.closed:
+                asyncio.run(bot.session.close())
+        except Exception as e:
+            print(f"❌ Lỗi Critical: {e}")
