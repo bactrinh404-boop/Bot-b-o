@@ -31,7 +31,7 @@ TOKEN = os.getenv('DISCORD_TOKEN')
 # --- DANH SÁCH ADMIN (QUAN TRỌNG) ---
 ADMIN_IDS = [
     1199996452999532565,  # Admin 1 (Bạn)
-    1329789949372797001   # Admin 2 (Người bạn yêu cầu thêm)
+    1329789949372797001   # Admin 2
 ]
 
 TY_GIA_KC = 10000000 
@@ -44,7 +44,7 @@ intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 # ==========================================
-# [3] DỮ LIỆU GAME (FULL UPDATE)
+# [3] DỮ LIỆU GAME (FULL UPDATE V7)
 # ==========================================
 GOLDEN_HOUR = {"active": False, "end_time": 0, "multiplier": 1}
 DB_FILE = "fishing_v6_data.json"
@@ -53,7 +53,7 @@ CODE_FILE = "giftcodes.json"
 data = {} 
 codes = {}
 
-# Cần câu (Update mới nhất)
+# Cần câu (Update thêm 5 cần siêu cấp)
 RODS = {
     1: {"n": "🎋 Cần Tre", "price": 0, "rate": 30},
     2: {"n": "🪵 Cần Gỗ Sồi", "price": 150000, "rate": 45},
@@ -80,9 +80,15 @@ RODS = {
     23: {"n": "👾 Cần Hacker", "price": 20000000000000000000, "rate": 600},
     24: {"n": "📜 Cần Lời Phán Quyết", "price": 100000000000000000000, "rate": 750},
     25: {"n": "♾️ Cần Vô Cực", "price": 999999999999999999999, "rate": 1000},
+    # 5 Cần Mới - Cực khó để mua
+    26: {"n": "⚡ Cần Hủy Diệt", "price": 50000000000000000000000, "rate": 1150},
+    27: {"n": "🛠️ Cần Đấng Sáng Tạo", "price": 200000000000000000000000, "rate": 1350},
+    28: {"n": "🌌 Cần Đa Vũ Trụ", "price": 1000000000000000000000000, "rate": 1600},
+    29: {"n": "⚜️ Cần Omnipotent", "price": 50000000000000000000000000, "rate": 1900},
+    30: {"n": "🏁 Cần The End", "price": 9000000000000000000000000000, "rate": 2300},
 }
 
-# Địa điểm (Full Map từ bản cập nhật)
+# Địa điểm (Full Map + 5 Map mới khó kinh khủng)
 LOCATIONS = {
     "ho_lang": {"n": "🌿 Hồ Làng", "price": 0, "diff": 0},
     "song_amazon": {"n": "🐊 Sông Amazon", "price": 2000000, "diff": 15},
@@ -113,9 +119,15 @@ LOCATIONS = {
     "vuc_sau_tam_tri": {"n": "🧠 Vực Sâu Tâm Trí", "price": 200000000000000000000000, "diff": 750},
     "tan_cung_vu_tru": {"n": "🚧 Tận Cùng Vũ Trụ", "price": 1000000000000000000000000, "diff": 800},
     "coi_huyen_bi": {"n": "🧙 Cõi Huyền Bí", "price": 5000000000000000000000000, "diff": 900},
+    # 5 MAP MỚI
+    "vung_chan_khong": {"n": "🌑 Vùng Chân Không", "price": 20000000000000000000000000, "diff": 1050},
+    "dai_duong_luong_tu": {"n": "⚛️ Đại Dương Lượng Tử", "price": 100000000000000000000000000, "diff": 1250},
+    "the_gioi_gia_lap": {"n": "🧬 Thế Giới Giả Lập", "price": 800000000000000000000000000, "diff": 1500},
+    "coi_niet_ban": {"n": "☸️ Cõi Niết Bàn", "price": 5000000000000000000000000000, "diff": 1800},
+    "diem_ky_di": {"n": "⬛ Điểm Kỳ Dị Cuối Cùng", "price": 90000000000000000000000000000, "diff": 2200},
 }
 
-# Database Cá (Full list)
+# Database Cá (Full list + 25 cá mới)
 FISH_DB = [
     {"n": "Cá Rô", "p": 3000, "loc": "ho_lang", "w": 120},
     {"n": "Cá Trê", "p": 4000, "loc": "ho_lang", "w": 90},
@@ -262,6 +274,36 @@ FISH_DB = [
     {"n": "Cá Voi Cổ Đại", "p": 2500000000000000000000000, "loc": "coi_huyen_bi", "w": 20},
     {"n": "System Error 404", "p": 4000000000000000000000000, "loc": "coi_huyen_bi", "w": 5},
     {"n": "🧙 Phù Thủy Tối Thượng", "p": 5000000000000000000000000, "loc": "coi_huyen_bi", "w": 1},
+    # --- MAP: Vùng Chân Không ---
+    {"n": "Bụi Vũ Trụ", "p": 10000000000000000000000000, "loc": "vung_chan_khong", "w": 50},
+    {"n": "Cá Áp Suất", "p": 20000000000000000000000000, "loc": "vung_chan_khong", "w": 35},
+    {"n": "Cá Chân Không", "p": 50000000000000000000000000, "loc": "vung_chan_khong", "w": 10},
+    {"n": "Lỗ Hổng Không Gian", "p": 100000000000000000000000000, "loc": "vung_chan_khong", "w": 4},
+    {"n": "🌑 Thực Thể Trống Rỗng", "p": 200000000000000000000000000, "loc": "vung_chan_khong", "w": 1},
+    # --- MAP: Đại Dương Lượng Tử ---
+    {"n": "Hạt Quark", "p": 50000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 50},
+    {"n": "Cá Chồng Chập", "p": 100000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 35},
+    {"n": "Sóng Lượng Tử", "p": 200000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 10},
+    {"n": "Cá Schrödinger", "p": 500000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 4},
+    {"n": "⚛️ Quan Sát Viên", "p": 1000000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 1},
+    # --- MAP: Thế Giới Giả Lập ---
+    {"n": "Pixel Fish", "p": 500000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 50},
+    {"n": "Cá NPC", "p": 1000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 35},
+    {"n": "Code Bug", "p": 2000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 10},
+    {"n": "Glitch Fish", "p": 5000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 4},
+    {"n": "🧬 The Developer", "p": 10000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 1},
+    # --- MAP: Cõi Niết Bàn ---
+    {"n": "Cá Sen Trắng", "p": 2000000000000000000000000000, "loc": "coi_niet_ban", "w": 50},
+    {"n": "Cá Thanh Tịnh", "p": 5000000000000000000000000000, "loc": "coi_niet_ban", "w": 35},
+    {"n": "Linh Hồn Giác Ngộ", "p": 10000000000000000000000000000, "loc": "coi_niet_ban", "w": 10},
+    {"n": "Cá Bát Nhã", "p": 20000000000000000000000000000, "loc": "coi_niet_ban", "w": 4},
+    {"n": "☸️ Đức Phật Biển", "p": 50000000000000000000000000000, "loc": "coi_niet_ban", "w": 1},
+    # --- MAP: Điểm Kỳ Dị Cuối Cùng ---
+    {"n": "Cá Alpha", "p": 50000000000000000000000000000, "loc": "diem_ky_di", "w": 50},
+    {"n": "Cá Omega", "p": 100000000000000000000000000000, "loc": "diem_ky_di", "w": 35},
+    {"n": "Sự Kết Thúc", "p": 200000000000000000000000000000, "loc": "diem_ky_di", "w": 10},
+    {"n": "Thực Tại Cuối Cùng", "p": 500000000000000000000000000000, "loc": "diem_ky_di", "w": 4},
+    {"n": "⬛ THE SINGULARITY", "p": 999999999999999999999999999999, "loc": "diem_ky_di", "w": 1},
 ]
 
 TITLES = [
@@ -289,6 +331,7 @@ TITLES = [
     (500000000000000000000, "Bất Tử"),
     (1000000000000000000000, "Toàn Năng"),
     (100000000000000000000000, "System Admin"), 
+    (10000000000000000000000000000, "The One Above All"), 
 ]
 
 # ==========================================
@@ -503,7 +546,7 @@ class MainView(View):
         u = get_user(user_id)
         embed = discord.Embed(title="🛒 CỬA HÀNG NHANH", color=0xf1c40f)
         
-        # Cần câu
+        # Cần câu (Logic tự động lấy ID tiếp theo, bao gồm cả 5 cần mới)
         current_rod_id = int(u.get('rod', 1)) 
         next_rod_id = current_rod_id + 1
         if next_rod_id in RODS:
@@ -763,6 +806,7 @@ async def maps(ctx):
     for k, v in LOCATIONS.items():
         status = "✅" if k in user_maps else f"💰 {v['price']:,}$"
         line = f"`{k}` : {v['n']} (Diff: {v['diff']}) - {status}\n"
+        # Chia nhỏ tin nhắn nếu quá dài
         if len(temp) + len(line) > 1900:
             chunks.append(temp)
             temp = line
