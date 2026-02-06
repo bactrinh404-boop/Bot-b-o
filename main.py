@@ -1042,22 +1042,20 @@ async def xoso(ctx, cuoc: int, so: int):
 
 @bot.event
 async def on_ready():
-    print(f'✅ Bot đã đăng nhập: {bot.user}')
-    load_local_db()
-    await load_data_from_discord()
-    if not auto_backup.is_running():
-        auto_backup.start()
-        print("✅ Đã bật Auto Backup")
-    try:
-        await bot.change_presence(activity=discord.Game(name="!menu or !help | V9 Hybrid Econ"))
-    except: pass
+    print(f'✅ KẾT NỐI THÀNH CÔNG: {bot.user}')
+
+async def main():
+    async with bot:
+        # Chạy Web song song với Bot
+        keep_alive() 
+        # Thử đăng nhập
+        if TOKEN is None:
+            print("❌ LỖI: Chưa có DISCORD_TOKEN trong Environment Variables")
+            return
+        try:
+            await bot.start(TOKEN)
+        except Exception as e:
+            print(f"❌ LỖI ĐĂNG NHẬP DISCORD: {e}")
 
 if __name__ == "__main__":
-    if not TOKEN:
-        print("❌ Lỗi: Chưa có DISCORD_TOKEN trong Environment Variable!")
-    else:
-        keep_alive()
-        try:
-            bot.run(TOKEN)
-        except Exception as e:
-            print(f"Lỗi khởi động: {e}")
+    asyncio.run(main())
