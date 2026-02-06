@@ -1045,36 +1045,26 @@ async def on_ready():
     print(f'🚀 THÀNH CÔNG: Bot đã Online với tên {bot.user}')
 
 async def main():
-    # 1. Chạy Flask web trước
-    print("🌐 Đang khởi tạo Flask...")
-    keep_alive()
-    
-    # 2. Kiểm tra Token
+    keep_alive() # Chạy Flask web
     if not TOKEN:
-        print("❌ LỖI NGHIÊM TRỌNG: Biến 'DISCORD_TOKEN' đang trống! Kiểm tra lại tab Environment trên Render.")
+        print("❌ LỖI: Thiếu DISCORD_TOKEN trong Environment Variables!")
         return
-
-    # 3. Khởi động Bot
-    print(f"🤖 Đang kết nối Discord với Token: {TOKEN[:10]}***")
-    try:
-        async with bot:
-            # Load extension nếu có
-            try:
-                # Nếu bạn đã xóa file fun_commands.py thì dòng này sẽ báo lỗi, 
-                # nhưng nó nằm trong try-except nên bot vẫn sẽ chạy tiếp.
-                await bot.load_extension("fun_commands")
-            except Exception as e:
-                print(f"ℹ️ Lưu ý: Không load được extension (Có thể do bạn đã xóa file): {e}")
+    
+    async with bot:
+        # Load extension nếu bạn chưa xóa dòng này
+        try:
+            await bot.load_extension("fun_commands")
+        except:
+            pass
             
-            # Cài đặt dữ liệu
-            load_local_db()
-            
-            # Chạy chính thức
-            await bot.start(TOKEN)
-    except discord.errors.LoginFailure:
-        print("❌ LỖI: Token Discord không hợp lệ hoặc đã bị Reset. Hãy lấy Token mới!")
-    except Exception as e:
-        print(f"❌ LỖI PHÁT SINH KHI CHẠY BOT: {e}")
+        print("🤖 Đang kết nối Discord...")
+        await bot.start(TOKEN)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import asyncio
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    except Exception as e:
+        print(f"❌ Bot sập do lỗi: {e}")
