@@ -992,7 +992,27 @@ async def xoso(ctx, cuoc: int, so: int):
 # ==========================================
 # [9] CHẠY BOT
 # ==========================================
+@bot.event
+async def on_command_error(ctx, error):
+    # Kiểm tra nếu lỗi là do đang trong thời gian chờ (Cooldown)
+    if isinstance(error, commands.CommandOnCooldown):
+        # Lấy số giây còn lại và làm tròn
+        seconds = round(error.retry_after, 1)
+        
+        # Gửi thông báo cho người chơi
+        embed = discord.Embed(
+            title="⏳ Bình tĩnh nào!",
+            description=f"Bạn đang câu quá nhanh! Hãy nghỉ ngơi một chút.\nBạn có thể tiếp tục sau **{seconds} giây** nữa.",
+            color=0xffcc00 # Màu vàng cảnh báo
+        )
+        embed.set_footer(text=f"Người thực hiện: {ctx.author.name}")
+        
+        await ctx.send(embed=embed, delete_after=5) # Thông báo sẽ tự xóa sau 5 giây để tránh rác kênh
+        return
 
+    # Nếu là các lỗi khác (như thiếu quyền, sai lệnh) thì in ra console để bạn biết
+    print(f"Lỗi không xác định: {error}")
+    
 @bot.event
 async def setup_hook():
     try:
