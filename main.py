@@ -743,9 +743,6 @@ async def help(ctx):
 @commands.cooldown(1, 10, commands.BucketType.user) # 1 lần sử dụng mỗi 10 giây trên mỗi user
 async def cau(ctx, noi: str = "ho_lang"):
     u = get_user(ctx.author.id)
-    # ... (giữ nguyên logic câu cá bên dưới)
-async def cau(ctx, noi: str = "ho_lang"):
-    u = get_user(ctx.author.id)
     loc = noi.lower()
     if loc not in LOCATIONS: return await ctx.send("❌ Sai tên map! Gõ `!maps` để xem list.")
     if loc not in u['maps']: return await ctx.send(f"🔒 Bạn chưa mua map `{loc}`!")
