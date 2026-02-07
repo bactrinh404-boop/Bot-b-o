@@ -740,7 +740,7 @@ async def help(ctx):
     await ctx.send(embed=embed, view=HelpView())
 
 @bot.command()
-@commands.cooldown(1, 10, commands.BucketType.user) # 1 lần sử dụng mỗi 10 giây trên mỗi user
+@commands.cooldown(1, 6, commands.BucketType.user) # 1 lần sử dụng mỗi 10 giây trên mỗi user
 async def cau(ctx, noi: str = "ho_lang"):
     u = get_user(ctx.author.id)
     loc = noi.lower()
