@@ -1231,6 +1231,18 @@ async def setup_hook():
         print(f"⚠️ Không tìm thấy hoặc lỗi extension fun_commands (Có thể bỏ qua): {e}")
 
 @bot.event
+async def setup_hook(self):
+        # Đây là dòng lệnh LIÊN KẾT với file minigame.py
+        try:
+            await self.load_extension('minigame')
+            print("✅ Đã liên kết thành công file minigame.py")
+        except Exception as e:
+            print(f"❌ Lỗi khi liên kết file: {e}")
+
+        # Đồng bộ lệnh Slash (/)
+        await self.tree.sync()
+    
+@bot.event
 async def on_ready():
     print(f'✅ Bot đã đăng nhập: {bot.user}')
     
