@@ -1229,19 +1229,18 @@ async def setup_hook():
     except Exception as e:
         print(f"⚠️ Không tìm thấy hoặc lỗi extension fun_commands (Có thể bỏ qua): {e}")
 
-# Đổi 'self' thành 'bot' và bỏ decorator nếu không ở trong class
-async def setup_hook():
-    try:
-        # Thay 'self' bằng biến 'bot' mà bạn đã khởi tạo bên trên
-        await bot.load_extension('minigame')
-        print("✅ Đã liên kết thành công file minigame.py")
-    except Exception as e:
-        print(f"❌ Lỗi khi liên kết file: {e}")
+async def setup_hook(self):
+        try:
+            # Load file minigame.py (phải có hàm async def setup(bot) ở file đó)
+            await self.load_extension('minigame')
+            print("✅ Đã liên kết thành công file minigame.py")
+        except Exception as e:
+            print(f"❌ Lỗi khi liên kết file: {e}")
 
-    await bot.tree.sync()
-
-# Gán hàm này vào bot của bạn
-bot.setup_hook = setup_hook
+        # Đồng bộ lệnh Slash (/)
+        print("Wait... đang đồng bộ lệnh Slash...")
+        await self.tree.sync()
+        print("✅ Đã đồng bộ lệnh Slash thành công!")
     
 @bot.event
 async def on_ready():
