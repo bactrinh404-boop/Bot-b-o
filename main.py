@@ -6,15 +6,16 @@ from threading import Thread
 from flask import Flask
 
 # ==========================================
-# [1] CẤU HÌNH SERVER & FLASK
+# [1] CẤU HÌNH SERVER & FLASK (KEEP ALIVE)
 # ==========================================
 app = Flask('')
 
 @app.route('/')
 def home():
-    return "Bot Fishing Master Ultimate V8 is Online!"
+    return "Bot Fishing Master Ultimate is Online!"
 
 def run_flask():
+    # Render sẽ cấp PORT qua biến môi trường
     port = int(os.environ.get("PORT", 8080))
     app.run(host='0.0.0.0', port=port)
 
@@ -23,12 +24,13 @@ def keep_alive():
     t.start()
 
 # ==========================================
-# [2] CẤU HÌNH BOT
+# [2] CẤU HÌNH BOT & DANH SÁCH ADMIN
 # ==========================================
 TOKEN = os.getenv('DISCORD_TOKEN') 
 
+# --- DANH SÁCH ADMIN (QUAN TRỌNG) ---
 ADMIN_IDS = [
-    1199996452999532565,  
+    1199996452999532565,  # Admin 1 (Bạn)
     1329789949372797001,
     1437696600918196256
 ]
@@ -43,7 +45,7 @@ intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 # ==========================================
-# [3] DỮ LIỆU GAME (FULL 50 RODS - 54 MAPS - ALL FISH)
+# [3] DỮ LIỆU GAME (FULL UPDATE V7)
 # ==========================================
 GOLDEN_HOUR = {"active": False, "end_time": 0, "multiplier": 1}
 DB_FILE = "fishing_v6_data.json"
@@ -52,7 +54,7 @@ CODE_FILE = "giftcodes.json"
 data = {} 
 codes = {}
 
-# --- FULL 50 CẦN CÂU ---
+# Cần câu (Update thêm 5 cần siêu cấp)
 RODS = {
     1: {"n": "🎋 Cần Tre", "price": 0, "rate": 30},
     2: {"n": "🪵 Cần Gỗ Sồi", "price": 150000, "rate": 45},
@@ -79,37 +81,16 @@ RODS = {
     23: {"n": "👾 Cần Hacker", "price": 20000000000000000000, "rate": 600},
     24: {"n": "📜 Cần Lời Phán Quyết", "price": 100000000000000000000, "rate": 750},
     25: {"n": "♾️ Cần Vô Cực", "price": 999999999999999999999, "rate": 1000},
+    # 5 Cần Mới - Cực khó để mua
     26: {"n": "⚡ Cần Hủy Diệt", "price": 50000000000000000000000, "rate": 1150},
     27: {"n": "🛠️ Cần Đấng Sáng Tạo", "price": 200000000000000000000000, "rate": 1350},
     28: {"n": "🌌 Cần Đa Vũ Trụ", "price": 1000000000000000000000000, "rate": 1600},
     29: {"n": "⚜️ Cần Omnipotent", "price": 50000000000000000000000000, "rate": 1900},
     30: {"n": "🏁 Cần The End", "price": 9000000000000000000000000000, "rate": 2300},
-    # 20 Cần Mới (Siêu Cấp)
-    31: {"n": "🪐 Cần Hành Tinh", "price": 50000000000000000000000000000, "rate": 2600},
-    32: {"n": "☄️ Cần Siêu Tân Tinh", "price": 200000000000000000000000000000, "rate": 2900},
-    33: {"n": "🔮 Cần Tiên Tri", "price": 800000000000000000000000000000, "rate": 3200},
-    34: {"n": "🛡️ Cần Hộ Mệnh", "price": 3000000000000000000000000000000, "rate": 3500},
-    35: {"n": "🎭 Cần Nhân Bản", "price": 10000000000000000000000000000000, "rate": 3800},
-    36: {"n": "🕹️ Cần Glitch", "price": 50000000000000000000000000000000, "rate": 4200},
-    37: {"n": "🧬 Cần DNA Vũ Trụ", "price": 200000000000000000000000000000000, "rate": 4600},
-    38: {"n": "⛓️ Cần Phong Ấn", "price": 800000000000000000000000000000000, "rate": 5000},
-    39: {"n": "🗝️ Cần Chìa Khóa Vàng", "price": 3000000000000000000000000000000000, "rate": 5400},
-    40: {"n": "🗄️ Cần Database", "price": 10000000000000000000000000000000000, "rate": 5800},
-    41: {"n": "💻 Cần Lập Trình Viên", "price": 50000000000000000000000000000000000, "rate": 6300},
-    42: {"n": "🤖 Cần AI Siêu Việt", "price": 200000000000000000000000000000000000, "rate": 6800},
-    43: {"n": "☁️ Cần Cloud Server", "price": 800000000000000000000000000000000000, "rate": 7300},
-    44: {"n": "🐍 Cần Python", "price": 3000000000000000000000000000000000000, "rate": 7800},
-    45: {"n": "🐧 Cần Linux", "price": 10000000000000000000000000000000000000, "rate": 8300},
-    46: {"n": "📡 Cần Mạng Lưới", "price": 50000000000000000000000000000000000000, "rate": 8800},
-    47: {"n": "👑 Cần Admin", "price": 200000000000000000000000000000000000000, "rate": 9300},
-    48: {"n": "🔨 Cần Ban Hammer", "price": 800000000000000000000000000000000000000, "rate": 9800},
-    49: {"n": "🌌 Cần Overlord", "price": 5000000000000000000000000000000000000000, "rate": 10500},
-    50: {"n": "💠 Cần Source Code", "price": 9999999999999999999999999999999999999999, "rate": 12000},
 }
 
-# --- FULL DANH SÁCH BẢN ĐỒ (CŨ + 20 MỚI) ---
+# Địa điểm (Full Map + 5 Map mới khó kinh khủng)
 LOCATIONS = {
-    # 34 Map Cũ
     "ho_lang": {"n": "🌿 Hồ Làng", "price": 0, "diff": 0},
     "song_amazon": {"n": "🐊 Sông Amazon", "price": 2000000, "diff": 15},
     "bien_sau": {"n": "⚓ Biển Sâu", "price": 20000000, "diff": 30},
@@ -139,38 +120,16 @@ LOCATIONS = {
     "vuc_sau_tam_tri": {"n": "🧠 Vực Sâu Tâm Trí", "price": 200000000000000000000000, "diff": 750},
     "tan_cung_vu_tru": {"n": "🚧 Tận Cùng Vũ Trụ", "price": 1000000000000000000000000, "diff": 800},
     "coi_huyen_bi": {"n": "🧙 Cõi Huyền Bí", "price": 5000000000000000000000000, "diff": 900},
+    # 5 MAP MỚI
     "vung_chan_khong": {"n": "🌑 Vùng Chân Không", "price": 20000000000000000000000000, "diff": 1050},
     "dai_duong_luong_tu": {"n": "⚛️ Đại Dương Lượng Tử", "price": 100000000000000000000000000, "diff": 1250},
     "the_gioi_gia_lap": {"n": "🧬 Thế Giới Giả Lập", "price": 800000000000000000000000000, "diff": 1500},
     "coi_niet_ban": {"n": "☸️ Cõi Niết Bàn", "price": 5000000000000000000000000000, "diff": 1800},
     "diem_ky_di": {"n": "⬛ Điểm Kỳ Dị Cuối Cùng", "price": 90000000000000000000000000000, "diff": 2200},
-    
-    # 20 MAP MỚI
-    "vung_ngoai_le": {"n": "🚫 Vùng Ngoại Lệ", "price": 200000000000000000000000000000, "diff": 2500},
-    "khe_nut_khong_gian": {"n": "⚡ Khe Nứt Không Gian", "price": 500000000000000000000000000000, "diff": 2800},
-    "the_gioi_guong": {"n": "🪞 Thế Giới Gương", "price": 1000000000000000000000000000000, "diff": 3100},
-    "lanh_dia_chua": {"n": "🏛️ Lãnh Địa Của Chúa", "price": 5000000000000000000000000000000, "diff": 3400},
-    "thu_vien_akasha": {"n": "📚 Thư Viện Akasha", "price": 20000000000000000000000000000000, "diff": 3700},
-    "tang_thu_100": {"n": "🗼 Tầng Thứ 100 Aincrad", "price": 80000000000000000000000000000000, "diff": 4000},
-    "mang_luoi_neural": {"n": "🧠 Mạng Lưới Neural", "price": 300000000000000000000000000000000, "diff": 4300},
-    "may_chu_goc": {"n": "🖥️ Máy Chủ Gốc", "price": 1000000000000000000000000000000000, "diff": 4600},
-    "vung_code_rac": {"n": "🗑️ Vùng Code Rác", "price": 5000000000000000000000000000000000, "diff": 5000},
-    "dao_bitcoin": {"n": "₿ Đảo Bitcoin", "price": 20000000000000000000000000000000000, "diff": 5400},
-    "hanh_tinh_ai": {"n": "🤖 Hành Tinh AI", "price": 80000000000000000000000000000000000, "diff": 5800},
-    "the_gioi_cyberpunk": {"n": "🌃 Thế Giới Cyberpunk", "price": 300000000000000000000000000000000000, "diff": 6200},
-    "coi_mong_mi": {"n": "💤 Cõi Mộng Mị", "price": 1000000000000000000000000000000000000, "diff": 6600},
-    "vung_su_that": {"n": "👁️ Vùng Sự Thật", "price": 5000000000000000000000000000000000000, "diff": 7000},
-    "diem_tuyet_doi": {"n": "⛔ Điểm Tuyệt Đối", "price": 20000000000000000000000000000000000000, "diff": 7500},
-    "hu_khong_vo_tan": {"n": "⬛ Hư Không Vô Tận", "price": 80000000000000000000000000000000000000, "diff": 8000},
-    "da_vu_tru_hon_loan": {"n": "🌀 Đa Vũ Trụ Hỗn Loạn", "price": 300000000000000000000000000000000000000, "diff": 8500},
-    "canh_cong_cuoi_cung": {"n": "🚪 Cánh Cổng Cuối Cùng", "price": 1000000000000000000000000000000000000000, "diff": 9000},
-    "noi_an_nghi_admin": {"n": "🛌 Nơi An Nghỉ Admin", "price": 5000000000000000000000000000000000000000, "diff": 9500},
-    "khoi_nguon_code": {"n": "📜 Source Code Gốc", "price": 9999999999999999999999999999999999999999, "diff": 10000},
 }
 
-# --- FULL CƠ SỞ DỮ LIỆU CÁ (ALL OLD + 100 NEW) ---
+# Database Cá (Full list + 25 cá mới)
 FISH_DB = [
-    # --- CÁ CŨ ---
     {"n": "Cá Rô", "p": 3000, "loc": "ho_lang", "w": 120},
     {"n": "Cá Trê", "p": 4000, "loc": "ho_lang", "w": 90},
     {"n": "Cá Chép", "p": 5000, "loc": "ho_lang", "w": 100},
@@ -316,133 +275,36 @@ FISH_DB = [
     {"n": "Cá Voi Cổ Đại", "p": 2500000000000000000000000, "loc": "coi_huyen_bi", "w": 20},
     {"n": "System Error 404", "p": 4000000000000000000000000, "loc": "coi_huyen_bi", "w": 5},
     {"n": "🧙 Phù Thủy Tối Thượng", "p": 5000000000000000000000000, "loc": "coi_huyen_bi", "w": 1},
+    # --- MAP: Vùng Chân Không ---
     {"n": "Bụi Vũ Trụ", "p": 10000000000000000000000000, "loc": "vung_chan_khong", "w": 50},
     {"n": "Cá Áp Suất", "p": 20000000000000000000000000, "loc": "vung_chan_khong", "w": 35},
     {"n": "Cá Chân Không", "p": 50000000000000000000000000, "loc": "vung_chan_khong", "w": 10},
     {"n": "Lỗ Hổng Không Gian", "p": 100000000000000000000000000, "loc": "vung_chan_khong", "w": 4},
     {"n": "🌑 Thực Thể Trống Rỗng", "p": 200000000000000000000000000, "loc": "vung_chan_khong", "w": 1},
+    # --- MAP: Đại Dương Lượng Tử ---
     {"n": "Hạt Quark", "p": 50000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 50},
     {"n": "Cá Chồng Chập", "p": 100000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 35},
     {"n": "Sóng Lượng Tử", "p": 200000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 10},
     {"n": "Cá Schrödinger", "p": 500000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 4},
     {"n": "⚛️ Quan Sát Viên", "p": 1000000000000000000000000000, "loc": "dai_duong_luong_tu", "w": 1},
+    # --- MAP: Thế Giới Giả Lập ---
     {"n": "Pixel Fish", "p": 500000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 50},
     {"n": "Cá NPC", "p": 1000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 35},
     {"n": "Code Bug", "p": 2000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 10},
     {"n": "Glitch Fish", "p": 5000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 4},
     {"n": "🧬 The Developer", "p": 10000000000000000000000000000, "loc": "the_gioi_gia_lap", "w": 1},
+    # --- MAP: Cõi Niết Bàn ---
     {"n": "Cá Sen Trắng", "p": 2000000000000000000000000000, "loc": "coi_niet_ban", "w": 50},
     {"n": "Cá Thanh Tịnh", "p": 5000000000000000000000000000, "loc": "coi_niet_ban", "w": 35},
     {"n": "Linh Hồn Giác Ngộ", "p": 10000000000000000000000000000, "loc": "coi_niet_ban", "w": 10},
     {"n": "Cá Bát Nhã", "p": 20000000000000000000000000000, "loc": "coi_niet_ban", "w": 4},
     {"n": "☸️ Đức Phật Biển", "p": 50000000000000000000000000000, "loc": "coi_niet_ban", "w": 1},
+    # --- MAP: Điểm Kỳ Dị Cuối Cùng ---
     {"n": "Cá Alpha", "p": 50000000000000000000000000000, "loc": "diem_ky_di", "w": 50},
     {"n": "Cá Omega", "p": 100000000000000000000000000000, "loc": "diem_ky_di", "w": 35},
     {"n": "Sự Kết Thúc", "p": 200000000000000000000000000000, "loc": "diem_ky_di", "w": 10},
     {"n": "Thực Tại Cuối Cùng", "p": 500000000000000000000000000000, "loc": "diem_ky_di", "w": 4},
     {"n": "⬛ THE SINGULARITY", "p": 999999999999999999999999999999, "loc": "diem_ky_di", "w": 1},
-
-    # --- 100 CÁ MỚI (CHO 20 MAP MỚI) ---
-    {"n": "Cá Bug", "p": 200000000000000000000000000000, "loc": "vung_ngoai_le", "w": 50},
-    {"n": "Cá Error", "p": 400000000000000000000000000000, "loc": "vung_ngoai_le", "w": 30},
-    {"n": "Cá Crash", "p": 800000000000000000000000000000, "loc": "vung_ngoai_le", "w": 15},
-    {"n": "Cá Lag", "p": 1600000000000000000000000000000, "loc": "vung_ngoai_le", "w": 5},
-    {"n": "🚫 Exception Fish", "p": 5000000000000000000000000000000, "loc": "vung_ngoai_le", "w": 1},
-    {"n": "Cá Nứt Gãy", "p": 500000000000000000000000000000, "loc": "khe_nut_khong_gian", "w": 50},
-    {"n": "Cá Hổng", "p": 1000000000000000000000000000000, "loc": "khe_nut_khong_gian", "w": 30},
-    {"n": "Mực Không Gian", "p": 2000000000000000000000000000000, "loc": "khe_nut_khong_gian", "w": 15},
-    {"n": "Rồng Khe Nứt", "p": 4000000000000000000000000000000, "loc": "khe_nut_khong_gian", "w": 5},
-    {"n": "⚡ The Rift Walker", "p": 10000000000000000000000000000000, "loc": "khe_nut_khong_gian", "w": 1},
-    {"n": "Cá Phản Chiếu", "p": 1000000000000000000000000000000, "loc": "the_gioi_guong", "w": 50},
-    {"n": "Cá Đối Xứng", "p": 2000000000000000000000000000000, "loc": "the_gioi_guong", "w": 30},
-    {"n": "Cá Thủy Tinh", "p": 4000000000000000000000000000000, "loc": "the_gioi_guong", "w": 15},
-    {"n": "Ảnh Ảo", "p": 8000000000000000000000000000000, "loc": "the_gioi_guong", "w": 5},
-    {"n": "🪞 Mirror Lord", "p": 20000000000000000000000000000000, "loc": "the_gioi_guong", "w": 1},
-    {"n": "Cá Thiên Thần", "p": 5000000000000000000000000000000, "loc": "lanh_dia_chua", "w": 50},
-    {"n": "Cá Sứ Giả", "p": 10000000000000000000000000000000, "loc": "lanh_dia_chua", "w": 30},
-    {"n": "Cá Ánh Sáng", "p": 20000000000000000000000000000000, "loc": "lanh_dia_chua", "w": 15},
-    {"n": "Thần Thú", "p": 40000000000000000000000000000000, "loc": "lanh_dia_chua", "w": 5},
-    {"n": "🏛️ Zeus Fish", "p": 100000000000000000000000000000000, "loc": "lanh_dia_chua", "w": 1},
-    {"n": "Cá Tri Thức", "p": 20000000000000000000000000000000, "loc": "thu_vien_akasha", "w": 50},
-    {"n": "Cá Ký Tự", "p": 40000000000000000000000000000000, "loc": "thu_vien_akasha", "w": 30},
-    {"n": "Cá Sách Cổ", "p": 80000000000000000000000000000000, "loc": "thu_vien_akasha", "w": 15},
-    {"n": "Thủ Thư", "p": 160000000000000000000000000000000, "loc": "thu_vien_akasha", "w": 5},
-    {"n": "📚 All Knowing", "p": 500000000000000000000000000000000, "loc": "thu_vien_akasha", "w": 1},
-    {"n": "Cá Kiếm Sĩ", "p": 80000000000000000000000000000000, "loc": "tang_thu_100", "w": 50},
-    {"n": "Cá Boss", "p": 160000000000000000000000000000000, "loc": "tang_thu_100", "w": 30},
-    {"n": "Rồng Tầng 100", "p": 320000000000000000000000000000000, "loc": "tang_thu_100", "w": 15},
-    {"n": "Song Kiếm Fish", "p": 640000000000000000000000000000000, "loc": "tang_thu_100", "w": 5},
-    {"n": "🗼 Kirito Fish", "p": 1500000000000000000000000000000000, "loc": "tang_thu_100", "w": 1},
-    {"n": "Cá Neuron", "p": 300000000000000000000000000000000, "loc": "mang_luoi_neural", "w": 50},
-    {"n": "Cá Xung Điện", "p": 600000000000000000000000000000000, "loc": "mang_luoi_neural", "w": 30},
-    {"n": "Cá Bộ Nhớ", "p": 1200000000000000000000000000000000, "loc": "mang_luoi_neural", "w": 15},
-    {"n": "Synapse Fish", "p": 2400000000000000000000000000000000, "loc": "mang_luoi_neural", "w": 5},
-    {"n": "🧠 Deep Learning", "p": 5000000000000000000000000000000000, "loc": "mang_luoi_neural", "w": 1},
-    {"n": "Cá Root", "p": 1000000000000000000000000000000000, "loc": "may_chu_goc", "w": 50},
-    {"n": "Cá Admin", "p": 2000000000000000000000000000000000, "loc": "may_chu_goc", "w": 30},
-    {"n": "Cá SuperUser", "p": 4000000000000000000000000000000000, "loc": "may_chu_goc", "w": 15},
-    {"n": "Tường Lửa", "p": 8000000000000000000000000000000000, "loc": "may_chu_goc", "w": 5},
-    {"n": "🖥️ Sudo Fish", "p": 20000000000000000000000000000000000, "loc": "may_chu_goc", "w": 1},
-    {"n": "Cá Spaghetti", "p": 5000000000000000000000000000000000, "loc": "vung_code_rac", "w": 50},
-    {"n": "Cá Thiếu Dấu Phẩy", "p": 10000000000000000000000000000000000, "loc": "vung_code_rac", "w": 30},
-    {"n": "Cá Vòng Lặp Vô Hạn", "p": 20000000000000000000000000000000000, "loc": "vung_code_rac", "w": 15},
-    {"n": "Memory Leak", "p": 40000000000000000000000000000000000, "loc": "vung_code_rac", "w": 5},
-    {"n": "🗑️ Garbage Collector", "p": 100000000000000000000000000000000000, "loc": "vung_code_rac", "w": 1},
-    {"n": "Cá Coin", "p": 20000000000000000000000000000000000, "loc": "dao_bitcoin", "w": 50},
-    {"n": "Cá Blockchain", "p": 40000000000000000000000000000000000, "loc": "dao_bitcoin", "w": 30},
-    {"n": "Thợ Đào Mỏ", "p": 80000000000000000000000000000000000, "loc": "dao_bitcoin", "w": 15},
-    {"n": "Cá Sập Sàn", "p": 160000000000000000000000000000000000, "loc": "dao_bitcoin", "w": 5},
-    {"n": "₿ Satoshi Fish", "p": 500000000000000000000000000000000000, "loc": "dao_bitcoin", "w": 1},
-    {"n": "Cá Robot", "p": 80000000000000000000000000000000000, "loc": "hanh_tinh_ai", "w": 50},
-    {"n": "Cá Android", "p": 160000000000000000000000000000000000, "loc": "hanh_tinh_ai", "w": 30},
-    {"n": "Cá Cyborg", "p": 320000000000000000000000000000000000, "loc": "hanh_tinh_ai", "w": 15},
-    {"n": "Skynet Fish", "p": 640000000000000000000000000000000000, "loc": "hanh_tinh_ai", "w": 5},
-    {"n": "🤖 ChatGPT Fish", "p": 2000000000000000000000000000000000000, "loc": "hanh_tinh_ai", "w": 1},
-    {"n": "Cá Neon", "p": 300000000000000000000000000000000000, "loc": "the_gioi_cyberpunk", "w": 50},
-    {"n": "Cá Cấy Ghép", "p": 600000000000000000000000000000000000, "loc": "the_gioi_cyberpunk", "w": 30},
-    {"n": "Hacker 2077", "p": 1200000000000000000000000000000000000, "loc": "the_gioi_cyberpunk", "w": 15},
-    {"n": "Cá Arasaka", "p": 2400000000000000000000000000000000000, "loc": "the_gioi_cyberpunk", "w": 5},
-    {"n": "🌃 Night City Legend", "p": 5000000000000000000000000000000000000, "loc": "the_gioi_cyberpunk", "w": 1},
-    {"n": "Cá Mơ", "p": 1000000000000000000000000000000000000, "loc": "coi_mong_mi", "w": 50},
-    {"n": "Cá Ngủ Gật", "p": 2000000000000000000000000000000000000, "loc": "coi_mong_mi", "w": 30},
-    {"n": "Cừu Đếm", "p": 4000000000000000000000000000000000000, "loc": "coi_mong_mi", "w": 15},
-    {"n": "Ác Mộng", "p": 8000000000000000000000000000000000000, "loc": "coi_mong_mi", "w": 5},
-    {"n": "💤 Sandman", "p": 20000000000000000000000000000000000000, "loc": "coi_mong_mi", "w": 1},
-    {"n": "Cá Thật", "p": 5000000000000000000000000000000000000, "loc": "vung_su_that", "w": 50},
-    {"n": "Cá Dối Trá", "p": 10000000000000000000000000000000000000, "loc": "vung_su_that", "w": 30},
-    {"n": "Cá Logic", "p": 20000000000000000000000000000000000000, "loc": "vung_su_that", "w": 15},
-    {"n": "Nghịch Lý", "p": 40000000000000000000000000000000000000, "loc": "vung_su_that", "w": 5},
-    {"n": "👁️ The Truth", "p": 100000000000000000000000000000000000000, "loc": "vung_su_that", "w": 1},
-    {"n": "Cá Kelvin", "p": 20000000000000000000000000000000000000, "loc": "diem_tuyet_doi", "w": 50},
-    {"n": "Cá 0 Độ", "p": 40000000000000000000000000000000000000, "loc": "diem_tuyet_doi", "w": 30},
-    {"n": "Cá Băng Vĩnh Cửu", "p": 80000000000000000000000000000000000000, "loc": "diem_tuyet_doi", "w": 15},
-    {"n": "Ngưng Đọng", "p": 160000000000000000000000000000000000000, "loc": "diem_tuyet_doi", "w": 5},
-    {"n": "⛔ Absolute Zero", "p": 500000000000000000000000000000000000000, "loc": "diem_tuyet_doi", "w": 1},
-    {"n": "Cá Trống", "p": 80000000000000000000000000000000000000, "loc": "hu_khong_vo_tan", "w": 50},
-    {"n": "Cá Rỗng", "p": 160000000000000000000000000000000000000, "loc": "hu_khong_vo_tan", "w": 30},
-    {"n": "Cá Không Tên", "p": 320000000000000000000000000000000000000, "loc": "hu_khong_vo_tan", "w": 15},
-    {"n": "Bóng Ma", "p": 640000000000000000000000000000000000000, "loc": "hu_khong_vo_tan", "w": 5},
-    {"n": "⬛ Endless Void", "p": 2000000000000000000000000000000000000000, "loc": "hu_khong_vo_tan", "w": 1},
-    {"n": "Cá Spider-Verse", "p": 300000000000000000000000000000000000000, "loc": "da_vu_tru_hon_loan", "w": 50},
-    {"n": "Cá Biến Thể", "p": 600000000000000000000000000000000000000, "loc": "da_vu_tru_hon_loan", "w": 30},
-    {"n": "Cá Nexus", "p": 1200000000000000000000000000000000000000, "loc": "da_vu_tru_hon_loan", "w": 15},
-    {"n": "Dòng Thời Gian Thiêng Liêng", "p": 2400000000000000000000000000000000000000, "loc": "da_vu_tru_hon_loan", "w": 5},
-    {"n": "🌀 Kang The Conqueror", "p": 8000000000000000000000000000000000000000, "loc": "da_vu_tru_hon_loan", "w": 1},
-    {"n": "Cá Cổng", "p": 1000000000000000000000000000000000000000, "loc": "canh_cong_cuoi_cung", "w": 50},
-    {"n": "Cá Khóa", "p": 2000000000000000000000000000000000000000, "loc": "canh_cong_cuoi_cung", "w": 30},
-    {"n": "Người Gác Đền", "p": 4000000000000000000000000000000000000000, "loc": "canh_cong_cuoi_cung", "w": 15},
-    {"n": "Chìa Khóa Vạn Năng", "p": 8000000000000000000000000000000000000000, "loc": "canh_cong_cuoi_cung", "w": 5},
-    {"n": "🚪 Final Gatekeeper", "p": 20000000000000000000000000000000000000000, "loc": "canh_cong_cuoi_cung", "w": 1},
-    {"n": "Cá Coffee", "p": 5000000000000000000000000000000000000000, "loc": "noi_an_nghi_admin", "w": 50},
-    {"n": "Cá Deadline", "p": 10000000000000000000000000000000000000000, "loc": "noi_an_nghi_admin", "w": 30},
-    {"n": "Cá Fix Bug", "p": 20000000000000000000000000000000000000000, "loc": "noi_an_nghi_admin", "w": 15},
-    {"n": "Server Maintainance", "p": 40000000000000000000000000000000000000000, "loc": "noi_an_nghi_admin", "w": 5},
-    {"n": "🛌 Sleeping Admin", "p": 99999999999999999999999999999999999999999, "loc": "noi_an_nghi_admin", "w": 1},
-    {"n": "import discord", "p": 10000000000000000000000000000000000000000, "loc": "khoi_nguon_code", "w": 50},
-    {"n": "def main():", "p": 20000000000000000000000000000000000000000, "loc": "khoi_nguon_code", "w": 30},
-    {"n": "class Bot:", "p": 50000000000000000000000000000000000000000, "loc": "khoi_nguon_code", "w": 15},
-    {"n": "return True", "p": 100000000000000000000000000000000000000000, "loc": "khoi_nguon_code", "w": 5},
-    {"n": "📜 HELLO WORLD", "p": 9999999999999999999999999999999999999999999, "loc": "khoi_nguon_code", "w": 1},
 ]
 
 TITLES = [
@@ -470,9 +332,7 @@ TITLES = [
     (500000000000000000000, "Bất Tử"),
     (1000000000000000000000, "Toàn Năng"),
     (100000000000000000000000, "System Admin"), 
-    (10000000000000000000000000000, "The One Above All"),
-    (10000000000000000000000000000000, "Thực Tại Cuối Cùng"),
-    (10000000000000000000000000000000000, "Đấng Sáng Tạo Code"),
+    (10000000000000000000000000000, "The One Above All"), 
 ]
 
 # ==========================================
@@ -480,6 +340,7 @@ TITLES = [
 # ==========================================
 
 def load_local_db():
+    """Load dữ liệu từ file local trên máy/render"""
     global data, codes
     if not os.path.exists(DB_FILE):
         with open(DB_FILE, "w") as f: json.dump({}, f)
@@ -496,6 +357,7 @@ def load_local_db():
     print("📂 Đã load dữ liệu Local.")
 
 async def load_data_from_discord():
+    """Load dữ liệu backup từ kênh Discord khi khởi động"""
     global data
     await bot.wait_until_ready()
     channel = bot.get_channel(ID_KENH_BACKUP)
@@ -517,13 +379,17 @@ async def load_data_from_discord():
         print(f"⚠️ Lỗi load data Discord: {e}. Sử dụng dữ liệu hiện tại.")
 
 async def save_system():
+    """Lưu dữ liệu xuống local VÀ gửi lên Discord"""
     channel = bot.get_channel(ID_KENH_BACKUP)
+    
+    # 1. Lưu Local
     try:
         with open(DB_FILE, "w") as f: json.dump(data, f, indent=4)
         with open(CODE_FILE, "w") as f: json.dump(codes, f, indent=4)
     except Exception as e:
         print(f"Lỗi save local: {e}")
 
+    # 2. Backup Discord
     if channel:
         try:
             json_data = json.dumps(data, indent=4, ensure_ascii=False)
@@ -566,57 +432,19 @@ def get_title(money):
     return current_title
 
 # ==========================================
-# [5] GIAO DIỆN (UI) - PAGINATION MAPS (2+ TRANG)
+# [5] GIAO DIỆN (UI) - BUTTONS & SELECT
 # ==========================================
-class MapsView(View):
-    def __init__(self, ctx, user_maps):
-        super().__init__(timeout=60)
-        self.ctx = ctx
-        self.user_maps = user_maps
-        self.page = 0
-        self.items_per_page = 12 
-        self.locations_list = list(LOCATIONS.items())
-        self.total_pages = (len(self.locations_list) - 1) // self.items_per_page + 1
-
-    def get_embed(self):
-        start = self.page * self.items_per_page
-        end = start + self.items_per_page
-        current_items = self.locations_list[start:end]
-        
-        desc = ""
-        for k, v in current_items:
-            status = "✅" if k in self.user_maps else f"💰 {v['price']:,}$"
-            desc += f"**{v['n']}** (`{k}`)\n└ Diff: {v['diff']} | {status}\n"
-        
-        embed = discord.Embed(title=f"🗺️ DANH SÁCH BẢN ĐỒ (Trang {self.page + 1}/{self.total_pages})", description=desc, color=0x3498db)
-        embed.set_footer(text=f"Tổng cộng {len(LOCATIONS)} bản đồ | Dùng nút để chuyển trang")
-        return embed
-
-    @discord.ui.button(label="⬅️ Trước", style=discord.ButtonStyle.primary)
-    async def prev_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if self.page > 0:
-            self.page -= 1
-            await interaction.response.edit_message(embed=self.get_embed(), view=self)
-        else:
-            await interaction.response.defer()
-
-    @discord.ui.button(label="Sau ➡️", style=discord.ButtonStyle.primary)
-    async def next_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if self.page < self.total_pages - 1:
-            self.page += 1
-            await interaction.response.edit_message(embed=self.get_embed(), view=self)
-        else:
-            await interaction.response.defer()
-
 class HelpSelect(Select):
     def __init__(self):
         options = [
-            discord.SelectOption(label="🔰 Người Mới", description="Hướng dẫn cơ bản", emoji="👶", value="newbie"),
-            discord.SelectOption(label="📜 Danh Sách Lệnh", description="Tất cả các lệnh", emoji="💻", value="commands"),
-            discord.SelectOption(label="🎣 Cần Câu & Cá", description="Thông số", emoji="🐠", value="rods"),
-            discord.SelectOption(label="🎲 Casino", description="Game đỏ đen", emoji="🎰", value="casino"),
+            discord.SelectOption(label="🔰 Người Mới", description="Hướng dẫn cơ bản để bắt đầu", emoji="👶", value="newbie"),
+            discord.SelectOption(label="📜 Danh Sách Lệnh", description="Tất cả các lệnh trong bot", emoji="💻", value="commands"),
+            discord.SelectOption(label="🎣 Cần Câu & Cá", description="Thông số cần câu và cơ chế", emoji="🐠", value="rods"),
+            discord.SelectOption(label="🗺️ Bản Đồ & Map", description="Danh sách vùng đất và giá", emoji="🌍", value="maps"),
+            discord.SelectOption(label="🎲 Casino & Game", description="Tỷ lệ cược và cách chơi", emoji="🎰", value="casino"),
+            discord.SelectOption(label="💎 Shop & Kinh Tế", description="Mua bán, giao dịch", emoji="💰", value="eco"),
         ]
-        super().__init__(placeholder="🔻 Chọn chủ đề...", min_values=1, max_values=1, options=options)
+        super().__init__(placeholder="🔻 Chọn chủ đề bạn cần giúp đỡ...", min_values=1, max_values=1, options=options)
 
     async def callback(self, interaction: discord.Interaction):
         val = self.values[0]
@@ -624,16 +452,82 @@ class HelpSelect(Select):
         
         if val == "newbie":
             embed.title = "🔰 HƯỚNG DẪN TÂN THỦ"
-            embed.description = "1. `!cau`: Câu cá kiếm tiền\n2. `!banca`: Bán cá\n3. `!muacan`: Nâng cấp cần\n4. `!mua [map]`: Mở map mới"
+            embed.description = (
+                "Chào mừng bạn đến với **Fishing Master Ultimate**! Hãy làm theo các bước sau để trở thành tỷ phú:\n\n"
+                "**Bước 1: Khởi đầu**\n"
+                "• Gõ lệnh `!cau` để câu cá tại **Hồ Làng** (Miễn phí).\n"
+                "• Gõ `!bag` để xem túi cá bạn vừa câu được.\n\n"
+                "**Bước 2: Kiếm tiền**\n"
+                "• Gõ `!banca` để bán hết cá trong túi lấy tiền.\n"
+                "• Dùng tiền đó để nâng cấp cần câu `!muacan`.\n\n"
+                "**Bước 3: Mở rộng**\n"
+                "• Khi đủ tiền, mua map mới bằng lệnh `!mua [mã_map]`.\n"
+                "• Map càng đắt, cá càng giá trị nhưng khó câu hơn (Cần phải xịn!).\n\n"
+                "**Mẹo:** Canh **Giờ Vàng** để bán cá giá cao gấp đôi!"
+            )
+            embed.set_thumbnail(url="https://cdn-icons-png.flaticon.com/512/3063/3063822.png")
+
         elif val == "commands":
-            embed.title = "📜 DANH SÁCH LỆNH"
-            embed.description = "`!menu`, `!cau`, `!banca`, `!bag`, `!maps`, `!mua`, `!muacan`, `!top`, `!pay`\nCasino: `!taixiu`, `!baucua`, `!slot`, `!xoso`"
+            embed.title = "📜 DANH SÁCH LỆNH ĐẦY ĐỦ"
+            embed.add_field(name="🎮 Gameplay", value=(
+                "`!menu` - Xem thông tin cá nhân & Menu chính\n"
+                "`!cau [map]` - Câu cá (Mặc định: ho_lang)\n"
+                "`!banca` - Bán tất cả cá trong túi\n"
+                "`!bag` - Xem túi đồ\n"
+                "`!maps` - Xem danh sách bản đồ\n"
+                "`!muacan` - Nâng cấp cần câu tiếp theo\n"
+                "`!mua [mã]` - Mua bản đồ mới\n"
+                "`!top` - Xem bảng xếp hạng đại gia\n"
+                "`!pay @user [tiền]` - Chuyển tiền cho người khác"
+            ), inline=False)
+            embed.add_field(name="🎲 Giải Trí", value=(
+                "`!taixiu [tiền] [tai/xiu]` - Chơi Tài Xỉu\n"
+                "`!baucua [tiền] [bầu/cua/...]` - Chơi Bầu Cua\n"
+                "`!slot [tiền]` - Quay số Slot Machine\n"
+                "`!xoso [tiền] [00-99]` - Đánh lô trúng x70"
+            ), inline=False)
+            embed.add_field(name="🔧 Hệ Thống", value=(
+                "`!help` - Mở menu hướng dẫn này\n"
+                "`!code [mã]` - Nhập Giftcode\n"
+                "`!muakc [số_lượng]` - Mua Kim Cương\n"
+                "`!muabua [số_luợng]` - Mua bùa may mắn"
+            ), inline=False)
+
         elif val == "rods":
-            embed.title = "🎣 THÔNG TIN CẦN"
-            embed.description = f"Hiện tại có **{len(RODS)}** loại cần câu.\nCần mạnh nhất: **{RODS[len(RODS)]['n']}** (Rate: {RODS[len(RODS)]['rate']})"
+            embed.title = "🎣 THÔNG SỐ CẦN CÂU"
+            embed.description = "Cần câu quyết định tỷ lệ dính cá. **Rate** càng cao, câu càng dễ trúng ở Map khó."
+            # Hiển thị 10 cần đầu tiên tượng trưng để đỡ dài, hoặc list dạng rút gọn
+            txt = ""
+            for i in range(1, 12): # Show 11 cần đầu
+                r = RODS[i]
+                txt += f"**Lv{i}. {r['n']}**\n└ 💰 {r['price']:,}$ | 🎯 Rate: {r['rate']}\n"
+            txt += "...(Và còn nhiều cần cấp thần thoại phía sau)"
+            embed.add_field(name="📋 Danh sách Cần (Cơ bản)", value=txt, inline=False)
+
+        elif val == "maps":
+            embed.title = "🗺️ HỆ THỐNG BẢN ĐỒ"
+            embed.description = "Mỗi map có độ khó (**Diff**) riêng. Nếu `Rate Cần < Diff Map` thì tỷ lệ câu trúng chỉ là **2%**."
+            txt = ""
+            count = 0
+            for k, v in LOCATIONS.items():
+                if count < 10: # Show 10 map đầu
+                    txt += f"**{v['n']}** (`{k}`)\n└ 💰 {v['price']:,}$ | 💀 Diff: {v['diff']}\n"
+                    count += 1
+            txt += f"...(Tổng cộng {len(LOCATIONS)} bản đồ đa vũ trụ)"
+            embed.add_field(name="🌍 Các vùng đất khởi đầu", value=txt, inline=False)
+
         elif val == "casino":
-            embed.title = "🎲 CASINO"
-            embed.description = "Chơi tài xỉu, bầu cua, xổ số để thử vận may."
+            embed.title = "🎲 SÒNG BẠC HOÀNG GIA"
+            embed.add_field(name="🔴 Tài Xỉu", value="• Tỷ lệ 1:1\n• Tổng 3 xúc xắc: 3-10 (Xỉu), 11-18 (Tai)", inline=True)
+            embed.add_field(name="🎰 Slot Machine", value="• 3 hình giống nhau: x10\n• 2 hình giống nhau: x2", inline=True)
+            embed.add_field(name="🦐 Bầu Cua", value="• Đoán trúng 1 con: x1\n• Trúng 2 con: x2...", inline=True)
+            embed.add_field(name="🎟️ Xổ Số", value="• Chọn số 00-99\n• Trúng nhận **x70** lần cược", inline=True)
+
+        elif val == "eco":
+            embed.title = "💎 KINH TẾ & SHOP"
+            embed.add_field(name="💵 Tiền (Money)", value="Dùng để mua Cần, Map và chơi Casino. Kiếm bằng cách bán cá.", inline=False)
+            embed.add_field(name="💎 Kim Cương (KC)", value=f"Tiền tệ cao cấp. Giá quy đổi: **1 KC = {TY_GIA_KC:,}$**.", inline=False)
+            embed.add_field(name="🔮 Bùa May Mắn", value="Tăng tỷ lệ gặp cá hiếm (x2 weight) trong 5 phút. Giá mua bằng Kim Cương.", inline=False)
 
         await interaction.response.edit_message(embed=embed, view=self.view)
 
@@ -648,16 +542,35 @@ class MainView(View):
         self.ctx = ctx
 
     @discord.ui.button(label="Cửa Hàng", emoji="🛒", style=discord.ButtonStyle.primary, row=0)
-    async def shop_btn(self, interaction, button):
-        u = get_user(interaction.user.id)
-        next_rod = int(u['rod']) + 1
-        rod_text = "Đã Max Cấp"
-        if next_rod in RODS:
-            r = RODS[next_rod]
-            rod_text = f"🪝 **{r['n']}**\n💰 {r['price']:,}$ | 🎯 Rate: {r['rate']}"
+    async def shop_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        user_id = str(interaction.user.id)
+        u = get_user(user_id)
+        embed = discord.Embed(title="🛒 CỬA HÀNG NHANH", color=0xf1c40f)
         
-        embed = discord.Embed(title="🛒 SHOP", description=f"Tiền: {u['money']:,}$", color=0xf1c40f)
-        embed.add_field(name="Cần Tiếp Theo", value=rod_text)
+        # Cần câu (Logic tự động lấy ID tiếp theo, bao gồm cả 5 cần mới)
+        current_rod_id = int(u.get('rod', 1)) 
+        next_rod_id = current_rod_id + 1
+        if next_rod_id in RODS:
+            rod_info = RODS[next_rod_id]
+            rod_text = f"🪝 **{rod_info['n']}**\n💰 Giá: {rod_info['price']:,}$ | 🎯 Rate: +{rod_info['rate']}"
+        else:
+            rod_text = "✨ Bạn đã Max Cấp!"
+        embed.add_field(name="🎣 Nâng Cấp Cần", value=rod_text, inline=False)
+
+        # Map thông minh
+        map_text = ""
+        count = 0
+        user_maps = u.get('maps', ["ho_lang"])
+        for k, v in LOCATIONS.items():
+            if k not in user_maps:
+                map_text += f"• `{k}`: {v['n']} - 💰 {v['price']:,}$\n"
+                count += 1
+                if count >= 3: 
+                    map_text += "...(Gõ `!maps` để xem thêm)"
+                    break
+        if not map_text: map_text = "✅ Đã sở hữu tất cả!"
+        
+        embed.add_field(name="🗺️ Map Gợi Ý", value=map_text, inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @discord.ui.button(label="Top BXH", emoji="🏆", style=discord.ButtonStyle.primary, row=0)
@@ -665,8 +578,9 @@ class MainView(View):
         sorted_users = sorted(data.items(), key=lambda x: x[1]['money'], reverse=True)[:10]
         desc = ""
         for i, (uid, info) in enumerate(sorted_users, 1):
-            desc += f"#{i} **{info['name']}**: {info['money']:,}$\n"
-        embed = discord.Embed(title="🏆 BXH ĐẠI GIA", description=desc, color=0xffd700)
+            icon = "🥇" if i==1 else "🥈" if i==2 else "🥉" if i==3 else f"#{i}"
+            desc += f"{icon} **{info['name']}**: {info['money']:,}$ - *{get_title(info['money'])}*\n"
+        embed = discord.Embed(title="🏆 BẢNG XẾP HẠNG ĐẠI GIA", description=desc, color=0xffd700)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @discord.ui.button(label="Túi Đồ", emoji="🎒", style=discord.ButtonStyle.secondary, row=1)
@@ -674,13 +588,30 @@ class MainView(View):
         u = get_user(interaction.user.id)
         if not u['bag']: return await interaction.response.send_message("Túi trống!", ephemeral=True)
         count = {}
-        for f in u['bag']: count[f['n']] = count.get(f['n'], 0) + 1
-        msg = "\n".join([f"🐟 {k} x{v}" for k,v in count.items()])
-        if len(msg) > 1900: msg = msg[:1900] + "..."
-        await interaction.response.send_message(embed=discord.Embed(title="🎒 TÚI CÁ", description=msg), ephemeral=True)
+        total_val = 0
+        for f in u['bag']: 
+            count[f['n']] = count.get(f['n'], 0) + 1
+            total_val += f['p']
+        
+        msg = f"💰 **Tổng giá trị:** {total_val:,}$\n\n"
+        msg += "\n".join([f"🐟 {k} x{v}" for k,v in count.items()])
+        if len(msg) > 1900: msg = msg[:1900] + "\n... (Hãy bán bớt)"
+        await interaction.response.send_message(embed=discord.Embed(title="🎒 TÚI CÁ CỦA BẠN", description=msg, color=0xe67e22), ephemeral=True)
+
+    @discord.ui.button(label="Giải Trí", emoji="🎲", style=discord.ButtonStyle.success, row=1)
+    async def game_btn(self, interaction, button):
+        msg = "**🎲 GAME CASINO**\n`!taixiu [tiền] [tai/xiu]`\n`!baucua [tiền] [con]`\n`!xoso [tiền] [số]`\n`!slot [tiền]`"
+        await interaction.response.send_message(embed=discord.Embed(title="🎲 MENU GIẢI TRÍ", description=msg, color=0xe91e63), ephemeral=True)
+
+    @discord.ui.button(label="Admin", emoji="🛠️", style=discord.ButtonStyle.danger, row=1)
+    async def admin_btn(self, interaction, button):
+        if int(interaction.user.id) not in ADMIN_IDS:
+            return await interaction.response.send_message("⛔ Bạn không phải Admin!", ephemeral=True)
+        msg = "**🛠️ ADMIN MENU**\n`!giovang`, `!taocode`, `!thongbao`, `!congtien`, `!trutien`, `!setrod`"
+        await interaction.response.send_message(msg, ephemeral=True)
 
 # ==========================================
-# [6] LỆNH ADMIN (NO PING EVERYONE)
+# [6] LỆNH ADMIN (QUẢN TRỊ - HỖ TRỢ ĐA ADMIN)
 # ==========================================
 @bot.command()
 async def giovang(ctx, phut: int, he_so: int):
@@ -689,19 +620,22 @@ async def giovang(ctx, phut: int, he_so: int):
     GOLDEN_HOUR["end_time"] = time.time() + (phut * 60)
     GOLDEN_HOUR["multiplier"] = he_so
     msg = f"🌟 **SỰ KIỆN GIỜ VÀNG!**\n⏳ Trong {phut} phút - Nhân {he_so} tiền bán cá!"
+    
     channel = bot.get_channel(ID_KENH_THONG_BAO)
     if channel: await channel.send(msg)
     else: await ctx.send(msg)
+
     await asyncio.sleep(phut * 60)
     if time.time() >= GOLDEN_HOUR["end_time"]:
         GOLDEN_HOUR["active"] = False
+        if channel: await channel.send("🛑 **HẾT GIỜ VÀNG!**")
 
 @bot.command()
 async def taocode(ctx, ma: str, tien: int, luot: int = 999):
     if int(ctx.author.id) not in ADMIN_IDS: return
     codes[ma.upper()] = {"val": tien, "left": luot}
     await save_system()
-    await ctx.send(f"✅ Code `{ma.upper()}`: {tien:,}$")
+    await ctx.send(f"✅ Code `{ma.upper()}`: {tien:,}$ ({luot} lượt)")
 
 @bot.command()
 async def thongbao(ctx, *, noidung: str):
@@ -709,9 +643,11 @@ async def thongbao(ctx, *, noidung: str):
     channel = bot.get_channel(ID_KENH_THONG_BAO)
     if channel:
         embed = discord.Embed(title="📢 THÔNG BÁO", description=noidung, color=0xe74c3c)
-        # Sử dụng allowed_mentions=discord.AllowedMentions.none() để CHẶN PING EVERYONE
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        embed.set_footer(text=f"Admin: {ctx.author.name}")
+        # Chặn ping everyone tuyệt đối
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none()) 
         await ctx.send("✅ Đã gửi (Không ping everyone).")
+    else: await ctx.send("❌ Không tìm thấy kênh thông báo.")
 
 @bot.command()
 async def congtien(ctx, member: discord.Member, amount: int):
@@ -722,12 +658,36 @@ async def congtien(ctx, member: discord.Member, amount: int):
     await ctx.send(f"✅ Đã cộng **{amount:,}$** cho {member.name}")
 
 @bot.command()
+async def trutien(ctx, member: discord.Member, amount: int):
+    if int(ctx.author.id) not in ADMIN_IDS: return
+    u = get_user(member.id)
+    u['money'] -= amount
+    if u['money'] < 0: u['money'] = 0
+    await save_system()
+    await ctx.send(f"✅ Đã trừ **{amount:,}$** của {member.name}")
+
+@bot.command()
 async def setrod(ctx, member: discord.Member, rod_lvl: int):
     if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
     u['rod'] = rod_lvl
     await save_system()
-    await ctx.send(f"✅ Đã set cần {rod_lvl} cho {member.name}")
+    await ctx.send(f"✅ Đã set cần cấp {rod_lvl} cho {member.name}")
+
+@bot.command()
+async def check(ctx, member: discord.Member):
+    if int(ctx.author.id) not in ADMIN_IDS: return
+    u = get_user(member.id)
+    msg = f"👤 **{member.name}**\n💰 Tiền: {u['money']:,}\n🎣 Cần: {u['rod']}\n🗺️ Maps: {len(u['maps'])}"
+    await ctx.send(msg)
+
+@bot.command()
+async def reset(ctx, member: discord.Member):
+    if int(ctx.author.id) not in ADMIN_IDS: return
+    if str(member.id) in data:
+        del data[str(member.id)]
+        await save_system()
+        await ctx.send(f"✅ Đã reset tài khoản {member.name}")
 
 # ==========================================
 # [7] LỆNH NGƯỜI CHƠI (GAMEPLAY)
@@ -736,57 +696,96 @@ async def setrod(ctx, member: discord.Member, rod_lvl: int):
 async def menu(ctx):
     u = get_user(ctx.author.id) 
     u['name'] = ctx.author.name 
-    rod_id = int(u.get('rod', 1)) 
-    rod_info = RODS.get(rod_id, {"n": f"Cần {rod_id}", "rate": 0})
     
-    embed = discord.Embed(title=f"🎣 DASHBOARD", color=0x2ecc71)
-    if ctx.author.display_avatar: embed.set_thumbnail(url=ctx.author.display_avatar.url)
-    embed.add_field(name="💳 Tài Chính", value=f"💵 **{u['money']:,}$**\n💎 **{u['kc']:,} KC**", inline=True)
-    embed.add_field(name="🎣 Trang Bị", value=f"**{rod_info['n']}**\nRate: {rod_info['rate']}", inline=True)
-    embed.add_field(name="🗺️ Tiến Độ", value=f"Sở hữu {len(u['maps'])}/{len(LOCATIONS)} Map", inline=False)
-    embed.add_field(name="🏆 Danh Hiệu", value=f"👑 **{get_title(u['money'])}**", inline=False)
+    # Lấy thông tin cần
+    rod_id = int(u.get('rod', 1)) 
+    rod_info = RODS.get(rod_id, {"n": f"Cần Cấp {rod_id}", "rate": 0})
+    
+    # Tính toán tiến độ map
+    total_maps = len(LOCATIONS)
+    user_maps_count = len(u.get('maps', []))
+    map_progress = int((user_maps_count / total_maps) * 100)
+    progress_bar = "▓" * (map_progress // 10) + "░" * (10 - (map_progress // 10))
 
+    embed = discord.Embed(title=f"🎣 DASHBOARD CÁ NHÂN", description=f"Chào mừng **{ctx.author.name}** trở lại đại dương!", color=0x2ecc71)
+    
+    if ctx.author.display_avatar:
+        embed.set_thumbnail(url=ctx.author.display_avatar.url)
+
+    # Cột 1: Tài chính
+    embed.add_field(name="💳 Tài Chính", value=f"💵 **{u['money']:,}$**\n💎 **{u['kc']:,} KC**", inline=True)
+    
+    # Cột 2: Cần câu
+    embed.add_field(name="🎣 Trang Bị", value=f"**{rod_info['n']}**\n🎯 Rate: {rod_info['rate']}", inline=True)
+    
+    # Cột 3: Túi
+    embed.add_field(name="🎒 Hành Trang", value=f"{len(u['bag'])} con cá", inline=True)
+
+    # Hàng 2: Map & Danh hiệu
+    embed.add_field(name="🗺️ Khám Phá Thế Giới", value=f"{progress_bar} {map_progress}%\n(Sở hữu {user_maps_count}/{total_maps} bản đồ)", inline=False)
+    
+    embed.add_field(name="🏆 Danh Hiệu Cao Quý", value=f"👑 **{get_title(u['money'])}**", inline=False)
+
+    # Hàng 3: Sự kiện
+    event_status = "Đang diễn ra! (x{} tiền)".format(GOLDEN_HOUR['multiplier']) if GOLDEN_HOUR["active"] else "Không có sự kiện."
+    embed.add_field(name="🕒 Trạng Thái Server", value=f"🔥 Giờ Vàng: {event_status}", inline=False)
+
+    embed.set_footer(text="Fishing Master Ultimate • Sử dụng các nút bên dưới để thao tác nhanh 👇")
     await ctx.send(embed=embed, view=MainView(ctx))
 
 @bot.command()
 async def help(ctx):
-    embed = discord.Embed(title="📖 HƯỚNG DẪN", description="Chọn chủ đề bên dưới:", color=0x00a8ff)
+    embed = discord.Embed(title="📖 CẨM NANG NGƯ DÂN TOÀN THƯ", description="Hãy chọn một chủ đề bên dưới để xem hướng dẫn chi tiết:", color=0x00a8ff)
+    embed.set_image(url="https://media.discordapp.net/attachments/1199996452999532565/1329789949372797001/banner_fishing.png?ex=67c5e200&is=67c49080&hm=80a0a0a0") # Ví dụ placeholder banner
     await ctx.send(embed=embed, view=HelpView())
 
 @bot.command()
-@commands.cooldown(1, 4, commands.BucketType.user)
+@commands.cooldown(1, 6, commands.BucketType.user) # 1 lần sử dụng mỗi 10 giây trên mỗi user
 async def cau(ctx, noi: str = "ho_lang"):
     u = get_user(ctx.author.id)
     loc = noi.lower()
-    if loc not in LOCATIONS: return await ctx.send("❌ Sai tên map! Gõ `!maps` để xem.")
+    if loc not in LOCATIONS: return await ctx.send("❌ Sai tên map! Gõ `!maps` để xem list.")
     if loc not in u['maps']: return await ctx.send(f"🔒 Bạn chưa mua map `{loc}`!")
 
     rod_power = RODS.get(int(u['rod']), {"rate": 0})['rate']
     map_diff = LOCATIONS[loc]['diff']
 
-    if rod_power < map_diff: chance = 2 
-    else: chance = rod_power - map_diff
+    # Logic: Nếu cần yếu hơn map -> Tỷ lệ cực thấp
+    if rod_power < map_diff:
+        chance = 2 
+    else:
+        chance = rod_power - map_diff
+
+    # Giới hạn tỷ lệ max 90%
     if chance > 90: chance = 90
     if chance < 1: chance = 1
 
     pool = [f for f in FISH_DB if f['loc'] == loc]
     if not pool: pool = [{"n": "Cá Bí Ẩn", "p": 1000, "loc": loc, "w": 100}]
 
-    if random.randint(1, 100) <= chance:
+    roll = random.randint(1, 100)
+    if roll <= chance:
         weights = [f['w'] for f in pool]
-        if time.time() < u['luck_end']: weights = [w * 2 if w <= 5 else w for w in weights] 
+        is_lucky = False
+        if time.time() < u['luck_end']:
+            is_lucky = True
+            weights = [w * 2 if w <= 5 else w for w in weights] 
 
         ca = random.choices(pool, weights=weights, k=1)[0]
         u['bag'].append({"n": ca['n'], "p": ca['p']})
-        await save_system()
+        await save_system() # Lưu ngay khi câu được
         
-        msg = f"🎣 Bạn câu được **{ca['n']}**"
+        msg = f"🎣 Dính! Bạn câu được **{ca['n']}** tại {LOCATIONS[loc]['n']}"
+        if is_lucky: msg += " | 🔮 Lucky"
+        
+        # Thông báo cá hiếm (tỷ lệ <= 2)
         if ca.get('w', 100) <= 2: 
-             c = bot.get_channel(ID_KENH_CA_HIEM)
-             if c: await c.send(embed=discord.Embed(title="🌟 HÀNG KHỦNG!", description=f"{ctx.author.name} câu được **{ca['n']}** ({ca['p']:,}$)", color=0x9b59b6))
+             channel = bot.get_channel(ID_KENH_CA_HIEM)
+             if channel:
+                 await channel.send(embed=discord.Embed(title="🌟 HÀNG KHỦNG!", description=f"{ctx.author.name} câu được **{ca['n']}** ({ca['p']:,}$)", color=0x9b59b6))
         await ctx.send(msg)
     else:
-        await ctx.send(f"💨 Hụt rồi! (Tỷ lệ: {chance}%)")
+        await ctx.send(f"💨 Hụt rồi! (Tỷ lệ: {chance}%) - Cần nâng cấp cần!")
 
 @bot.command()
 async def banca(ctx):
@@ -795,22 +794,33 @@ async def banca(ctx):
     total = sum(item['p'] for item in u['bag'])
     if GOLDEN_HOUR["active"]: total *= GOLDEN_HOUR["multiplier"]
     u['money'] += int(total)
-    c = len(u['bag'])
+    count = len(u['bag'])
     u['bag'] = []
     await save_system()
-    await ctx.send(f"💰 Bán {c} cá nhận **{total:,}$**")
+    await ctx.send(f"💰 Bán {count} cá nhận **{total:,}$**")
 
 @bot.command()
 async def maps(ctx):
-    # Sử dụng Class MapsView để phân trang
     u = get_user(ctx.author.id)
     user_maps = u.get('maps', [])
-    view = MapsView(ctx, user_maps)
-    await ctx.send(embed=view.get_embed(), view=view)
+    chunks = []
+    temp = "**🗺️ DANH SÁCH BẢN ĐỒ**\n"
+    for k, v in LOCATIONS.items():
+        status = "✅" if k in user_maps else f"💰 {v['price']:,}$"
+        line = f"`{k}` : {v['n']} (Diff: {v['diff']}) - {status}\n"
+        # Chia nhỏ tin nhắn nếu quá dài
+        if len(temp) + len(line) > 1900:
+            chunks.append(temp)
+            temp = line
+        else:
+            temp += line
+    chunks.append(temp)
+    for chunk in chunks:
+        await ctx.send(embed=discord.Embed(description=chunk, color=0x3498db))
 
 @bot.command()
 async def mua(ctx, item: str = None):
-    if not item: return await ctx.send("Gõ `!mua [mã_map]`")
+    if not item: return await ctx.send("Gõ `!mua [mã_map]` (Xem mã trong `!maps`)")
     u = get_user(ctx.author.id)
     item = item.lower()
     if item in LOCATIONS:
@@ -849,8 +859,10 @@ async def muakc(ctx, soluong: int):
 @bot.command()
 async def muabua(ctx, soluong: int = 1):
     u = get_user(ctx.author.id)
+    chi_phi = soluong
     add_time = soluong * 300
-    u['luck_end'] = (time.time() if u['luck_end'] < time.time() else u['luck_end']) + add_time
+    if u['luck_end'] > time.time(): u['luck_end'] += add_time
+    else: u['luck_end'] = time.time() + add_time
     await save_system()
     await ctx.send(f"🔮 Đã mua bùa may mắn {soluong * 5} phút.")
 
@@ -869,17 +881,27 @@ async def code(ctx, ma: str):
 
 @bot.command()
 async def pay(ctx, member: discord.Member, amount: int):
-    if amount <= 0: return
-    sender = get_user(ctx.author.id)
-    receiver = get_user(member.id)
-    if sender['money'] < amount: return await ctx.send("❌ Không đủ tiền!")
+    if amount <= 0: return await ctx.send("❌ Số tiền phải lớn hơn 0!")
+    sender = get_user(ctx.author.id)      
+    receiver = get_user(member.id)        
+    
+    if sender['money'] < amount:
+        return await ctx.send(f"❌ Bạn không đủ tiền! Bạn chỉ có **{sender['money']:,}$**.")
+    
     sender['money'] -= amount
     receiver['money'] += amount
     await save_system()
     await ctx.send(f"💸 Đã chuyển **{amount:,}$** cho {member.mention}")
 
+@pay.error
+async def pay_error(ctx, error):
+    if isinstance(error, commands.MissingRequiredArgument):
+        await ctx.send("⚠️ Cú pháp: `!pay @user [số tiền]`")
+    elif isinstance(error, commands.BadArgument):
+        await ctx.send("⚠️ Không tìm thấy người dùng hoặc số tiền không hợp lệ!")
+
 # ==========================================
-# [8] GAME CỜ BẠC
+# [8] GAME CỜ BẠC (MINI GAMES)
 # ==========================================
 @bot.command()
 async def taixiu(ctx, cuoc: int, chon: str):
@@ -887,17 +909,15 @@ async def taixiu(ctx, cuoc: int, chon: str):
     if cuoc <= 0 or u['money'] < cuoc: return await ctx.send("❌ Tiền không hợp lệ.")
     chon = chon.lower()
     if chon not in ["tai", "xiu"]: return await ctx.send("❌ Chọn tai/xiu")
-    u['money'] -= cuoc
-    d = [random.randint(1,6) for _ in range(3)]
-    tong = sum(d)
+    d1, d2, d3 = random.randint(1,6), random.randint(1,6), random.randint(1,6)
+    tong = d1+d2+d3
     kq = "tai" if tong >= 11 else "xiu"
-    
-    embed = discord.Embed(title=f"🎲 {tong} ({d[0]},{d[1]},{d[2]})", description=f"Ra: **{kq.upper()}**")
+    u['money'] -= cuoc
+    embed = discord.Embed(title=f"🎲 {tong} ĐIỂM ({d1},{d2},{d3})", description=f"Kết quả: **{kq.upper()}**")
     if chon == kq:
-        win = cuoc * 2
-        u['money'] += win
+        u['money'] += cuoc * 2
         embed.color = 0x2ecc71
-        embed.add_field(name="WIN", value=f"+{win:,}$")
+        embed.add_field(name="WIN", value=f"+{cuoc:,}$")
     else:
         embed.color = 0xe74c3c
         embed.add_field(name="LOSE", value=f"-{cuoc:,}$")
@@ -929,20 +949,19 @@ async def slot(ctx, cuoc: int):
 async def baucua(ctx, cuoc: int, chon: str):
     u = get_user(ctx.author.id)
     valid = ["nai", "bau", "ga", "ca", "cua", "tom"]
-    emoji = {"nai":"🦌", "bau":"🎃", "ga":"🐓", "ca":"🐟", "cua":"🦀", "tom":"🦐"}
+    map_emoji = {"nai":"🦌", "bau":"🎃", "ga":"🐓", "ca":"🐟", "cua":"🦀", "tom":"🦐"}
     chon = chon.lower()
     if cuoc <= 0 or u['money'] < cuoc: return await ctx.send("❌ Tiền không hợp lệ.")
     if chon not in valid: return await ctx.send(f"❌ Chọn: {', '.join(valid)}")
     u['money'] -= cuoc
     dice = [random.choice(valid) for _ in range(3)]
     hits = dice.count(chon)
-    
-    embed = discord.Embed(title="🎍 BẦU CUA", description=f"Ra: {' '.join([emoji[x] for x in dice])}")
+    embed = discord.Embed(title="🎍 BẦU CUA", description=f"Ra: {' '.join([map_emoji[x] for x in dice])}")
     if hits > 0:
         win = cuoc + (cuoc * hits)
         u['money'] += win
         embed.color = 0x2ecc71
-        embed.add_field(name="THẮNG", value=f"+{win:,}$")
+        embed.add_field(name="THẮNG", value=f"Về {hits} con {map_emoji[chon]} (+{win:,}$)")
     else:
         embed.color = 0xe74c3c
         embed.add_field(name="THUA", value=f"Mất {cuoc:,}$")
@@ -956,39 +975,77 @@ async def xoso(ctx, cuoc: int, so: int):
     if not (0 <= so <= 99): return await ctx.send("❌ Chọn số 00-99")
     u['money'] -= cuoc
     kq = random.randint(0, 99)
-    embed = discord.Embed(title="🎰 XỔ SỐ", description=f"Bạn: {so} | KQ: {kq}")
+    embed = discord.Embed(title="🎰 XỔ SỐ", description=f"Bạn chọn: {so} | Kết quả: {kq}")
     if so == kq:
         win = cuoc * 70
         u['money'] += win
         embed.color = 0xf1c40f
         embed.add_field(name="TRÚNG ĐỘC ĐẮC!", value=f"+{win:,}$")
         c = bot.get_channel(ID_KENH_THONG_BAO)
-        if c: await c.send(f"📢 **{ctx.author.name}** trúng xổ số **{win:,}$**!")
+        if c: await c.send(f"📢 **{ctx.author.name}** vừa trúng xổ số **{win:,}$**!")
     else:
         embed.color = 0x34495e
-        embed.add_field(name="Tạch lô", value="Chúc may mắn")
+        embed.add_field(name="Tạch lô", value="Chúc may mắn lần sau")
     await save_system()
     await ctx.send(embed=embed)
 
+# ==========================================
+# [9] CHẠY BOT
+# ==========================================
 @bot.event
 async def on_command_error(ctx, error):
+    # Kiểm tra nếu lỗi là do đang trong thời gian chờ (Cooldown)
     if isinstance(error, commands.CommandOnCooldown):
-        msg = f"⏳ Chờ {round(error.retry_after, 1)}s nữa!"
-        await ctx.send(msg, delete_after=5)
-    else:
-        print(f"Error: {error}")
+        # Lấy số giây còn lại và làm tròn
+        seconds = round(error.retry_after, 1)
+        
+        # Gửi thông báo cho người chơi
+        embed = discord.Embed(
+            title="⏳ Bình tĩnh nào!",
+            description=f"Bạn đang câu quá nhanh! Hãy nghỉ ngơi một chút.\nBạn có thể tiếp tục sau **{seconds} giây** nữa.",
+            color=0xffcc00 # Màu vàng cảnh báo
+        )
+        embed.set_footer(text=f"Người thực hiện: {ctx.author.name}")
+        
+        await ctx.send(embed=embed, delete_after=5) # Thông báo sẽ tự xóa sau 5 giây để tránh rác kênh
+        return
+
+    # Nếu là các lỗi khác (như thiếu quyền, sai lệnh) thì in ra console để bạn biết
+    print(f"Lỗi không xác định: {error}")
+    
+@bot.event
+async def setup_hook():
+    try:
+        await bot.load_extension("fun_commands")
+        print("✅ Đã load thành công Extension")
+    except Exception as e:
+        print(f"⚠️ Không tìm thấy hoặc lỗi extension fun_commands (Có thể bỏ qua): {e}")
 
 @bot.event
 async def on_ready():
-    print(f'✅ Bot Online: {bot.user}')
+    print(f'✅ Bot đã đăng nhập: {bot.user}')
+    
+    # 1. Load dữ liệu từ Local
     load_local_db()
+    
+    # 2. Thử đè bằng dữ liệu Discord (Nếu có bản mới hơn)
     await load_data_from_discord()
-    if not auto_backup.is_running(): auto_backup.start()
-    await bot.change_presence(activity=discord.Game(name="!menu | Fishing Ultimate V8"))
+    
+    # 3. Bắt đầu vòng lặp backup
+    if not auto_backup.is_running():
+        auto_backup.start()
+        print("✅ Đã bật Auto Backup")
+        
+    try:
+        await bot.change_presence(activity=discord.Game(name="!menu or !help | Fishing Ultimate"))
+    except: pass
 
 if __name__ == "__main__":
-    if TOKEN:
-        keep_alive()
-        try: bot.run(TOKEN)
-        except Exception as e: print(f"Start Error: {e}")
-    else: print("❌ Missing TOKEN")
+    if not TOKEN:
+        print("❌ Lỗi: Chưa có DISCORD_TOKEN trong Environment Variable!")
+    else:
+        keep_alive() # Chạy Flask
+        try:
+            bot.run(TOKEN)
+        except Exception as e:
+            print(f"Lỗi khởi động: {e}")
