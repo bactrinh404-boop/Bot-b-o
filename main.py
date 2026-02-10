@@ -1222,17 +1222,23 @@ async def on_command_error(ctx, error):
         return
     print(f"Lỗi không xác định: {error}")
     
-async def setup_hook():
-    try:
-        await bot.load_extension("fun_commands")
-        print("✅ Đã load thành công Extension")
-    except Exception as e:
-        print(f"⚠️ Không tìm thấy hoặc lỗi extension fun_commands (Có thể bỏ qua): {e}")
-   
+# --- ĐOẠN CODE SỬA LỖI (DÁN ĐÈ VÀO CUỐI FILE main.py) ---
+
 @bot.event
 async def on_ready():
     print(f'✅ Bot đã đăng nhập: {bot.user}')
     
+    # --- LOAD EXTENSION (FILE PHỤ) ---
+    # Đoạn này sẽ kích hoạt file fun_commands.py
+    try:
+        await bot.load_extension("fun_commands")
+        print("✅ Đã kích hoạt module: fun_commands.py (Chat Botbeo)")
+    except Exception as e:
+        print(f"⚠️ Lỗi khi load fun_commands: {e}")
+        # In chi tiết lỗi để debug nếu cần
+        import traceback
+        traceback.print_exc()
+
     # 1. Load dữ liệu từ Local
     load_local_db()
     
@@ -1250,9 +1256,10 @@ async def on_ready():
 
 if __name__ == "__main__":
     if not TOKEN:
-        print("❌ Lỗi: Chưa có DISCORD_TOKEN trong Environment Variable!")
+        print("❌ Lỗi: Chưa có DISCORD_TOKEN trong Environment Variable (Biến môi trường)!")
+        print("👉 Nếu chạy trên máy cá nhân, hãy thêm dòng: os.environ['DISCORD_TOKEN'] = 'TOKEN_CUA_BAN' vào đầu file.")
     else:
-        keep_alive() # Chạy Flask
+        keep_alive() # Chạy Flask để treo trên Render/Replit
         try:
             bot.run(TOKEN)
         except Exception as e:
