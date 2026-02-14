@@ -850,7 +850,7 @@ async def congtien(ctx, member: discord.Member, amount: int):
     u = get_user(member.id)
     u['money'] += amount
     await save_system()
-    await ctx.send(f"✅ Đã cộng **{amount:,}$** cho {member.name}")
+    await ctx.send(f"✅ Đã cộng **{amount:,}$** owo cho {member.name}")
 
 @bot.command()
 async def trutien(ctx, member: discord.Member, amount: int):
