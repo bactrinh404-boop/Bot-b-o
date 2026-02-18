@@ -1197,14 +1197,47 @@ async def xoso(ctx, cuoc: int, so: int):
 # ==========================================
 @bot.event
 async def on_message(message):
+    # 1. Bỏ qua tin nhắn của chính bot
     if message.author == bot.user:
         return
 
-    # Tính năng Chào (Không ping everyone)
-    if message.content.lower() == "chào":
-        await message.channel.send(f"Xin chào {message.author.name}! Chúc bạn một ngày tốt lành 🎣")
+    # 2. TÍNH NĂNG CHAT VÀO KÊNH BẤT KỲ (Dấu /)
+    # Cú pháp: /ID_KENH Nội dung
+    # Ví dụ: /123456789 Xin chào mọi người
+    if message.content.startswith('/'):
+        # Bảo mật: Chỉ cho phép ADMIN dùng tính năng này
+        if message.author.id in ADMIN_IDS:
+            try:
+            
+                args = message.content.split(' ', 1)
 
-    # Xử lý lệnh như bình thường
+                if len(args) >= 2:
+                    raw_id = args[0][1:] 
+                    noidung = args[1].strip()
+
+                    if raw_id.isdigit():
+                        target_channel = bot.get_channel(int(raw_id))
+                        
+                        if target_channel:
+                            await target_channel.send(noidung)
+                            # Xóa tin nhắn lệnh của bạn để giấu vết
+                            try: await message.delete()
+                            except: pass
+                        else:
+                            await message.channel.send(f"❌ Không tìm thấy kênh có ID: {raw_id}", delete_after=5)
+                    else:
+                        await message.channel.send("⚠️ ID kênh phải là số!", delete_after=5)
+                
+                # Dừng xử lý tại đây
+                return 
+            except Exception as e:
+                print(f"Lỗi chat: {e}")
+
+    # 3. Tính năng Chào 
+    if message.content.lower() == "chào":
+        await message.channel.send(f"Xin chào {message.author.mention}! Chúc bạn một ngày tốt lành 🎣")
+
+    # 4. Xử lý lệnh game (bắt đầu bằng !)
     await bot.process_commands(message)
 
 @bot.event
