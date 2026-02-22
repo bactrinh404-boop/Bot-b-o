@@ -1234,7 +1234,7 @@ async def on_message(message):
                 print(f"Lỗi chat: {e}")
 
     # 3. Tính năng Chào 
-    if message.content.lower() == "chào":
+    if message.content.lower() == "Hi":
         await message.channel.send(f"Xin chào {message.author.mention}! Chúc bạn một ngày tốt lành 🎣")
 
     # 4. Xử lý lệnh game (bắt đầu bằng !)
