@@ -1248,7 +1248,7 @@ async def on_message(message):
         now = time.time()
         
         # Reset sau 60 giây nếu không ping lại
-        if now - ping_tracker[uid][1] > 60:
+        if now - ping_tracker[uid][1] > 300:
             ping_tracker[uid] = [0, now]
             
         ping_tracker[uid][0] += 1
@@ -1256,13 +1256,13 @@ async def on_message(message):
         count = ping_tracker[uid][0]
         
         if count == 1:
-            await message.reply("🐧")
+            await message.reply("<:emoji_33:1456570162453938258>")
         elif count == 2:
-            await message.reply("Cảnh cáo nhé, đừng có mà ping nữa")
+            await message.reply("Cảnh cáo nhé, đừng có mà ping nữa! <:emoji_22:1456567457249628217>")
         elif count == 3:
-            await message.reply("Lần thứ 2 rồi đó, tôi block bây giờ?")
+            await message.reply("Lần thứ 2 rồi đó, tôi block bây giờ? <:emoji_28:1456567573519929597>")
         else:
-            await message.reply(f"Lạ nhỉ, đã bảo đừng ping rồi mà!")
+            await message.reply(f"Lạ nhỉ, đã bảo đừng ping rồi mà!<:emoji_16:1456567334389944372>")
             
     # --- 2. XỬ LÝ LỆNH COMMAND ---
     await bot.process_commands(message)
