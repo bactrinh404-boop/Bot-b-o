@@ -91,13 +91,20 @@ class ChessMeme(commands.Cog):
 
         content = message.content.lower().strip()
 
-        # 1. SỬA LỖI: PHẢN HỒI KHI CHAT "HI"
+        # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
         if content in ["hi", "hello", "chào", "chào bot"]:
-            async with message.channel.typing():
-                try:
-                    response = await generate_botbeo_reply("Xin chào cậu! Hãy chào lại mình thật ngọt ngào nhé.")
-                except Exception:
-                    response = "A... chào cậu nha! Chúc cậu một ngày tốt lành! ✨"
+            # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
+            loi_chao = [
+                "A... chào cậu nha! Chúc cậu một ngày thật nhiều niềm vui! ✨",
+                "Hihi, chào cậu! Cậu gọi tớ có chuyện gì hong? 🍰",
+                "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🌸",
+                "Chào cậu nha! Cậu có muốn ăn bánh kem cùng mình không?"
+            ]
+            
+            # Chọn ngẫu nhiên 1 câu và phản hồi luôn, không cần suy nghĩ
+            import random
+            response = random.choice(loi_chao)
+            
             await message.reply(response)
             return
 
