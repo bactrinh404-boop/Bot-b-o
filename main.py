@@ -1272,7 +1272,7 @@ async def on_message(message):
             await message.reply(f"Ông anh {message.author.mention} này lạ nhỉ, đã bảo đừng ping rồi mà vẫn cố chấp thế!")
 
     # Gọi xử lý lệnh command (bắt buộc phải có để bot chạy được các lệnh !cau, !menu...)
-    await bot.process_commands(message
+    await bot.process_commands(message)
                                
 @bot.event
 async def on_command_error(ctx, error):
