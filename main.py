@@ -1237,33 +1237,34 @@ async def on_message(message):
     
 @bot.event
 async def on_message(message):
-    # --- PHẦN CODE CỦA BẠN HIỆN TẠI ---
-    # (Đảm bảo bạn vẫn giữ lại logic cũ của bạn ở đây)
-    
-    # --- THÊM TÍNH NĂNG CHỐNG PING VÀO ĐÂY ---
-    if bot.user.mentioned_in(message):
+    # Tránh bot tự trả lời chính mình
+    if message.author == bot.user:
+        return
+
+    # --- 1. TÍNH NĂNG CHỐNG PING (CHỈ KHI @BOT) ---
+    # Kiểm tra xem bot có bị mention trực tiếp trong tin nhắn không
+    if bot.user in message.mentions:
         uid = message.author.id
         now = time.time()
         
-        # Reset nếu sau 10 giây không ping lại
+        # Reset sau 60 giây nếu không ping lại
         if now - ping_tracker[uid][1] > 60:
             ping_tracker[uid] = [0, now]
             
         ping_tracker[uid][0] += 1
         ping_tracker[uid][1] = now
-        
         count = ping_tracker[uid][0]
         
         if count == 1:
             await message.reply("Đừng ping, tôi đang bận gánh team đây!")
         elif count == 2:
-            await message.reply("Cảnh cáo lần 2 nhé, đừng có mà lạm dụng quyền lực của user!")
+            await message.reply("Cảnh cáo lần 2 nhé, đừng có mà lạm dụng quyền lực!")
         elif count == 3:
             await message.reply("Lần thứ 3 rồi đó, muốn bị block hay gì?")
         else:
-            await message.reply(f"Ông anh {message.author.mention} này lạ nhỉ, đã bảo đừng ping rồi mà vẫn cố chấp thế!")
-
-    # Gọi xử lý lệnh command (bắt buộc phải có để bot chạy được các lệnh !cau, !menu...)
+            await message.reply(f"Ông anh {message.author.mention} này lạ nhỉ, đã bảo đừng ping rồi mà!")
+            
+    # --- 2. XỬ LÝ LỆNH COMMAND ---
     await bot.process_commands(message)
                                
 @bot.event
