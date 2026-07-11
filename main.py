@@ -1205,34 +1205,37 @@ async def on_message(message):
     if message.author == bot.user:
         return
 
-    # 2. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
+    # 3. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
     if message.content.startswith('/'):
         if message.author.id in ADMIN_IDS:
             try:
                 args = message.content.split(' ', 1)
                 if len(args) >= 2:
-                    raw_id = args[0][1:] 
+                    raw_id = args[0][1:] # Lấy ID kênh sau dấu /
                     noidung = args[1].strip()
 
                     if raw_id.isdigit():
+                        # Lấy kênh từ cache, nếu không có thì tìm trực tiếp qua API Discord
                         target_channel = bot.get_channel(int(raw_id))
+                        if not target_channel:
+                            try: target_channel = await bot.fetch_channel(int(raw_id))
+                            except: target_channel = None
+                        
                         if target_channel:
+                            # Bot gửi tin nhắn hộ Admin sang kênh đó
                             await target_channel.send(noidung)
+                            # Xóa tin nhắn gốc của Admin để giấu vết
                             try: await message.delete()
-                            except: pass
+                            except Exception as e: print(f"Không xóa được tin: {e}")
                         else:
                             await message.channel.send(f"❌ Không tìm thấy kênh có ID: {raw_id}", delete_after=5)
                     else:
                         await message.channel.send("⚠️ ID kênh phải là số!", delete_after=5)
-                return # Dừng lại sau khi xử lý lệnh Admin
+                return # Dừng ở đây để không chạy xuống các lệnh khác
             except Exception as e:
-                print(f"Lỗi chat: {e}")
+                print(f"Lỗi chat Admin: {e}")
 
-    # 3. Các lệnh chat khác
-    if message.content.lower() == "hi":
-        await message.channel.send(f"Xin chào {message.author.mention}! Chúc bạn một ngày tốt lành 🐧")
-        
-    # 4. QUAN TRỌNG: Phải có dòng này để bot xử lý các lệnh bắt đầu bằng !
+    # 4. CHUYỂN TIẾP ĐỂ CÁC FILE KHÁC (COGS) XỬ LÝ (như !botbeo, hey bot béo, hi)
     await bot.process_commands(message)
     
 @bot.event
