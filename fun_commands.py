@@ -19,22 +19,21 @@ SYSTEM_PROMPT = (
     "và tuyệt đối không nhận mình là AI hay Bot Béo. Bạn là Kaoruko bằng xương bằng thịt!"
 )
 
+# Đã bỏ {message} đi để bot không bao giờ lỡ miệng lặp lại lỗi
 FALLBACK_TEMPLATES = (
-    "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? {message}",
-    "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé: {message}",
-    "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha: {message}",
+    "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? 💦",
+    "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé.",
+    "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha.",
 )
 
 
-def build_fallback_reply(message: str) -> str:
-    template = random.choice(FALLBACK_TEMPLATES)
-    cleaned_message = " ".join(message.split())[:150]
-    return template.format(message=cleaned_message)
+def build_fallback_reply() -> str:
+    return random.choice(FALLBACK_TEMPLATES)
 
 
 async def generate_botbeo_reply(message: str) -> str:
     if g4f is None:
-        return build_fallback_reply(message)
+        return build_fallback_reply()
 
     try:
         response = await g4f.ChatCompletion.create_async(
@@ -43,25 +42,29 @@ async def generate_botbeo_reply(message: str) -> str:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": message},
             ],
+            stream=False # Tắt stream để hạn chế AI nhả chữ lắt nhắt
         )
     except Exception as exc:
         error_text = str(exc).lower()
         if any(keyword in error_text for keyword in ("cloudflare", "403", "blocked", "challenge")):
-            return build_fallback_reply(message)
+            return build_fallback_reply()
         raise
 
     if not isinstance(response, str):
-        return build_fallback_reply(message)
+        return build_fallback_reply()
 
-    normalized = response.strip()
+    # KHẮC PHỤC LỖI WALL TEXT: Xóa mọi dấu xuống dòng và gộp khoảng trắng
+    normalized = response.replace("\n", "").replace("\r", "")
+    normalized = " ".join(normalized.split())
+    
     if not normalized:
-        return build_fallback_reply(message)
+        return build_fallback_reply()
 
     lower_normalized = normalized.lower()
     if "cloudflare" in lower_normalized and "ray id" in lower_normalized:
-        return build_fallback_reply(message)
-    if normalized.startswith("<!DOCTYPE html") or normalized.startswith("<html"):
-        return build_fallback_reply(message)
+        return build_fallback_reply()
+    if normalized.startswith("<!doctype html") or normalized.startswith("<html"):
+        return build_fallback_reply()
 
     return normalized[:1900]
 
