@@ -4,6 +4,8 @@ from discord.ui import View, Select, Button
 import random, json, os, asyncio, time, io
 from threading import Thread
 from flask import Flask
+from collections import defaultdict
+import time
 
 # ==========================================
 # [1] CẤU HÌNH SERVER & FLASK (KEEP ALIVE)
@@ -22,6 +24,9 @@ def run_flask():
 def keep_alive():
     t = Thread(target=run_flask)
     t.start()
+
+# Theo dõi số lần ping: {user_id: [số_lần, thời_gian_cuối]}
+ping_tracker = defaultdict(lambda: [0, 0])
 
 # ==========================================
 # [2] CẤU HÌNH BOT & DANH SÁCH ADMIN
@@ -1237,7 +1242,38 @@ async def on_message(message):
         
     # 4. Xử lý lệnh game (bắt đầu bằng !)
     await bot.process_commands(message)
+    
+@bot.event
+async def on_message(message):
+    # --- PHẦN CODE CỦA BẠN HIỆN TẠI ---
+    # (Đảm bảo bạn vẫn giữ lại logic cũ của bạn ở đây)
+    
+    # --- THÊM TÍNH NĂNG CHỐNG PING VÀO ĐÂY ---
+    if bot.user.mentioned_in(message):
+        uid = message.author.id
+        now = time.time()
+        
+        # Reset nếu sau 10 giây không ping lại
+        if now - ping_tracker[uid][1] > 10:
+            ping_tracker[uid] = [0, now]
+            
+        ping_tracker[uid][0] += 1
+        ping_tracker[uid][1] = now
+        
+        count = ping_tracker[uid][0]
+        
+        if count == 1:
+            await message.reply("Đừng ping, tôi đang bận gánh team đây!")
+        elif count == 2:
+            await message.reply("Cảnh cáo lần 2 nhé, đừng có mà lạm dụng quyền lực của user!")
+        elif count == 3:
+            await message.reply("Lần thứ 3 rồi đó, muốn bị block hay gì?")
+        else:
+            await message.reply(f"Ông anh {message.author.mention} này lạ nhỉ, đã bảo đừng ping rồi mà vẫn cố chấp thế!")
 
+    # Gọi xử lý lệnh command (bắt buộc phải có để bot chạy được các lệnh !cau, !menu...)
+    await bot.process_commands(message
+                               
 @bot.event
 async def on_command_error(ctx, error):
     # Kiểm tra nếu lỗi là do đang trong thời gian chờ (Cooldown)
