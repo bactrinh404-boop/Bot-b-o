@@ -1,41 +1,39 @@
 from __future__ import annotations
+
 import random
 from typing import Optional
-import discord
+
 from discord.ext import commands
-import google.generativeai as genai
 
-# --- CẤU HÌNH GEMINI API ---
-# Thay 'KEY_CUA_BAN' bằng API Key bạn lấy từ Google AI Studio
-API_KEY = "AQ.Ab8RN6K1UmbhyZ2Jl0RA_0jVK_vva2k_jRb8hXgMYE3pnQUwbg" 
-genai.configure(api_key=API_KEY)
-
-# Sử dụng model gemini-1.5-flash (nhanh và miễn phí)
-model = genai.GenerativeModel('gemini-1.5-flash')
+try:
+    import g4f
+except Exception:
+    g4f = None
 
 # TÍNH CÁCH NHÂN VẬT: WAGURI KAORUKO (Kaoru Hana wa Rin to Saku)
 SYSTEM_PROMPT = (
     "Bạn là bot béo "
     "Tính cách: Vô cùng ngọt ngào, dịu dàng, ngoan ngoãn, hay ngại ngùng nhưng rất chân thành và đáng yêu. "
     "Bạn rất thích ăn đồ ngọt, đặc biệt là bánh kem. Xưng hô là 'mình' hoặc 'Kaoruko' và gọi người chat là 'cậu' hoặc 'bạn'. "
-    "Hãy trả lời dễ thương, lễ phép, mang năng lượng tích cực, thỉnh thoảng hơi ngập ngừng (ví dụ: 'A... dạ', 'Uhm...', 'Hihi...'), "
+    "Hãy trả lời dễ thương, lễ phép, mang năng lượng tích cực, thỉnh thoảng hơi ngập ngừng (ví dụ: 'A... dạ', 'Uhm...'), "
 )
 
-# Mẫu câu dự phòng khi AI lỗi (Đã bỏ {message} để tránh lặp lại prompt)
 FALLBACK_TEMPLATES = (
-    "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? 💦",
-    "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé.",
-    "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha.",
+    "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? {message}",
+    "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé: {message}",
+    "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha: {message}",
 )
 
 
-def build_fallback_reply() -> str:
-    return random.choice(FALLBACK_TEMPLATES)
+def build_fallback_reply(message: str) -> str:
+    template = random.choice(FALLBACK_TEMPLATES)
+    cleaned_message = " ".join(message.split())[:150]
+    return template.format(message=cleaned_message)
 
 
 async def generate_botbeo_reply(message: str) -> str:
     if g4f is None:
-        return build_fallback_reply()
+        return build_fallback_reply(message)
 
     try:
         response = await g4f.ChatCompletion.create_async(
@@ -44,29 +42,25 @@ async def generate_botbeo_reply(message: str) -> str:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": message},
             ],
-            stream=False # Tắt stream để hạn chế AI nhả chữ lắt nhắt gây lỗi
         )
     except Exception as exc:
         error_text = str(exc).lower()
         if any(keyword in error_text for keyword in ("cloudflare", "403", "blocked", "challenge")):
-            return build_fallback_reply()
-        return build_fallback_reply()
+            return build_fallback_reply(message)
+        raise
 
     if not isinstance(response, str):
-        return build_fallback_reply()
+        return build_fallback_reply(message)
 
-    # KHẮC PHỤC LỖI WALL TEXT: Xóa mọi dấu xuống dòng và gộp khoảng trắng
-    normalized = response.replace("\n", "").replace("\r", "")
-    normalized = " ".join(normalized.split())
-    
+    normalized = response.strip()
     if not normalized:
-        return build_fallback_reply()
+        return build_fallback_reply(message)
 
     lower_normalized = normalized.lower()
     if "cloudflare" in lower_normalized and "ray id" in lower_normalized:
-        return build_fallback_reply()
-    if normalized.startswith("<!doctype html") or normalized.startswith("<html"):
-        return build_fallback_reply()
+        return build_fallback_reply(message)
+    if normalized.startswith("<!DOCTYPE html") or normalized.startswith("<html"):
+        return build_fallback_reply(message)
 
     return normalized[:1900]
 
@@ -74,14 +68,10 @@ async def generate_botbeo_reply(message: str) -> str:
 class ChessMeme(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        
-    # Lệnh !botbeo trò chuyện
+
+    # Giữ nguyên lệnh !botbeo cũ của bạn
     @commands.command(name="botbeo")
     async def botbeo_chat(self, ctx, *, message: Optional[str] = None):
-        # Bơ người trong danh sách đen
-        if ctx.author.id in self.blocked_users:
-            return
-
         if not message:
             return await ctx.reply("A... cậu muốn hỏi tớ điều gì thế?")
 
@@ -95,30 +85,29 @@ class ChessMeme(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        # 1. Bỏ qua tin nhắn của chính bot
         if message.author == self.bot.user:
-            return
-
-        # 2. KIỂM TRA BLACKLIST: Nếu người nhắn nằm trong danh sách đen -> Thoát luôn (Bơ)
-        if message.author.id in self.blocked_users:
             return
 
         content = message.content.lower().strip()
 
-        # 3. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
+        # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
         if content in ["hi", "hello", "chào", "chào bot"]:
+            # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
             loi_chao = [
                 "A... chào cậu nha! Chúc cậu một ngày thật nhiều niềm vui! ✨",
                 "Hmm, chào cậu! 🍰",
                 "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🌸",
                 "Chào cậu nha! Cậu có muốn ăn bánh kem cùng mình không?"
             ]
+            
+            # Chọn ngẫu nhiên 1 câu và phản hồi luôn, không cần suy nghĩ
             import random
             response = random.choice(loi_chao)
+            
             await message.reply(response)
             return
 
-        # 4. GỌI BOT BẰNG TỪ KHÓA: "hey bot béo"
+        # 2. ĐỔI TỪ KHÓA THÀNH: hey bot béo
         if content.startswith("hey bot béo"):
             user_question = message.content[len("hey bot béo"):].strip()
             
