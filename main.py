@@ -1254,7 +1254,7 @@ async def on_message(message):
         now = time.time()
         
         # Reset nếu sau 10 giây không ping lại
-        if now - ping_tracker[uid][1] > 10:
+        if now - ping_tracker[uid][1] > 60:
             ping_tracker[uid] = [0, now]
             
         ping_tracker[uid][0] += 1
