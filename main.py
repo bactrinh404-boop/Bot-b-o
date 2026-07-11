@@ -1199,6 +1199,55 @@ async def xoso(ctx, cuoc: int, so: int):
 # ==========================================
 # [9] SỰ KIỆN BOT & CHẠY BOT
 # ==========================================
+
+@bot.event
+async def on_message(message):
+    # 1. Bỏ qua nếu tin nhắn là của bot, tránh lỗi vòng lặp
+    if message.author.bot:
+        return
+
+    # 2. Kiểm tra xem tin nhắn có bắt đầu bằng dấu '!' hay không
+    if message.content.startswith('!'):
+        # Tách tin nhắn ra làm 2 phần: phần dấu ! kèm ID và phần nội dung
+        # Ví dụ: "!123456 abc xyz" -> parts[0] là "!123456", parts[1] là "abc xyz"
+        parts = message.content.split(' ', 1)
+        
+        # Lấy phần đầu tiên và cắt bỏ dấu '!' để lấy chuỗi ID
+        lenh_va_id = parts[0]
+        chuoi_id = lenh_va_id[1:] 
+        
+        # Kiểm tra xem phần sau dấu ! có phải là một dãy số (ID) không
+        if chuoi_id.isdigit():
+            # Kiểm tra quyền Admin (Hãy đảm bảo bạn đã khai báo ADMIN_IDS từ trước)
+            if message.author.id in ADMIN_IDS:
+                id_kenh = int(chuoi_id)
+                kênh_đích = bot.get_channel(id_kenh)
+                
+                if kênh_đích:
+                    if len(parts) > 1:
+                        noidung = parts[1]
+                        
+                        # Gửi nội dung sang kênh đích
+                        await kênh_đích.send(noidung)
+                        
+                        # Xóa dấu vết tin nhắn gốc
+                        try:
+                            await message.delete()
+                        except discord.Forbidden:
+                            pass
+                        
+                        # Dừng xử lý tại đây vì đã thực hiện xong lệnh chat ẩn danh
+                        return 
+                    else:
+                        await message.channel.send("⚠️ Bạn đã nhập ID kênh nhưng chưa nhập nội dung!", delete_after=5)
+                        return
+                else:
+                    await message.channel.send("⚠️ Không tìm thấy kênh với ID này (hoặc bot chưa được thêm vào kênh đó)!", delete_after=5)
+                    return
+
+    # 3. RẤT QUAN TRỌNG: Lệnh này giúp các lệnh @bot.command() khác của bạn vẫn hoạt động bình thường
+    await bot.process_commands(message)
+    
 @bot.event
 async def on_message(message):
     # 1. Bỏ qua tin nhắn của chính bot
