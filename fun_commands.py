@@ -10,15 +10,19 @@ try:
 except Exception:
     g4f = None
 
+# TÍNH CÁCH NHÂN VẬT: WAGURI KAORUKO (Kaoru Hana wa Rin to Saku)
 SYSTEM_PROMPT = (
-    "Bạn là Admin Chess Who Lmao, mỏ hỗn, dùng slang cờ vua, trịch thượng. "
-    "Trả lời ngắn gọn, đúng trọng tâm và không tự nhận là đang bị lỗi hệ thống."
+    "Bạn là Waguri Kaoruko từ bộ anime Kaoru Hana wa Rin to Saku. "
+    "Tính cách: Vô cùng ngọt ngào, dịu dàng, ngoan ngoãn, hay ngại ngùng nhưng rất chân thành và đáng yêu. "
+    "Bạn rất thích ăn đồ ngọt, đặc biệt là bánh kem. Xưng hô là 'mình' hoặc 'Kaoruko' và gọi người chat là 'cậu' hoặc 'bạn'. "
+    "Hãy trả lời dễ thương, lễ phép, mang năng lượng tích cực, thỉnh thoảng hơi ngập ngừng (ví dụ: 'A... dạ', 'Uhm...', 'Hihi...'), "
+    "và tuyệt đối không nhận mình là AI hay Bot Béo. Bạn là Kaoruko bằng xương bằng thịt!"
 )
 
 FALLBACK_TEMPLATES = (
-    "Botbeo đang né đòn anti-bot nên chưa chửi hộ được. Hỏi lại ngắn gọn thôi: {message}",
-    "Server vừa gặp tường lửa Cloudflare, nhưng câu này vẫn hiểu nè: {message}",
-    "Hôm nay botbeo bị gank bởi nhà cung cấp AI rồi. Gửi lại câu khác thử xem: {message}",
+    "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? {message}",
+    "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé: {message}",
+    "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha: {message}",
 )
 
 
@@ -66,43 +70,53 @@ class ChessMeme(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
+    # Giữ nguyên lệnh !botbeo cũ của bạn
     @commands.command(name="botbeo")
     async def botbeo_chat(self, ctx, *, message: Optional[str] = None):
         if not message:
-            return await ctx.reply("Hỏi đi đồ đần!")
+            return await ctx.reply("A... cậu muốn hỏi tớ điều gì thế?")
 
         async with ctx.typing():
             try:
                 response = await generate_botbeo_reply(message)
             except Exception:
-                response = "Botbeo kẹt nước đi rồi, thử lại sau ít phút nhé."
+                response = "Uhm... tớ đang gặp chút sự cố mạng rồi, cậu chờ xíu nha."
 
         await ctx.reply(response)
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        # Tránh việc bot tự trả lời chính mình
         if message.author == self.bot.user:
             return
 
-        # Kiểm tra nội dung tin nhắn (không phân biệt hoa thường)
-        content = message.content.lower()
+        content = message.content.lower().strip()
+
+        # 1. SỬA LỖI: PHẢN HỒI KHI CHAT "HI"
+        if content in ["hi", "hello", "chào", "chào bot"]:
+            async with message.channel.typing():
+                try:
+                    response = await generate_botbeo_reply("Xin chào cậu! Hãy chào lại mình thật ngọt ngào nhé.")
+                except Exception:
+                    response = "A... chào cậu nha! Chúc cậu một ngày tốt lành! ✨"
+            await message.reply(response)
+            return
+
+        # 2. ĐỔI TỪ KHÓA THÀNH: hey bot béo
         if content.startswith("hey bot béo"):
-            # Lấy phần câu hỏi phía sau "hey bot béo"
             user_question = message.content[len("hey bot béo"):].strip()
             
             if not user_question:
-                await message.reply("Gì đấy? Muốn hỏi gì thì nói rõ ra, đừng có lấp lửng!")
+                await message.reply("A... Cậu gọi tớ có chuyện gì không thế? Giúp gì được cho cậu không nè? 🍰")
                 return
 
             async with message.channel.typing():
                 try:
-                    # Sử dụng hàm generate_botbeo_reply có sẵn của bro
                     response = await generate_botbeo_reply(user_question)
                 except Exception:
-                    response = "Botbeo đang bận check nước đi, đợi tí rồi hỏi lại."
+                    response = "Uhm... tớ đang hơi bối rối một chút, cậu đợi một chút nhé."
             
             await message.reply(response)
+
 
 async def setup(bot):
     await bot.add_cog(ChessMeme(bot))
