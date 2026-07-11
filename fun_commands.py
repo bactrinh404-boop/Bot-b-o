@@ -1,15 +1,17 @@
 from __future__ import annotations
-
 import random
 from typing import Optional
-
 import discord
 from discord.ext import commands
+import google.generativeai as genai
 
-try:
-    import g4f
-except Exception:
-    g4f = None
+# --- CẤU HÌNH GEMINI API ---
+# Thay 'KEY_CUA_BAN' bằng API Key bạn lấy từ Google AI Studio
+API_KEY = "AQ.Ab8RN6K1UmbhyZ2Jl0RA_0jVK_vva2k_jRb8hXgMYE3pnQUwbg" 
+genai.configure(api_key=API_KEY)
+
+# Sử dụng model gemini-1.5-flash (nhanh và miễn phí)
+model = genai.GenerativeModel('gemini-1.5-flash')
 
 # TÍNH CÁCH NHÂN VẬT: WAGURI KAORUKO (Kaoru Hana wa Rin to Saku)
 SYSTEM_PROMPT = (
