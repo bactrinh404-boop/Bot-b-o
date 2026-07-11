@@ -96,7 +96,7 @@ class ChessMeme(commands.Cog):
             # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
             loi_chao = [
                 "A... chào cậu nha! Chúc cậu một ngày thật nhiều niềm vui! ✨",
-                "Hihi, chào cậu! Cậu gọi tớ có chuyện gì hong? 🍰",
+                "Hmm, chào cậu! 🍰",
                 "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🌸",
                 "Chào cậu nha! Cậu có muốn ăn bánh kem cùng mình không?"
             ]
