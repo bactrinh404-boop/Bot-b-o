@@ -72,31 +72,7 @@ async def generate_botbeo_reply(message: str) -> str:
 class ChessMeme(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        # TẠO DANH SÁCH ĐEN LƯU TRỮ TRONG BỘ NHỚ
-        self.blocked_users = set()
-
-    # LỆNH ĐỂ BLOCK
-    @commands.command(name="block")
-    if int(ctx.author.id) not in ADMIN_IDS: return
-    async def block_user(self, ctx, member: discord.Member):
-        if member.id == ctx.author.id:
-            return await ctx.reply("A... cậu không thể tự block chính mình được đâu nha!")
-        if member.bot:
-            return await ctx.reply("Không cần block bot đâu ạ!")
         
-        self.blocked_users.add(member.id)
-        await ctx.reply(f"Đã đưa {member.mention} vào danh sách đen. Từ giờ Kaoruko sẽ bơ người này luôn! 🛑")
-
-    # LỆNH ĐỂ GỠ BLOCK
-    @commands.command(name="unblock")
-    if int(ctx.author.id) not in ADMIN_IDS: return
-    async def unblock_user(self, ctx, member: discord.Member):
-        if member.id in self.blocked_users:
-            self.blocked_users.remove(member.id)
-            await ctx.reply(f"Đã gỡ {member.mention} khỏi danh sách đen. Kaoruko sẽ lại nói chuyện với người này! ✅")
-        else:
-            await ctx.reply(f"A... {member.mention} hiện không có trong danh sách đen đâu ạ!")
-
     # Lệnh !botbeo trò chuyện
     @commands.command(name="botbeo")
     async def botbeo_chat(self, ctx, *, message: Optional[str] = None):
