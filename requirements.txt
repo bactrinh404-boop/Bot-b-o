@@ -5,4 +5,3 @@ cloudscraper
 g4f
 curl_cffi
 aiohttp
-google-generativeai
