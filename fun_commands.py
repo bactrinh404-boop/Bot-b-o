@@ -79,6 +79,30 @@ class ChessMeme(commands.Cog):
 
         await ctx.reply(response)
 
+    @commands.Cog.listener()
+    async def on_message(self, message):
+        # Tránh việc bot tự trả lời chính mình
+        if message.author == self.bot.user:
+            return
+
+        # Kiểm tra nội dung tin nhắn (không phân biệt hoa thường)
+        content = message.content.lower()
+        if content.startswith("hey bot béo"):
+            # Lấy phần câu hỏi phía sau "hey bot béo"
+            user_question = message.content[len("hey bot béo"):].strip()
+            
+            if not user_question:
+                await message.reply("Gì đấy? Muốn hỏi gì thì nói rõ ra, đừng có lấp lửng!")
+                return
+
+            async with message.channel.typing():
+                try:
+                    # Sử dụng hàm generate_botbeo_reply có sẵn của bro
+                    response = await generate_botbeo_reply(user_question)
+                except Exception:
+                    response = "Botbeo đang bận check nước đi, đợi tí rồi hỏi lại."
+            
+            await message.reply(response)
 
 async def setup(bot):
     await bot.add_cog(ChessMeme(bot))
