@@ -1202,59 +1202,11 @@ async def xoso(ctx, cuoc: int, so: int):
 
 @bot.event
 async def on_message(message):
-    # 1. Bỏ qua nếu tin nhắn là của bot, tránh lỗi vòng lặp
-    if message.author.bot:
-        return
-
-    # 2. Kiểm tra xem tin nhắn có bắt đầu bằng dấu '!' hay không
-    if message.content.startswith('!'):
-        # Tách tin nhắn ra làm 2 phần: phần dấu ! kèm ID và phần nội dung
-        # Ví dụ: "!123456 abc xyz" -> parts[0] là "!123456", parts[1] là "abc xyz"
-        parts = message.content.split(' ', 1)
-        
-        # Lấy phần đầu tiên và cắt bỏ dấu '!' để lấy chuỗi ID
-        lenh_va_id = parts[0]
-        chuoi_id = lenh_va_id[1:] 
-        
-        # Kiểm tra xem phần sau dấu ! có phải là một dãy số (ID) không
-        if chuoi_id.isdigit():
-            # Kiểm tra quyền Admin (Hãy đảm bảo bạn đã khai báo ADMIN_IDS từ trước)
-            if message.author.id in ADMIN_IDS:
-                id_kenh = int(chuoi_id)
-                kênh_đích = bot.get_channel(id_kenh)
-                
-                if kênh_đích:
-                    if len(parts) > 1:
-                        noidung = parts[1]
-                        
-                        # Gửi nội dung sang kênh đích
-                        await kênh_đích.send(noidung)
-                        
-                        # Xóa dấu vết tin nhắn gốc
-                        try:
-                            await message.delete()
-                        except discord.Forbidden:
-                            pass
-                        
-                        # Dừng xử lý tại đây vì đã thực hiện xong lệnh chat ẩn danh
-                        return 
-                    else:
-                        await message.channel.send("⚠️ Bạn đã nhập ID kênh nhưng chưa nhập nội dung!", delete_after=5)
-                        return
-                else:
-                    await message.channel.send("⚠️ Không tìm thấy kênh với ID này (hoặc bot chưa được thêm vào kênh đó)!", delete_after=5)
-                    return
-
-    # 3. RẤT QUAN TRỌNG: Lệnh này giúp các lệnh @bot.command() khác của bạn vẫn hoạt động bình thường
-    await bot.process_commands(message)
-    
-@bot.event
-async def on_message(message):
-    # 1. Bỏ qua tin nhắn của chính bot
+    # 1. Bỏ qua tin nhắn của chính bot (Tránh loop)
     if message.author == bot.user:
         return
 
-    # 3. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
+    # 2. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
     if message.content.startswith('/'):
         if message.author.id in ADMIN_IDS:
             try:
@@ -1274,32 +1226,26 @@ async def on_message(message):
                             # Bot gửi tin nhắn hộ Admin sang kênh đó
                             await target_channel.send(noidung)
                             # Xóa tin nhắn gốc của Admin để giấu vết
-                            try: await message.delete()
-                            except Exception as e: print(f"Không xóa được tin: {e}")
+                            try: 
+                                await message.delete()
+                            except discord.errors.Forbidden:
+                                print("Lỗi: Bot thiếu quyền 'Manage Messages' để xóa tin nhắn.")
+                            except Exception as e: 
+                                print(f"Không xóa được tin: {e}")
                         else:
                             await message.channel.send(f"❌ Không tìm thấy kênh có ID: {raw_id}", delete_after=5)
                     else:
                         await message.channel.send("⚠️ ID kênh phải là số!", delete_after=5)
-                return # Dừng ở đây để không chạy xuống các lệnh khác
+                return # Dừng ở đây để không chạy xuống các lệnh khác khi đang dùng lệnh Admin
             except Exception as e:
                 print(f"Lỗi chat Admin: {e}")
 
-    # 4. CHUYỂN TIẾP ĐỂ CÁC FILE KHÁC (COGS) XỬ LÝ (như !botbeo, hey bot béo, hi)
-    await bot.process_commands(message)
-    
-@bot.event
-async def on_message(message):
-    # Tránh bot tự trả lời chính mình
-    if message.author == bot.user:
-        return
-
-    # --- 1. TÍNH NĂNG CHỐNG PING (CHỈ KHI @BOT) ---
-    # Kiểm tra xem bot có bị mention trực tiếp trong tin nhắn không
+    # 3. TÍNH NĂNG CHỐNG PING (CHỈ KHI @BOT)
     if bot.user in message.mentions:
         uid = message.author.id
         now = time.time()
         
-        # Reset sau 60 giây nếu không ping lại
+        # Reset sau 300 giây nếu không ping lại
         if now - ping_tracker[uid][1] > 300:
             ping_tracker[uid] = [0, now]
             
@@ -1314,11 +1260,11 @@ async def on_message(message):
         elif count == 3:
             await message.reply("Lần thứ 2 rồi đó, tôi block bây giờ? <:emoji_28:1456567573519929597>")
         else:
-            await message.reply(f"Lạ nhỉ, đã bảo đừng ping rồi mà!<:emoji_16:1456567334389944372>")
-            
-    # --- 2. XỬ LÝ LỆNH COMMAND ---
+            await message.reply("Lạ nhỉ, đã bảo đừng ping rồi mà!<:emoji_16:1456567334389944372>")
+
+    # 4. CHUYỂN TIẾP ĐỂ XỬ LÝ CÁC LỆNH COMMAND KHÁC (!cau, !menu, v.v...)
     await bot.process_commands(message)
-                               
+    
 @bot.event
 async def on_command_error(ctx, error):
     # Kiểm tra nếu lỗi là do đang trong thời gian chờ (Cooldown)
