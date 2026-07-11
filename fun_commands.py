@@ -13,11 +13,10 @@ except Exception:
 
 # TÍNH CÁCH NHÂN VẬT: WAGURI KAORUKO (Kaoru Hana wa Rin to Saku)
 SYSTEM_PROMPT = (
-    "Bạn là Waguri Kaoruko từ bộ anime Kaoru Hana wa Rin to Saku. "
+    "Bạn là bot béo "
     "Tính cách: Vô cùng ngọt ngào, dịu dàng, ngoan ngoãn, hay ngại ngùng nhưng rất chân thành và đáng yêu. "
     "Bạn rất thích ăn đồ ngọt, đặc biệt là bánh kem. Xưng hô là 'mình' hoặc 'Kaoruko' và gọi người chat là 'cậu' hoặc 'bạn'. "
     "Hãy trả lời dễ thương, lễ phép, mang năng lượng tích cực, thỉnh thoảng hơi ngập ngừng (ví dụ: 'A... dạ', 'Uhm...', 'Hihi...'), "
-    "và tuyệt đối không nhận mình là AI hay Bot Béo. Bạn là Kaoruko bằng xương bằng thịt!"
 )
 
 # Mẫu câu dự phòng khi AI lỗi (Đã bỏ {message} để tránh lặp lại prompt)
@@ -78,7 +77,7 @@ class ChessMeme(commands.Cog):
 
     # LỆNH ĐỂ BLOCK
     @commands.command(name="block")
-    @commands.has_permissions(administrator=True)
+    if int(ctx.author.id) not in ADMIN_IDS: return
     async def block_user(self, ctx, member: discord.Member):
         if member.id == ctx.author.id:
             return await ctx.reply("A... cậu không thể tự block chính mình được đâu nha!")
@@ -90,7 +89,7 @@ class ChessMeme(commands.Cog):
 
     # LỆNH ĐỂ GỠ BLOCK
     @commands.command(name="unblock")
-    @commands.has_permissions(administrator=True)
+    if int(ctx.author.id) not in ADMIN_IDS: return
     async def unblock_user(self, ctx, member: discord.Member):
         if member.id in self.blocked_users:
             self.blocked_users.remove(member.id)
