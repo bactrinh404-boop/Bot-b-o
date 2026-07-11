@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from typing import Optional
 
+import discord
 from discord.ext import commands
 
 try:
@@ -19,7 +20,7 @@ SYSTEM_PROMPT = (
     "và tuyệt đối không nhận mình là AI hay Bot Béo. Bạn là Kaoruko bằng xương bằng thịt!"
 )
 
-# Đã bỏ {message} đi để bot không bao giờ lỡ miệng lặp lại lỗi
+# Mẫu câu dự phòng khi AI lỗi (Đã bỏ {message} để tránh lặp lại prompt)
 FALLBACK_TEMPLATES = (
     "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? 💦",
     "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé.",
@@ -42,13 +43,13 @@ async def generate_botbeo_reply(message: str) -> str:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": message},
             ],
-            stream=False # Tắt stream để hạn chế AI nhả chữ lắt nhắt
+            stream=False # Tắt stream để hạn chế AI nhả chữ lắt nhắt gây lỗi
         )
     except Exception as exc:
         error_text = str(exc).lower()
         if any(keyword in error_text for keyword in ("cloudflare", "403", "blocked", "challenge")):
             return build_fallback_reply()
-        raise
+        return build_fallback_reply()
 
     if not isinstance(response, str):
         return build_fallback_reply()
@@ -72,10 +73,38 @@ async def generate_botbeo_reply(message: str) -> str:
 class ChessMeme(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        # TẠO DANH SÁCH ĐEN LƯU TRỮ TRONG BỘ NHỚ
+        self.blocked_users = set()
 
-    # Giữ nguyên lệnh !botbeo cũ của bạn
+    # LỆNH ĐỂ BLOCK
+    @commands.command(name="block")
+    @commands.has_permissions(administrator=True)
+    async def block_user(self, ctx, member: discord.Member):
+        if member.id == ctx.author.id:
+            return await ctx.reply("A... cậu không thể tự block chính mình được đâu nha!")
+        if member.bot:
+            return await ctx.reply("Không cần block bot đâu ạ!")
+        
+        self.blocked_users.add(member.id)
+        await ctx.reply(f"Đã đưa {member.mention} vào danh sách đen. Từ giờ Kaoruko sẽ bơ người này luôn! 🛑")
+
+    # LỆNH ĐỂ GỠ BLOCK
+    @commands.command(name="unblock")
+    @commands.has_permissions(administrator=True)
+    async def unblock_user(self, ctx, member: discord.Member):
+        if member.id in self.blocked_users:
+            self.blocked_users.remove(member.id)
+            await ctx.reply(f"Đã gỡ {member.mention} khỏi danh sách đen. Kaoruko sẽ lại nói chuyện với người này! ✅")
+        else:
+            await ctx.reply(f"A... {member.mention} hiện không có trong danh sách đen đâu ạ!")
+
+    # Lệnh !botbeo trò chuyện
     @commands.command(name="botbeo")
     async def botbeo_chat(self, ctx, *, message: Optional[str] = None):
+        # Bơ người trong danh sách đen
+        if ctx.author.id in self.blocked_users:
+            return
+
         if not message:
             return await ctx.reply("A... cậu muốn hỏi tớ điều gì thế?")
 
@@ -89,29 +118,30 @@ class ChessMeme(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
+        # 1. Bỏ qua tin nhắn của chính bot
         if message.author == self.bot.user:
+            return
+
+        # 2. KIỂM TRA BLACKLIST: Nếu người nhắn nằm trong danh sách đen -> Thoát luôn (Bơ)
+        if message.author.id in self.blocked_users:
             return
 
         content = message.content.lower().strip()
 
-        # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
+        # 3. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
         if content in ["hi", "hello", "chào", "chào bot"]:
-            # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
             loi_chao = [
                 "A... chào cậu nha! Chúc cậu một ngày thật nhiều niềm vui! ✨",
                 "Hmm, chào cậu! 🍰",
                 "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🌸",
                 "Chào cậu nha! Cậu có muốn ăn bánh kem cùng mình không?"
             ]
-            
-            # Chọn ngẫu nhiên 1 câu và phản hồi luôn, không cần suy nghĩ
             import random
             response = random.choice(loi_chao)
-            
             await message.reply(response)
             return
 
-        # 2. ĐỔI TỪ KHÓA THÀNH: hey bot béo
+        # 4. GỌI BOT BẰNG TỪ KHÓA: "hey bot béo"
         if content.startswith("hey bot béo"):
             user_question = message.content[len("hey bot béo"):].strip()
             
