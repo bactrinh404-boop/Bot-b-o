@@ -1256,13 +1256,13 @@ async def on_message(message):
         count = ping_tracker[uid][0]
         
         if count == 1:
-            await message.reply("Đừng ping, tôi đang bận gánh team đây!")
+            await message.reply("🐧")
         elif count == 2:
-            await message.reply("Cảnh cáo lần 2 nhé, đừng có mà lạm dụng quyền lực!")
+            await message.reply("Cảnh cáo nhé, đừng có mà ping nữa")
         elif count == 3:
-            await message.reply("Lần thứ 3 rồi đó, muốn bị block hay gì?")
+            await message.reply("Lần thứ 2 rồi đó, tôi block bây giờ?")
         else:
-            await message.reply(f"Ông anh {message.author.mention} này lạ nhỉ, đã bảo đừng ping rồi mà!")
+            await message.reply(f"Lạ nhỉ, đã bảo đừng ping rồi mà!")
             
     # --- 2. XỬ LÝ LỆNH COMMAND ---
     await bot.process_commands(message)
