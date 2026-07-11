@@ -1205,42 +1205,34 @@ async def on_message(message):
     if message.author == bot.user:
         return
 
-    # 2. TÍNH NĂNG CHAT VÀO KÊNH BẤT KỲ (Dấu /)
-    # Cú pháp: /ID_KENH Nội dung
-    # Ví dụ: /123456789 Xin chào mọi người
+    # 2. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
     if message.content.startswith('/'):
-        # Bảo mật: Chỉ cho phép ADMIN dùng tính năng này
         if message.author.id in ADMIN_IDS:
             try:
-            
                 args = message.content.split(' ', 1)
-
                 if len(args) >= 2:
                     raw_id = args[0][1:] 
                     noidung = args[1].strip()
 
                     if raw_id.isdigit():
                         target_channel = bot.get_channel(int(raw_id))
-                        
                         if target_channel:
                             await target_channel.send(noidung)
-                            # Xóa tin nhắn lệnh của bạn để giấu vết
                             try: await message.delete()
                             except: pass
                         else:
                             await message.channel.send(f"❌ Không tìm thấy kênh có ID: {raw_id}", delete_after=5)
                     else:
                         await message.channel.send("⚠️ ID kênh phải là số!", delete_after=5)
-                
-                # Dừng xử lý tại đây
-                return 
+                return # Dừng lại sau khi xử lý lệnh Admin
             except Exception as e:
                 print(f"Lỗi chat: {e}")
 
+    # 3. Các lệnh chat khác
     if message.content.lower() == "hi":
         await message.channel.send(f"Xin chào {message.author.mention}! Chúc bạn một ngày tốt lành 🐧")
         
-    # 4. Xử lý lệnh game (bắt đầu bằng !)
+    # 4. QUAN TRỌNG: Phải có dòng này để bot xử lý các lệnh bắt đầu bằng !
     await bot.process_commands(message)
     
 @bot.event
