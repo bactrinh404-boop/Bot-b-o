@@ -1254,13 +1254,13 @@ async def on_message(message):
         count = ping_tracker[uid][0]
         
         if count == 1:
-            await message.reply("<:emoji_33:1456570162453938258>")
+            await message.reply("<:e_duathoima:1521480680167444620>")
         elif count == 2:
-            await message.reply("Cảnh cáo nhé, đừng có mà ping nữa! <:emoji_22:1456567457249628217>")
+            await message.reply("<:e_duathoima:1521480680167444620>")
         elif count == 3:
-            await message.reply("Lần thứ 2 rồi đó, tôi block bây giờ? <:emoji_28:1456567573519929597>")
+            await message.reply("<:e_duathoima:1521480680167444620>")
         else:
-            await message.reply("Lạ nhỉ, đã bảo đừng ping rồi mà!<:emoji_16:1456567334389944372>")
+            await message.reply("<:e_duathoima:1521480680167444620>")
 
     # 4. CHUYỂN TIẾP ĐỂ XỬ LÝ CÁC LỆNH COMMAND KHÁC (!cau, !menu, v.v...)
     await bot.process_commands(message)
