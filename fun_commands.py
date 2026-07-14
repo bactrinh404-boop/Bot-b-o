@@ -111,7 +111,7 @@ class ChessMeme(commands.Cog):
             user_question = message.content[len("hey bot béo"):].strip()
             
             if not user_question:
-                await message.reply("A... Cậu gọi tớ có chuyện gì không thế? Giúp gì được cho cậu không nè? 🍰")
+                await message.reply("Cậu gọi tớ có chuyện gì không thế? Giúp gì được cho cậu không nè? ")
                 return
 
             async with message.channel.typing():
