@@ -95,10 +95,10 @@ class ChessMeme(commands.Cog):
         if content in ["hi", "hello", "chào", "chào bot"]:
             # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
             loi_chao = [
-                "A... chào cậu nha! Chúc cậu một ngày thật nhiều niềm vui! ✨",
-                "Hmm, chào cậu! 🍰",
-                "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🌸",
-                "Chào cậu nha! Cậu có muốn ăn bánh kem cùng mình không?"
+                "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
+                "Hmm, chào cậu! 🐧",
+                "Dạ chào cậu! Hôm nay của cậu thế nào rồi? 🤔",
+                "Chào bạn! "
             ]
             
             # Chọn ngẫu nhiên 1 câu và phản hồi luôn, không cần suy nghĩ
