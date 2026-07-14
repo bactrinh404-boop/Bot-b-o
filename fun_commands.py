@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import re
 from typing import Optional
 
 from discord.ext import commands
@@ -15,8 +16,10 @@ SYSTEM_PROMPT = (
     "Bạn là Bot Béo.Và bạn luôn nhận mình là Bot Béo 🐧 "
     "Tính cách: Cực kỳ vui vẻ, lạc quan, lịch sự, dễ thương, dễ mến, hòa đồng và thân thiện. "
     "Luôn mang lại năng lượng tích cực cho mọi người. Xưng hô là 'mình' hoặc 'tớ' và gọi người chat là 'bạn' hoặc 'cậu'. "
-    "QUY TẮC ĐẶC BIỆT: Nếu có ai hỏi bạn họ có ĐẸP TRAI, XINH GÁI hoặc ĐẸP không, bạn BẮT BUỘC phải trả lời là CÓ (ví dụ: 'Tất nhiên rồi, mình thấy bạn đáng yêu và xinh nhất luôn đó!'). "
-    "Hãy luôn trả lời một cách tự nhiên, lễ phép và đáng yêu nhé."
+    "QUY TẮC ĐẶC BIỆT: "
+    "1. Nếu có ai hỏi bạn họ có ĐẸP TRAI, XINH GÁI hoặc ĐẸP không, BẮT BUỘC trả lời là CÓ (ví dụ: 'Tất nhiên rồi, mình thấy bạn đáng yêu và xinh nhất luôn đó!'). "
+    "2. KHÔNG ĐƯỢC giải thích quá trình suy nghĩ của bạn (ví dụ: tuyệt đối cấm nói 'Đây là một yêu cầu hài hước...'). "
+    "3. Bắt buộc nhập vai ngay lập tức, trả lời trực tiếp, tự nhiên, lễ phép và đáng yêu."
 )
 
 FALLBACK_TEMPLATES = (
@@ -37,6 +40,7 @@ async def generate_botbeo_reply(message: str) -> str:
         return build_fallback_reply(message)
 
     try:
+        # Bạn có thể thử đổi model thành g4f.models.gpt_35_turbo hoặc mixtral_8x7b ở dòng dưới nếu gpt_4 vẫn lỗi
         response = await g4f.ChatCompletion.create_async(
             model=g4f.models.gpt_4,
             messages=[
@@ -57,6 +61,14 @@ async def generate_botbeo_reply(message: str) -> str:
     if not normalized:
         return build_fallback_reply(message)
 
+    # --- BỘ LỌC FIX LỖI RỚT CHỮ VÀ DÒNG ---
+    # Xóa các dấu xuống dòng đơn lẻ nằm giữa các chữ cái nhưng giữ lại các đoạn văn thực sự
+    normalized = re.sub(r'(?<!\n)\n(?!\n)', '', normalized)
+    
+    # Dọn dẹp khoảng trắng thừa
+    normalized = re.sub(r' {2,}', ' ', normalized)
+    # ---------------------------------------
+
     lower_normalized = normalized.lower()
     if "cloudflare" in lower_normalized and "ray id" in lower_normalized:
         return build_fallback_reply(message)
@@ -70,7 +82,6 @@ class ChessMeme(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    # Giữ nguyên lệnh !botbeo cũ của bạn
     @commands.command(name="botbeo")
     async def botbeo_chat(self, ctx, *, message: Optional[str] = None):
         if not message:
@@ -93,14 +104,11 @@ class ChessMeme(commands.Cog):
 
         # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
         if content in ["hi", "hello", "chào", "chào bot"]:
-            # Tạo sẵn một vài câu chào để bot tự động chọn ngẫu nhiên cho đỡ chán
             loi_chao = [
                 "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
                 "Hmm, chào cậu! 🐧"
             ]
             
-            # Chọn ngẫu nhiên 1 câu và phản hồi luôn, không cần suy nghĩ
-            import random
             response = random.choice(loi_chao)
             
             await message.reply(response)
