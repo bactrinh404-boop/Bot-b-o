@@ -105,6 +105,7 @@ class ChessMeme(commands.Cog):
         # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
         if content in ["hi", "hello", "chào", "chào bot"]:
             loi_chao = [
+                "https://klipy.com/gifs/waving-lizard",
                 "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
                 "Hmm, chào cậu! 🐧"
             ]
