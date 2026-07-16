@@ -107,7 +107,7 @@ class ChessMeme(commands.Cog):
             loi_chao = [
                 "https://klipy.com/gifs/waving-lizard",
                 "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
-                "Hmm, chào cậu! 🐧"
+                "https://klipy.com/gifs/penguin-hello-17"
             ]
             
             response = random.choice(loi_chao)
