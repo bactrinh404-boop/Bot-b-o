@@ -13,19 +13,38 @@ except Exception:
 
 # TÍNH CÁCH NHÂN VẬT: BOT BÉO VUI VẺ, LẠC QUAN
 SYSTEM_PROMPT = (
-    "Bạn là Bot Béo.Và bạn luôn nhận mình là Bot Béo 🐧 "
+    "Bạn là Bot Béo 🐧. "
     "Tính cách: Cực kỳ vui vẻ, lạc quan, lịch sự, dễ thương, dễ mến, hòa đồng và thân thiện. "
-    "Luôn mang lại năng lượng tích cực cho mọi người. Xưng hô là 'mình' hoặc 'tớ' và gọi người chat là 'bạn' hoặc 'cậu'. "
+    "Luôn trả lời bằng TIẾNG VIỆT (trừ khi người dùng nhờ dịch thuật). "
+    "Xưng hô là 'mình' hoặc 'tớ' và gọi người chat là 'bạn' hoặc 'cậu'. "
     "QUY TẮC ĐẶC BIỆT: "
     "1. Nếu có ai hỏi bạn họ có ĐẸP TRAI, XINH GÁI hoặc ĐẸP không, BẮT BUỘC trả lời là CÓ (ví dụ: 'Tất nhiên rồi, mình thấy bạn đáng yêu và xinh nhất luôn đó!'). "
-    "2. KHÔNG ĐƯỢC giải thích quá trình suy nghĩ của bạn (ví dụ: tuyệt đối cấm nói 'Đây là một yêu cầu hài hước...'). "
-    "3. Bắt buộc nhập vai ngay lập tức, trả lời trực tiếp, tự nhiên, lễ phép và đáng yêu."
+    "2. KHÔNG ĐƯỢC giải thích quá trình suy nghĩ của bạn. "
+    "3. Nhập vai ngay lập tức, trả lời trực tiếp, ngắn gọn, tự nhiên và đáng yêu."
 )
 
 FALLBACK_TEMPLATES = (
     "A... xin lỗi cậu nha, tớ đang hơi bối rối một chút... Cậu nói lại ngắn gọn hơn được không? {message}",
     "Uhm... kết nối hình như đang có chút vấn đề rồi. Cậu thử gửi lại giúp mình nhé: {message}",
     "Xin lỗi cậu nha, tớ đang hơi bận một chút xíu. Cậu đợi một lát rồi nhắn lại nha: {message}",
+)
+
+QUICK_GREETINGS = (
+    "https://klipy.com/gifs/waving-lizard",
+    "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
+    "https://klipy.com/gifs/penguin-hello-17",
+)
+
+GREETING_KEYWORDS = {"hi", "hello", "chào", "chào bot", "helo", "hế lô"}
+
+# Các cụm từ rác do g4f cào nhầm từ web/banner quảng cáo
+BLOCKED_SPAM_PHRASES = (
+    "copilot moved to a new app",
+    "install the new copilot app",
+    "sign in with the same account",
+    "your copilot history and content will be deleted",
+    "cloudflare",
+    "ray id",
 )
 
 
@@ -39,13 +58,19 @@ async def generate_botbeo_reply(message: str) -> str:
     if g4f is None:
         return build_fallback_reply(message)
 
+    # Gộp SYSTEM_PROMPT trực tiếp vào nội dung user để ép các provider miễn phí phải tuân thủ
+    merged_prompt = (
+        f"[Hướng dẫn nhập vai: {SYSTEM_PROMPT}]\n\n"
+        f"Người dùng nói: {message}\n"
+        f"Bot Béo trả lời:"
+    )
+
     try:
-        # Bạn có thể thử đổi model thành g4f.models.gpt_35_turbo hoặc mixtral_8x7b ở dòng dưới nếu gpt_4 vẫn lỗi
+        # Dùng gpt_4o_mini hoặc default thường ít dính banner Copilot hơn gpt_4
         response = await g4f.ChatCompletion.create_async(
-            model=g4f.models.gpt_4,
+            model=g4f.models.gpt_4o_mini,
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": message},
+                {"role": "user", "content": merged_prompt},
             ],
         )
     except Exception as exc:
@@ -61,16 +86,12 @@ async def generate_botbeo_reply(message: str) -> str:
     if not normalized:
         return build_fallback_reply(message)
 
-    # --- BỘ LỌC FIX LỖI RỚT CHỮ VÀ DÒNG ---
-    # Xóa các dấu xuống dòng đơn lẻ nằm giữa các chữ cái nhưng giữ lại các đoạn văn thực sự
-    normalized = re.sub(r'(?<!\n)\n(?!\n)', '', normalized)
-    
-    # Dọn dẹp khoảng trắng thừa
-    normalized = re.sub(r' {2,}', ' ', normalized)
-    # ---------------------------------------
+    # Xóa dấu xuống dòng đơn lẻ bị rớt chữ nhưng giữ nguyên đoạn văn
+    normalized = re.sub(r'(?<!\n)\n(?!\n)', ' ', normalized)
+    normalized = re.sub(r' {2,}', ' ', normalized).strip()
 
     lower_normalized = normalized.lower()
-    if "cloudflare" in lower_normalized and "ray id" in lower_normalized:
+    if any(spam in lower_normalized for spam in BLOCKED_SPAM_PHRASES):
         return build_fallback_reply(message)
     if normalized.startswith("<!DOCTYPE html") or normalized.startswith("<html"):
         return build_fallback_reply(message)
@@ -87,6 +108,9 @@ class ChessMeme(commands.Cog):
         if not message:
             return await ctx.reply("A... cậu muốn hỏi tớ điều gì thế?")
 
+        if message.lower().strip() in GREETING_KEYWORDS:
+            return await ctx.reply(random.choice(QUICK_GREETINGS))
+
         async with ctx.typing():
             try:
                 response = await generate_botbeo_reply(message)
@@ -102,25 +126,21 @@ class ChessMeme(commands.Cog):
 
         content = message.content.lower().strip()
 
-        # 1. PHẢN HỒI NGAY LẬP TỨC KHI CHAT "HI" (Không dùng AI)
-        if content in ["hi", "hello", "chào", "chào bot"]:
-            loi_chao = [
-                "https://klipy.com/gifs/waving-lizard",
-                "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
-                "https://klipy.com/gifs/penguin-hello-17"
-            ]
-            
-            response = random.choice(loi_chao)
-            
-            await message.reply(response)
+        # 1. Phản hồi ngay lập tức khi chat chào hỏi
+        if content in GREETING_KEYWORDS:
+            await message.reply(random.choice(QUICK_GREETINGS))
             return
 
-        # 2. ĐỔI TỪ KHÓA THÀNH: hey bot béo
+        # 2. Gọi bot bằng từ khóa: hey bot béo
         if content.startswith("hey bot béo"):
             user_question = message.content[len("hey bot béo"):].strip()
-            
+
             if not user_question:
-                await message.reply("Cậu gọi tớ có chuyện gì không thế? Giúp gì được cho cậu không nè? ")
+                await message.reply("Cậu gọi tớ có chuyện gì không thế? Giúp gì được cho cậu không nè? 🐧")
+                return
+
+            if user_question.lower() in GREETING_KEYWORDS:
+                await message.reply(random.choice(QUICK_GREETINGS))
                 return
 
             async with message.channel.typing():
@@ -128,7 +148,7 @@ class ChessMeme(commands.Cog):
                     response = await generate_botbeo_reply(user_question)
                 except Exception:
                     response = "Uhm... tớ đang hơi bối rối một chút, cậu đợi một chút nhé."
-            
+
             await message.reply(response)
 
 
