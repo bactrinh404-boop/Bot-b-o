@@ -33,6 +33,7 @@ QUICK_GREETINGS = (
     "https://klipy.com/gifs/waving-lizard",
     "Xin chào! Chúc cậu một ngày thật nhiều niềm vui! ✨",
     "https://klipy.com/gifs/penguin-hello-17",
+    "https://klipy.com/gifs/excited-kitten-kitty-1",
 )
 
 GREETING_KEYWORDS = {"hi", "hello", "chào", "chào bot", "helo", "hế lô"}
