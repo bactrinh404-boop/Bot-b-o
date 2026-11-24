@@ -8,6 +8,16 @@ try:
 except ImportError:
     HAS_PIL = False
 
+EVENT_LABELS = {
+    "CLEAR": "BAU TROI QUANG DANG",
+    "MUD": "BUN LAY PASSCHENDAELE",
+    "ARTILLERY": "MUA PHAO KICH MAN DEM",
+    "AIR_SUPPORT": "TRINH SAT KHONG QUAN",
+    "FOG": "SUONG MU DAY DAC",
+    "ANTHEM": "KHUC QUAN HANH VANG VONG",
+    "DINH_CHIEN": "KET THUC CHIEN DICH"
+}
+
 def _get_font(size):
     if not HAS_PIL:
         return None
@@ -134,9 +144,10 @@ def generate_battlefield_image(turn, phase, hp_entente, hp_central, mor_entente,
             draw.ellipse([ex - 6, ey - 6, ex + 6, ey + 6], fill=(255, 250, 200))
 
     # 4. FOOTER
+    ev_label = EVENT_LABELS.get(event_code, event_code)
     draw.rectangle([0, 385, W, H], fill=header_color)
-    draw.text((25, 398), f"[THOI TIET: {event_code}]", fill=(241, 196, 15), font=font_small)
-    draw.text((240, 398), "[XANH] HIEP UOC   |   [XXX] NO MAN'S LAND   |   [DO] LIEN MINH", fill=(189, 195, 199), font=font_small)
+    draw.text((25, 398), f"[{ev_label}]", fill=(241, 196, 15), font=font_small)
+    draw.text((260, 398), "[XANH] HIEP UOC   |   [XXX] NO MAN'S LAND   |   [DO] LIEN MINH", fill=(189, 195, 199), font=font_small)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
