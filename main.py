@@ -19,7 +19,7 @@ app = Flask('')
 
 @app.route('/')
 def home():
-    return "Bot Đại Chiến Thế Giới I (6 Roles Werewolf Edition) đang hoạt động!"
+    return "Bot Đại Chiến Thế Giới I & Cướp Ngân Hàng đang hoạt động!"
 
 def run_flask():
     port = int(os.environ.get("PORT", 8080))
@@ -118,6 +118,7 @@ def get_user(uid):
             "money": 200000,
             "ww1_wins": 0,
             "ww1_games": 0,
+            "heist_wins": 0,
             "tech": {"phaobinh": 0, "thietgiap": 0, "quany": 0, "haucan": 0}
         }
     u = data[uid]
@@ -125,6 +126,7 @@ def get_user(uid):
     u.setdefault("money", 200000)
     u.setdefault("ww1_wins", 0)
     u.setdefault("ww1_games", 0)
+    u.setdefault("heist_wins", 0)
     if "tech" not in u or not isinstance(u["tech"], dict):
         u["tech"] = {"phaobinh": 0, "thietgiap": 0, "quany": 0, "haucan": 0}
     for k in ["phaobinh", "thietgiap", "quany", "haucan"]:
@@ -291,7 +293,6 @@ class WW1LobbyView(View):
         self.started = True
         self.stop()
 
-        # 1. Phân bổ quốc gia & chia đều 2 phe
         used_codes = set()
         entente_count, central_count = 0, 0
 
@@ -327,14 +328,12 @@ class WW1LobbyView(View):
             p["cover_team"] = WWI_NATIONS[code]["team"]
             p["true_team"] = WWI_NATIONS[code]["team"]
 
-        # 2. Bốc thăm phân chia 6 Chức Vụ riêng biệt (không trùng lặp)
         all_p = list(self.players.values())
         humans = [p for p in all_p if not p["is_ai"]]
         has_spy_mode = False
 
         if len(all_p) >= 3 and len(humans) >= 1:
             has_spy_mode = True
-            # Ưu tiên chọn 1 người chơi thật làm Gián Điệp Hai Mang
             spy = random.choice(humans)
             spy["secret_role"] = "GIAN_DIEP"
             spy["true_team"] = "Central" if spy["cover_team"] == "Entente" else "Entente"
@@ -342,7 +341,6 @@ class WW1LobbyView(View):
             remaining = [p for p in all_p if p != spy]
             random.shuffle(remaining)
 
-            # Ưu tiên xếp Cục Trưởng Tình Báo cho người cùng phe vỏ bọc với Gián Điệp để điều tra
             same_cover = [p for p in remaining if p["cover_team"] == spy["cover_team"] and not p["is_ai"]]
             if not same_cover:
                 same_cover = [p for p in remaining if p["cover_team"] == spy["cover_team"]]
@@ -352,12 +350,10 @@ class WW1LobbyView(View):
                 det["secret_role"] = "TINH_BAO"
                 remaining.remove(det)
 
-            # Gán lần lượt các chức vụ độc nhất còn lại: Công Binh, Quân Y, Bắn Tỉa, Thống Chế
             other_roles = ["CONG_BINH", "QUAN_Y", "BAN_TIA", "THONG_CHE", "THONG_CHE", "THONG_CHE"]
             for idx, p in enumerate(remaining):
                 p["secret_role"] = other_roles[idx % len(other_roles)]
         else:
-            # Trận 2 người: chia 1 Thống Chế, 1 Công Binh
             random.shuffle(all_p)
             all_p[0]["secret_role"] = "THONG_CHE"
             if len(all_p) > 1:
@@ -418,7 +414,6 @@ class SecretDossierView(View):
         await interaction.response.send_message(embed=build_role_embed(self.players[uid]), ephemeral=True)
 
 class TargetPlayerSelect(Select):
-    """Menu chọn mục tiêu chung cho Tình Báo (Soi), Công Binh (Bảo vệ) và Quân Y (Hạ độc)"""
     def __init__(self, players, actor_id, mode, all_ready_event):
         self.players = players
         self.actor_id = actor_id
@@ -479,7 +474,6 @@ class TargetPlayerSelect(Select):
             self.all_ready_event.set()
 
 class MedicChoiceView(View):
-    """Bảng chọn 2 bình thuốc cho Trưởng Quân Y"""
     def __init__(self, players, medic_id, all_ready_event):
         super().__init__(timeout=20)
         self.players = players
@@ -695,7 +689,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
         last_chapter = ""
         fx_list = []
 
-        # 1. KHAI CHIẾN & PHÁT HỒ SƠ CHỨC VỤ
         ent_lines, cen_lines, speeches = [], [], []
         for p in players.values():
             if not p["is_ai"]:
@@ -726,7 +719,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
         await channel.send(embed=intro_embed, view=SecretDossierView(players))
         await asyncio.sleep(6)
 
-        # 2. VÒNG LẶP ĐÊM & NGÀY
         while hp_entente > 0 and hp_central > 0 and mor_entente > 0 and mor_central > 0 and turn <= 15:
             event = random.choice(BATTLE_EVENTS)
             chap_title, chap_quote = get_chapter_info(turn)
@@ -742,7 +734,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
                 if p["skill_cd"] > 0:
                     p["skill_cd"] -= 1
 
-            # --- GIAI ĐOẠN 1: BAN ĐÊM ---
             night_img = generate_battlefield_image(turn, "NIGHT", hp_entente, hp_central, mor_entente, mor_central, event["code"], fx_list)
             status_text = build_ascii_status(hp_entente, hp_central, mor_entente, mor_central)
 
@@ -786,7 +777,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
             except:
                 pass
 
-            # --- XỬ LÝ KẾT QUẢ BAN ĐÊM ---
             logs = []
             fx_list = []
             dmg_hp_cen, dmg_hp_ent = 0, 0
@@ -802,7 +792,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
                 heal_mor_ent += 6; heal_mor_cen += 6
                 logs.append("📯 **Khúc quân hành:** Tinh thần lên cao, cả 2 phe nhận **+6 Sĩ khí**!")
 
-            # AI hoặc người AFK tự chọn hành động
             alive_ids = [pid for pid, pl in players.items() if not pl["imprisoned"]]
             for p in players.values():
                 if p["imprisoned"]:
@@ -823,7 +812,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
 
             active_players = [p for p in players.values() if not p["imprisoned"]]
 
-            # Ghi nhận danh sách người được Công Binh bảo vệ đêm nay
             protected_ids = set()
             for p in active_players:
                 if p["action"] == "PROTECT" and p["target_id"] is not None:
@@ -1018,7 +1006,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
             mor_entente = max(0, min(100, mor_entente + heal_mor_ent - dmg_mor_ent))
             mor_central = max(0, min(100, mor_central + heal_mor_cen - dmg_mor_cen))
 
-            # --- GIAI ĐOẠN 2: BAN NGÀY (NHẬT BÁO & HỘI NGHỊ BỎ PHIẾU) ---
             day_img = generate_battlefield_image(turn, "DAY", hp_entente, hp_central, mor_entente, mor_central, event["code"], fx_list)
             day_embed = discord.Embed(
                 title=f"☀️ BAN NGÀY (LƯỢT {turn}) — NHẬT BÁO MẶT TRẬN SÁNG SỚM",
@@ -1105,7 +1092,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
                                 color=0xe74c3c
                             ))
 
-                            # Kích hoạt kỹ năng SĨ QUAN BẮN TỈA nếu người bị tống giam là Bắn Tỉa!
                             if accused["secret_role"] == "BAN_TIA" and not accused["sniper_used"]:
                                 accused["sniper_used"] = True
                                 alive_targets = [pid for pid, pl in players.items() if not pl["imprisoned"] and pid != accused_id]
@@ -1152,7 +1138,6 @@ async def run_ww1_battle(channel, players, has_spy_mode):
             turn += 1
             await asyncio.sleep(3)
 
-        # 3. KẾT THÚC TRẬN CHIẾN & PHONG THƯỞNG
         ent_alive = (hp_entente > 0 and mor_entente > 0)
         cen_alive = (hp_central > 0 and mor_central > 0)
 
@@ -1278,7 +1263,8 @@ class UpgradeView(View):
 class HelpSelect(Select):
     def __init__(self):
         options = [
-            discord.SelectOption(label="⚔️ Luật Chơi & 6 Chức Vụ", description="Cơ chế Ma Sói, Bỏ phiếu và 6 vai trò riêng", emoji="🪖", value="luat"),
+            discord.SelectOption(label="🏦 Luật Chơi Cướp Ngân Hàng (Mới)", description="8 Nhân vật, Trang bị & Phi vụ 5 chặng", emoji="💰", value="cuop"),
+            discord.SelectOption(label="⚔️ Luật Chơi Đại Chiến Thế Giới I", description="Cơ chế Ma Sói, Bỏ phiếu và 6 vai trò riêng", emoji="🪖", value="luat"),
             discord.SelectOption(label="🏳️ 9 Quốc Gia & Tuyệt Chiêu", description="Kỹ năng riêng của từng đế quốc", emoji="🌍", value="quocgia"),
             discord.SelectOption(label="🔧 Nâng Cấp Công Nghệ", description="Cách dùng vàng nâng cấp sức mạnh", emoji="🚜", value="congnghe"),
             discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
@@ -1289,7 +1275,15 @@ class HelpSelect(Select):
         val = self.values[0]
         embed = discord.Embed(color=0x2f3136)
 
-        if val == "luat":
+        if val == "cuop":
+            embed.title = "🏦 HƯỚNG DẪN PHI VỤ CƯỚP NGÂN HÀNG"
+            embed.description = (
+                "• Gõ **`!cuopnganhang`** (hoặc `!heist`, `!cuop`) để lập băng cướp tối đa **8 người**.\n"
+                "• **8 Nhân vật chuyên biệt:** *Hacker, Chất Nổ, Tay Súng, Quái Xế, Siêu Trộm, Ngụy Trang, Bác Sĩ, Ông Trùm* — mỗi nhân vật có kỹ năng bị động + **1 Tuyệt chiêu kích hoạt** trong trận!\n"
+                "• **Trang bị & Địa điểm:** Chọn mục tiêu (*Ngân Hàng Trung Ương, Bảo Tàng Kim Cương, Siêu Sòng Bạc*) và mang theo trang bị hỗ trợ.\n"
+                "• **Cú Twist Cuối Trận:** Khi tẩu thoát thành công, cả nhóm bí mật chọn **Chia Đều** hay **Ôm Tiền Bỏ Trốn**!"
+            )
+        elif val == "luat":
             embed.title = "⚔️ LUẬT CHƠI & 6 CHỨC VỤ MA SÓI"
             embed.description = GAME_RULES_TEXT
         elif val == "quocgia":
@@ -1306,11 +1300,12 @@ class HelpSelect(Select):
         elif val == "lenh":
             embed.title = "📜 DANH SÁCH LỆNH TIẾNG VIỆT"
             embed.description = (
+                "`!cuopnganhang` (hoặc `!heist`) — Mở sảnh chờ Cướp Ngân Hàng (8 nhân vật)\n"
                 "`!daichien` (hoặc `!ww1`) — Mở sảnh chờ trận chiến Thế chiến 1\n"
                 "`!quocgia` — Xem chi tiết 9 quốc gia & lời tuyên chiến\n"
                 "`!hoso` — Xem hồ sơ Tư lệnh, quân hàm & ngân sách\n"
                 "`!nangcap` — Nâng cấp công nghệ quân sự (Pháo binh, Thiết giáp...)\n"
-                "`!bangxephang` — Xem Top Thống chế server\n"
+                "`!bangxephang` — Xem Top đại gia & Thống chế server\n"
                 "`!huongdan` — Mở cẩm nang hướng dẫn này"
             )
         await interaction.response.edit_message(embed=embed, view=self.view)
@@ -1326,7 +1321,7 @@ class HelpView(View):
 @bot.command(aliases=["ww1", "chientranh", "choi"])
 async def daichien(ctx):
     if ctx.channel.id in ACTIVE_GAMES:
-        return await ctx.send("⚠️ Kênh này đang có một trận **Đại Chiến Thế Giới I** diễn ra!")
+        return await ctx.send("⚠️ Kênh này đang có một trò chơi khác diễn ra!")
 
     ACTIVE_GAMES.add(ctx.channel.id)
     lobby = WW1LobbyView(ctx.author, ctx.channel.id)
@@ -1361,23 +1356,25 @@ async def hoso(ctx):
     u["name"] = ctx.author.name
     wins = u["ww1_wins"]
     games = u["ww1_games"]
+    heist_w = u.get("heist_wins", 0)
     rate = int((wins / games) * 100) if games > 0 else 0
     t = u["tech"]
 
-    embed = discord.Embed(title="🎖️ HỒ SƠ TỔNG TƯ LỆNH", description=f"Chỉ huy: **{ctx.author.name}**", color=0x2ecc71)
+    embed = discord.Embed(title="🎖️ HỒ SƠ NGƯỜI CHƠI", description=f"Thành viên: **{ctx.author.name}**", color=0x2ecc71)
     if ctx.author.display_avatar:
         embed.set_thumbnail(url=ctx.author.display_avatar.url)
 
-    embed.add_field(name="👑 Quân Hàm", value=f"**{get_rank_title(wins)}**", inline=True)
-    embed.add_field(name="💰 Ngân Sách", value=f"**{u['money']:,} Vàng**", inline=True)
-    embed.add_field(name="⚔️ Chiến Tích", value=f"Thắng: **{wins}/{games}** trận ({rate}%)", inline=True)
+    embed.add_field(name="👑 Quân Hàm WWI", value=f"**{get_rank_title(wins)}**", inline=True)
+    embed.add_field(name="💰 Ví Vàng", value=f"**{u['money']:,} Vàng**", inline=True)
+    embed.add_field(name="🏦 Phi Vụ Thành Công", value=f"**{heist_w}** vụ", inline=True)
+    embed.add_field(name="⚔️ Chiến Tích WWI", value=f"Thắng: **{wins}/{games}** trận ({rate}%)", inline=True)
 
     tech_txt = (
         f"💣 Pháo binh: `Lv.{t['phaobinh']}`  |  🚜 Thiết giáp: `Lv.{t['thietgiap']}`\n"
         f"🏥 Quân y: `Lv.{t['quany']}`  |  🎖️ Tham mưu: `Lv.{t['haucan']}`"
     )
     embed.add_field(name="🔧 Công Nghệ Quân Sự", value=tech_txt, inline=False)
-    embed.set_footer(text="Gõ !daichien để mở phòng chơi hoặc !nangcap để phát triển quân đội!")
+    embed.set_footer(text="Gõ !cuopnganhang hoặc !daichien để bắt đầu chơi!")
     await ctx.send(embed=embed)
 
 @bot.command(aliases=["congnghe", "khoa"])
@@ -1399,20 +1396,21 @@ async def nangcap(ctx):
 
 @bot.command(aliases=["top", "bxh"])
 async def bangxephang(ctx):
-    sorted_users = sorted(data.items(), key=lambda x: (x[1].get("ww1_wins", 0), x[1].get("money", 0)), reverse=True)[:10]
+    sorted_users = sorted(data.items(), key=lambda x: (x[1].get("money", 0), x[1].get("ww1_wins", 0)), reverse=True)[:10]
     desc = ""
     for i, (uid, info) in enumerate(sorted_users, 1):
         icon = "🥇" if i == 1 else "🥈" if i == 2 else "🥉" if i == 3 else f"#{i}"
         wins = info.get("ww1_wins", 0)
-        desc += f"{icon} **{info['name']}** — {get_rank_title(wins)} | 🎖️ `{wins} Thắng` | 💰 `{info['money']:,}`\n"
-    embed = discord.Embed(title="🏆 BẢNG VÀNG THỐNG CHẾ ĐẠI CHIẾN", description=desc or "Chưa có dữ liệu.", color=0xffd700)
+        heists = info.get("heist_wins", 0)
+        desc += f"{icon} **{info['name']}** — 💰 `{info['money']:,}` | 🏦 `{heists} Vụ` | 🎖️ `{wins} WWI`\n"
+    embed = discord.Embed(title="🏆 BẢNG XẾP HẠNG TÀI SẢN & CHIẾN TÍCH", description=desc or "Chưa có dữ liệu.", color=0xffd700)
     await ctx.send(embed=embed)
 
 @bot.command(aliases=["help", "luat"])
 async def huongdan(ctx):
     embed = discord.Embed(
-        title="📖 CẨM NANG CHỈ HUY ĐẠI CHIẾN THẾ GIỚI I",
-        description="Gõ `!daichien` để tạo phòng chơi, hoặc chọn chủ đề bên dưới để xem chi tiết:",
+        title="📖 CẨM NANG HƯỚNG DẪN BOT MINIGAME",
+        description="Gõ `!cuopnganhang` để cướp ngân hàng hoặc `!daichien` để đánh Thế chiến 1. Chọn mục bên dưới để xem chi tiết:",
         color=0x00a8ff
     )
     await ctx.send(embed=embed, view=HelpView())
@@ -1444,7 +1442,7 @@ async def congvang(ctx, member: discord.Member, amount: int):
 async def kiemtra(ctx, member: discord.Member):
     if int(ctx.author.id) not in ADMIN_IDS: return
     u = get_user(member.id)
-    await ctx.send(f"👤 **{member.name}** | 💰 Vàng: `{u['money']:,}` | 🎖️ Thắng: `{u['ww1_wins']}/{u['ww1_games']}` | 🔧 Tech: `{u['tech']}`")
+    await ctx.send(f"👤 **{member.name}** | 💰 Vàng: `{u['money']:,}` | 🏦 Cướp: `{u.get('heist_wins', 0)}` | 🎖️ WWI: `{u['ww1_wins']}/{u['ww1_games']}`")
 
 @bot.command()
 async def datlai(ctx, member: discord.Member):
@@ -1490,6 +1488,12 @@ async def on_ready():
     except Exception as e:
         print(f"⚠️ Lỗi khi load fun_commands: {e}")
 
+    try:
+        await bot.load_extension("heist_game")
+        print("✅ Đã kích hoạt module: heist_game.py")
+    except Exception as e:
+        print(f"⚠️ Lỗi khi load heist_game: {e}")
+
     load_local_db()
     await load_data_from_discord()
 
@@ -1498,7 +1502,7 @@ async def on_ready():
         print("✅ Đã bật Auto Backup")
 
     try:
-        await bot.change_presence(activity=discord.Game(name="!daichien hoặc !huongdan | WWI"))
+        await bot.change_presence(activity=discord.Game(name="!cuopnganhang | !daichien"))
     except:
         pass
 
