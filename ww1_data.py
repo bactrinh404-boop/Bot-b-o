@@ -1,5 +1,5 @@
 # ==========================================
-# DỮ LIỆU GAME ĐẠI CHIẾN THẾ GIỚI I (PHONG CÁCH MA SÓI)
+# DỮ LIỆU GAME ĐẠI CHIẾN THẾ GIỚI I (6 CHỨC VỤ MA SÓI)
 # ==========================================
 
 WWI_NATIONS = {
@@ -89,7 +89,46 @@ WWI_NATIONS = {
     }
 }
 
-# Các chương lịch sử theo diễn biến trận đấu
+# 6 Chức vụ riêng biệt (Cơ chế Ma Sói)
+ROLES_INFO = {
+    "GIAN_DIEP": {
+        "name": "🕵️ Gián Điệp Hai Mang",
+        "short": "Gián Điệp",
+        "skill_title": "💣 Đặt bom phá hoại kho đạn",
+        "desc": "Bạn là nội gián! Ngoài mặt thuộc phe quốc gia hiện tại, nhưng thực chất phục vụ phe đối địch. Ban đêm hãy dùng Kỹ năng Chức vụ để cho nổ tung kho đạn của phe vỏ bọc (-14 HP, -12 Sĩ khí) và đánh lạc hướng mọi người vào Ban Ngày!"
+    },
+    "TINH_BAO": {
+        "name": "🔍 Cục Trưởng Tình Báo",
+        "short": "Tình Báo",
+        "skill_title": "📁 Soi hồ sơ tình nghi",
+        "desc": "Bạn là người giữ chìa khóa mật mã! Ban đêm dùng Kỹ năng Chức vụ để điều tra 1 người chơi bất kỳ, qua đó biết chính xác họ là người Trung Thành hay Gián Điệp Hai Mang."
+    },
+    "CONG_BINH": {
+        "name": "🛡️ Tư Lệnh Công Binh",
+        "short": "Công Binh",
+        "skill_title": "🚧 Tuần tra & Bảo vệ",
+        "desc": "Ban đêm chọn bảo vệ 1 Tư lệnh: giúp người đó miễn nhiễm bị Trưởng Quân Y hạ độc. Nếu bạn bảo vệ trúng Gián Điệp đang đi đặt bom, quả bom sẽ bị tháo gỡ hoàn toàn!"
+    },
+    "QUAN_Y": {
+        "name": "🏥 Trưởng Quân Y",
+        "short": "Quân Y",
+        "skill_title": "💉 Thuốc Cứu Viện & ☠️ Độc Dược",
+        "desc": "Bạn sở hữu 2 bình thuốc dùng 1 lần cả trận vào Ban Đêm: [Thuốc Cứu Viện] hồi ngay +25 HP & +15 Sĩ khí cho phe nhà; [Độc Dược] hạ gục và loại 1 kẻ tình nghi khỏi vòng chiến!"
+    },
+    "BAN_TIA": {
+        "name": "🔫 Sĩ Quan Bắn Tỉa",
+        "short": "Bắn Tỉa",
+        "skill_title": "🎯 Phát súng cuối cùng (Bị động)",
+        "desc": "Bạn mang theo 1 viên đạn bạc duy nhất. Nếu bị Hội nghị Ban Ngày bỏ phiếu tống giam, trước khi vào ngục bạn được quyền bắn hạ và kéo theo 1 người chơi khác!"
+    },
+    "THONG_CHE": {
+        "name": "🎖️ Thống Chế Xung Kích",
+        "short": "Thống Chế",
+        "skill_title": "⚔️ Hỏa lực áp đảo (Bị động)",
+        "desc": "Chỉ huy mũi nhọn chủ lực của quân đội! Mọi đòn Xung phong và Pháo kích của bạn được tăng thêm +50% sát thương lên phòng tuyến địch."
+    }
+}
+
 WAR_CHAPTERS = [
     (1, 2, "📅 NĂM 1914 — CHIẾN TRANH VẬN ĐỘNG", "“Những chuyến tàu chở đầy binh sĩ rời sân ga trong tiếng reo hò. Cả hai phe đều tin rằng họ sẽ trở về nhà trước lễ Giáng Sinh...”"),
     (3, 5, "📅 NĂM 1915–1916 — ĐỊA NGỤC CHIẾN HÀO", "“Giấc mộng chiến thắng chớp nhoáng sụp đổ. Hàng ngàn km chiến hào được đào sâu, pháo binh gầm vang suốt ngày đêm tại Verdun và Somme.”"),
@@ -97,7 +136,6 @@ WAR_CHAPTERS = [
     (9, 99, "📅 NĂM 1918 — TỔNG PHẢN CÔNG CUỐI CÙNG", "“Nguồn lực của các đế chế đã cạn kiệt. Đây là canh bạc tất tay cuối cùng để định đoạt vận mệnh nhân loại!”")
 ]
 
-# Thời tiết & Sự kiện chiến trường
 BATTLE_EVENTS = [
     {"name": "☀️ Bầu trời quang đãng", "desc": "Tầm nhìn tốt, các đơn vị tác chiến bình thường.", "code": "CLEAR"},
     {"name": "🌧️ Bùn lầy Passchendaele", "desc": "Mưa lớn biến mặt trận thành đầm lầy: Xung phong giảm 5 sát thương HP.", "code": "MUD"},
@@ -107,7 +145,6 @@ BATTLE_EVENTS = [
     {"name": "📯 Khúc quân hành vang vọng", "desc": "Tinh thần chiến đấu dâng cao: Cả 2 phe được hồi +6 Sĩ khí đầu lượt.", "code": "ANTHEM"},
 ]
 
-# Lời thoại mở màn khi tạo phòng
 OPENING_STORIES = [
     (
         "📜 **THÁNG 6 NĂM 1914 — TIẾNG SÚNG TẠI SARAJEVO**\n"
@@ -121,33 +158,32 @@ OPENING_STORIES = [
     )
 ]
 
-# Nội dung hướng dẫn chi tiết hiển thị ngay trong nút bấm ở Sảnh Chờ
 GAME_RULES_TEXT = (
     "**1. MỤC TIÊU CHIẾN THẮNG:**\n"
     "• Hai phe **Hiệp Ước 🔵** và **Liên Minh Trung Tâm 🔴** đối đầu nhau.\n"
-    "• Phe nào đưa **Phòng tuyến (HP)** HOẶC **Sĩ khí (Morale)** của phe địch về `0` trước sẽ chiến thắng!\n\n"
-    "**2. CHU KỲ BAN ĐÊM & BAN NGÀY (GIỐNG MA SÓI):**\n"
-    "• 🌙 **BAN ĐÊM (Ra Mật Lệnh):** Tất cả người chơi bấm nút chọn hành động bí mật:\n"
-    "  - ⚔️ **Xung phong:** Gây 15 HP + 8 Sĩ khí (Bị phản đòn nếu địch Đào chiến hào).\n"
-    "  - 🛡️ **Đào chiến hào:** Chặn đòn xung phong & bắn tỉa phản sát thương.\n"
-    "  - 💣 **Pháo kích:** Bắn tầm xa xuyên chiến hào địch (10 HP + 8 Sĩ khí).\n"
-    "  - 💰 **Tiếp tế:** Hồi HP, tăng Sĩ khí và **x2 sát thương** lượt sau.\n"
-    "  - ⚡ **Tuyệt chiêu Quốc gia:** Kỹ năng đặc biệt của nước bạn (Hồi 2 lượt).\n"
-    "• ☀️ **BAN NGÀY (Nhật Báo & Bỏ Phiếu — Từ 4 người chơi):**\n"
-    "  - Trong phòng từ **4 người trở lên**, hệ thống sẽ bí mật cài **1 Gián Điệp Hai Mang** và **1 Cục Trưởng Tình Báo**.\n"
-    "  - Ban ngày, cả phòng đọc manh mối phá hoại đêm qua, tranh luận và **Bỏ phiếu tống giam** kẻ nghi là Gián điệp!"
+    "• Phe nào đưa **Phòng tuyến (HP)** HOẶC **Sĩ khí (Morale)** của phe địch về `0` trước sẽ thắng!\n\n"
+    "**2. HỆ THỐNG 6 CHỨC VỤ RIÊNG BIỆT (CHUẨN MA SÓI):**\n"
+    "• Mỗi người chơi bốc ngẫu nhiên 1 chức vụ riêng:\n"
+    "  - 🕵️ **Gián Điệp Hai Mang:** Nằm vùng trong phe địch, ban đêm đặt bom phá hoại phe vỏ bọc.\n"
+    "  - 🔍 **Cục Trưởng Tình Báo:** Ban đêm soi hồ sơ 1 người để tìm ra Gián điệp.\n"
+    "  - 🛡️ **Tư Lệnh Công Binh:** Ban đêm bảo vệ 1 người khỏi độc dược và ngăn chặn bom phá hoại.\n"
+    "  - 🏥 **Trưởng Quân Y:** Có 1 bình Cứu Viện (+25 HP) và 1 bình Độc Dược ám sát ban đêm.\n"
+    "  - 🔫 **Sĩ Quan Bắn Tỉa:** Nếu bị bỏ phiếu tống giam ban ngày, được bắn kéo theo 1 người!\n"
+    "  - 🎖️ **Thống Chế Xung Kích:** Sát thương Xung phong & Pháo kích tăng **+50%**.\n\n"
+    "**3. CHU KỲ ĐÊM & NGÀY:**\n"
+    "• 🌙 **Ban Đêm:** Bấm nút chọn hành động chiến đấu hoặc dùng **🌟 Kỹ năng Chức vụ**.\n"
+    "• ☀️ **Ban Ngày:** Xem bản đồ chiến tuyến, đọc manh mối phá hoại và **Bỏ phiếu tống giam** kẻ nghi là Gián điệp!"
 )
 
 LORE_INTRO_TEXT = (
     "**🌍 BỐI CẢNH LỊCH SỬ NĂM 1914:**\n"
     "Thế giới chia rẽ sâu sắc thành hai khối liên minh quân sự đối đầu:\n"
-    "• 🔵 **Phe Hiệp Ước (Entente):** Anh, Pháp, Nga, Ý, Mỹ — đại diện cho các đế quốc lâu đời và lực lượng viễn chinh Đại Tây Dương.\n"
-    "• 🔴 **Phe Liên Minh Trung Tâm (Central Powers):** Đức, Áo-Hung, Ottoman, Bulgaria — khối cường quốc thép Trung Âu và Trung Đông.\n\n"
+    "• 🔵 **Phe Hiệp Ước (Entente):** Anh, Pháp, Nga, Ý, Mỹ.\n"
+    "• 🔴 **Phe Liên Minh Trung Tâm (Central Powers):** Đức, Áo-Hung, Ottoman, Bulgaria.\n\n"
     "**🕵️ CUỘC CHIẾN TRONG BÓNG TỐI:**\n"
-    "Ngoài chiến hào đẫm máu, các cơ quan tình báo cũng hoạt động ráo riết. Một vị Tư lệnh ngồi ngay trong Bộ Tham Mưu của bạn có thể là **Gián Điệp Hai Mang** đang âm thầm cắt dây điện báo và cho nổ tung kho đạn từ bên trong!"
+    "Trong Bộ Tổng Tham Mưu mỗi phe đều có sự phân công chặt chẽ từ Quân Y, Công Binh, Tình Báo đến Bắn Tỉa. Tuy nhiên, một kẻ phản bội đã trà trộn vào hàng ngũ để kích nổ kho đạn từ bên trong!"
 )
 
-# Cây công nghệ nâng cấp vĩnh viễn ngoài trận (!nangcap)
 TECH_TREE = {
     "phaobinh": {
         "name": "💣 Pháo Binh Hạng Nặng",
