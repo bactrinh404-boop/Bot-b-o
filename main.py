@@ -1563,6 +1563,46 @@ async def datlai(ctx, member: discord.Member):
 # ==========================================
 @bot.event
 async def on_message(message):
+    # 1. Bỏ qua tin nhắn của chính bot (Tránh loop)
+    if message.author == bot.user:
+        return
+
+    # 2. TÍNH NĂNG CHAT ADMIN (/ID_KENH Nội dung)
+    if message.content.startswith('/'):
+        if message.author.id in ADMIN_IDS:
+            try:
+                args = message.content.split(' ', 1)
+                if len(args) >= 2:
+                    raw_id = args[0][1:] # Lấy ID kênh sau dấu /
+                    noidung = args[1].strip()
+
+                    if raw_id.isdigit():
+                        # Lấy kênh từ cache, nếu không có thì tìm trực tiếp qua API Discord
+                        target_channel = bot.get_channel(int(raw_id))
+                        if not target_channel:
+                            try: target_channel = await bot.fetch_channel(int(raw_id))
+                            except: target_channel = None
+                        
+                        if target_channel:
+                            # Bot gửi tin nhắn hộ Admin sang kênh đó
+                            await target_channel.send(noidung)
+                            # Xóa tin nhắn gốc của Admin để giấu vết
+                            try: 
+                                await message.delete()
+                            except discord.errors.Forbidden:
+                                print("Lỗi: Bot thiếu quyền 'Manage Messages' để xóa tin nhắn.")
+                            except Exception as e: 
+                                print(f"Không xóa được tin: {e}")
+                        else:
+                            await message.channel.send(f"❌ Không tìm thấy kênh có ID: {raw_id}", delete_after=5)
+                    else:
+                        await message.channel.send("⚠️ ID kênh phải là số!", delete_after=5)
+                return # Dừng ở đây để không chạy xuống các lệnh khác khi đang dùng lệnh Admin
+            except Exception as e:
+                print(f"Lỗi chat Admin: {e}")
+                
+@bot.event
+async def on_message(message):
     if message.author == bot.user:
         return
 
