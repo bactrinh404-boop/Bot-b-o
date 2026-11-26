@@ -3,6 +3,13 @@ from discord.ext import commands
 from discord.ui import View, Select, Button
 import random
 import asyncio
+import re
+
+from game_images import HAS_PIL, heist_status_image, heist_result_image, text_file, to_file
+
+BAIL_FEE = 30_000  # tiền bảo lãnh mỗi người khi bị bắt
+HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng", "DRIVER": "Quái Xế",
+               "THIEF": "Siêu Trộm", "DISGUISE": "Ngụy Trang", "MEDIC": "Bác Sĩ", "BOSS": "Ông Trùm"}
 
 # ==========================================
 # DỮ LIỆU PHI VỤ CƯỚP NGÂN HÀNG NÂNG CẤP
@@ -162,6 +169,30 @@ MID_EVENTS = [
     ("🧰 Tìm thấy tủ y tế dự phòng!", "Băng cướp tranh thủ băng bó vết thương: **+12 HP**!", 0, 0, 12)
 ]
 
+async def _render_status(target, idx, hp, max_hp, alert, loot, players):
+    """Ảnh trạng thái phi vụ (None nếu thiếu Pillow / lỗi → dùng thanh chữ)."""
+    if not HAS_PIL:
+        return None
+    try:
+        crew = [(HEIST_SHORT.get(p["role"], p["role"]), p["role"]) for p in players.values()]
+        img = await asyncio.to_thread(heist_status_image, target["name"], idx, len(HEIST_STAGES), hp, max_hp, alert, loot, crew)
+        return to_file(img, "heist_status.png")
+    except Exception as e:
+        print(f"⚠️ Lỗi vẽ ảnh phi vụ: {e}")
+        return None
+
+
+async def _render_result(success, target, loot, rows, reason=""):
+    if not HAS_PIL:
+        return None
+    try:
+        img = await asyncio.to_thread(heist_result_image, success, target["name"], loot, rows, reason)
+        return to_file(img, "heist_result.png")
+    except Exception as e:
+        print(f"⚠️ Lỗi vẽ ảnh kết quả: {e}")
+        return None
+
+
 def build_heist_bars(hp, max_hp, alert, loot):
     hp_ratio = max(0.0, min(1.0, hp / max(1, max_hp)))
     hp_blocks = round(hp_ratio * 10)
@@ -269,7 +300,7 @@ class GearSelect(Select):
 
         code = self.values[0]
         gear = HEIST_GEAR[code]
-        u = self.lobby.bot.get_user(uid)
+        u = self.lobby.bot.get_profile(uid)
         if u["money"] < gear["cost"]:
             return await interaction.response.send_message(f"❌ Bạn không đủ **{gear['cost']:,} Vàng** để mua trang bị này (Hiện có: {u['money']:,} Vàng)!", ephemeral=True)
 
@@ -395,14 +426,14 @@ class HeistLobbyView(View):
         for pid, p in self.players.items():
             if not p["is_ai"]:
                 gear = HEIST_GEAR[p["gear"]]
-                u = self.bot.get_user(pid)
+                u = self.bot.get_profile(pid)
                 if u["money"] < gear["cost"]:
                     p["gear"] = "NONE"
 
         for pid, p in self.players.items():
             if not p["is_ai"]:
                 gear = HEIST_GEAR[p["gear"]]
-                u = self.bot.get_user(pid)
+                u = self.bot.get_profile(pid)
                 u["name"] = p["user"].name
                 if gear["cost"] > 0:
                     u["money"] -= gear["cost"]
@@ -561,7 +592,7 @@ async def run_heist_game(bot, channel, players, target_code):
         crew_lines = []
         for p in players.values():
             if not p["is_ai"]:
-                u = bot.get_user(p["user"].id)
+                u = bot.get_profile(p["user"].id)
                 u["heist_games"] = u.get("heist_games", 0) + 1
             r = HEIST_ROLES[p["role"]]
             g = HEIST_GEAR[p["gear"]]
@@ -582,6 +613,7 @@ async def run_heist_game(bot, channel, players, target_code):
 
         escaped = True
         fail_reason = ""
+        full_log = [f"PHI VỤ: {target['name']} | Số thành viên: {len(players)}"]
 
         for idx, (stage_title, stage_desc) in enumerate(HEIST_STAGES, 1):
             for p in players.values():
@@ -590,13 +622,18 @@ async def run_heist_game(bot, channel, players, target_code):
             ready_ev = asyncio.Event()
             view = StageActionView(players, ready_ev)
 
+            status_file = await _render_status(target, idx, hp, max_hp, alert, loot, players)
             embed = discord.Embed(
                 title=f"🔥 {stage_title} ({idx}/5)",
-                description=f"*{stage_desc}*\n\n{build_heist_bars(hp, max_hp, alert, loot)}",
+                description=f"*{stage_desc}*" + ("" if status_file else f"\n\n{build_heist_bars(hp, max_hp, alert, loot)}"),
                 color=0x3498db if idx < 4 else 0xe74c3c
             )
             embed.set_footer(text="Bạn có 20 giây để chọn chiến thuật hoặc kích hoạt Tuyệt Chiêu Nhân Vật!")
-            msg = await channel.send(embed=embed, view=view)
+            if status_file:
+                embed.set_image(url="attachment://heist_status.png")
+                msg = await channel.send(embed=embed, file=status_file, view=view)
+            else:
+                msg = await channel.send(embed=embed, view=view)
 
             try:
                 await asyncio.wait_for(ready_ev.wait(), timeout=20.0)
@@ -738,9 +775,12 @@ async def run_heist_game(bot, channel, players, target_code):
                     hp_delta += ev_hp
                 stage_logs.append(f"\n🎲 **SỰ KIỆN BẤT NGỜ — {ev_title}** {ev_desc}")
 
+            full_log.append(f"\n=== {stage_title} ===")
+            full_log.extend(stage_logs)
             loot = max(0, loot + loot_gain)
             alert = max(0, min(100, alert + alert_delta))
             hp = max(0, min(max_hp, hp + hp_delta))
+            full_log.append(f"-> HP {hp}/{max_hp} | Báo động {alert}% | Chiến lợi phẩm {loot:,}")
 
             res_embed = discord.Embed(
                 title=f"📋 KẾT QUẢ {stage_title}",
@@ -762,17 +802,31 @@ async def run_heist_game(bot, channel, players, target_code):
 
         # KẾT THÚC PHI VỤ
         if not escaped:
+            paid = []
+            for pid, p in players.items():
+                if not p["is_ai"]:
+                    u = bot.get_profile(pid)
+                    fee = min(u["money"], BAIL_FEE)
+                    u["money"] -= fee
+                    paid.append(f"{p['user'].name} (-{fee:,})")
             await bot.save_system()
             fail_embed = discord.Embed(
                 title="🚔 PHI VỤ THẤT BẠI — CẢ ĐỘI VÀO TÙ!",
                 description=(
                     f"{fail_reason}\n\n"
                     f"💸 Toàn bộ **{loot:,} Vàng** chiến lợi phẩm bị cảnh sát tịch thu!\n"
-                    f"⚖️ Các thành viên phải nộp tiền bảo lãnh tại đồn cảnh sát."
+                    f"⚖️ Tiền bảo lãnh tại đồn cảnh sát: " + (", ".join(paid) if paid else "*(không có người thật)*")
                 ),
                 color=0x992d22
             )
-            await channel.send(embed=fail_embed)
+            fail_img = await _render_result(False, target, loot, [], re.sub(r"[*_`]", "", fail_reason))
+            if fail_img:
+                fail_embed.set_image(url="attachment://heist_result.png")
+                await channel.send(embed=fail_embed, file=fail_img)
+            else:
+                await channel.send(embed=fail_embed)
+            full_log.append(f"\nKẾT QUẢ: THẤT BẠI — {re.sub(r'[*_`]', '', fail_reason)}")
+            await channel.send("📎 **Nhật ký phi vụ** (file .txt):", file=text_file(full_log, "nhat_ky_phi_vu.txt"))
             return
 
         # Bị động Ông Trùm tăng 15% tổng quỹ
@@ -851,7 +905,7 @@ async def run_heist_game(bot, channel, players, target_code):
                 reward_lines.append(f"🤖 **{p['name']}** [{r['name']}]: `{gold:,} Vàng`")
                 continue
 
-            u = bot.get_user(pid)
+            u = bot.get_profile(pid)
             u["money"] += gold
             u["heist_wins"] = u.get("heist_wins", 0) + 1
             u["heist_loot"] = u.get("heist_loot", 0) + gold
@@ -870,7 +924,17 @@ async def run_heist_game(bot, channel, players, target_code):
             color=0x2ecc71
         )
         win_embed.set_footer(text="Gõ !hoso để xem tài sản hoặc !nangcap để đầu tư quân sự!")
-        await channel.send(embed=win_embed)
+        img_rows = [(p["name"], HEIST_SHORT.get(p["role"], p["role"]), payouts.get(pid, 0), bool(p["betray"]))
+                    for pid, p in players.items()]
+        win_img = await _render_result(True, target, loot, img_rows)
+        if win_img:
+            win_embed.set_image(url="attachment://heist_result.png")
+            await channel.send(embed=win_embed, file=win_img)
+        else:
+            await channel.send(embed=win_embed)
+        full_log.append(f"\nKẾT QUẢ: THÀNH CÔNG — tổng quỹ {loot:,} Vàng")
+        full_log.append(re.sub(r"[*_`]", "", twist_summary))
+        await channel.send("📎 **Nhật ký phi vụ** (file .txt):", file=text_file(full_log, "nhat_ky_phi_vu.txt"))
 
         hall = bot.get_channel(bot.channel_rare)
         if hall and winners_hall:
