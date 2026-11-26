@@ -1,0 +1,279 @@
+"""
+casino_games.py — 3 trò chơi mới (extension)
+
+Lệnh:
+  !taixiu <cược> <tai|xiu>   (alias: !tx)   — Lắc 3 xúc xắc. Tỉ lệ hoàn trả ~97%.
+  !quayhu <cược>             (alias: !slot) — Quay hũ 3 cuộn. Tỉ lệ hoàn trả ~95%, Jackpot x100.
+  !doanso <cược>             (alias: !guess)— Đoán số 1–100 trong 6 lượt, càng nhanh thưởng càng lớn.
+
+Tiền cược trừ ngay lúc bắt đầu. Đoán Số có thể !huy; không ai trả lời trong 5 phút thì ván tự đóng.
+"""
+import asyncio
+import random
+
+import discord
+from discord.ext import commands
+
+from game_hub import IDLE_TIMEOUT, wait_message_or_cancel
+from xidach_game import parse_bet
+
+MIN_BET, MAX_BET = 10_000, 1_000_000
+
+# ---------- Tài Xỉu ----------
+DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
+TX_PAYOUT = 2  # thắng nhận lại x2 (đã gồm tiền cược). Bộ ba (bão) nhà cái ăn hết.
+
+# ---------- Quay Hũ ----------
+REEL_WEIGHTS = {"🍒": 30, "🍋": 25, "🍇": 20, "🔔": 14, "💎": 8, "7️⃣": 3}
+SLOT_TRIPLE = {"🍒": 10, "🍋": 14, "🍇": 20, "🔔": 30, "💎": 50, "7️⃣": 100}
+SLOT_PAIR_CHERRY = 1.0  # đúng 2 quả 🍒 → hoàn cược
+
+
+def slot_payout(reels):
+    """Hệ số thưởng (nhân với cược) của một lần quay."""
+    if reels[0] == reels[1] == reels[2]:
+        return SLOT_TRIPLE[reels[0]]
+    if reels.count("🍒") == 2:
+        return SLOT_PAIR_CHERRY
+    return 0
+
+
+# ---------- Đoán Số ----------
+GUESS_MAX = 6
+GUESS_MULT = {1: 10, 2: 6, 3: 3.5, 4: 2, 5: 1.2, 6: 0.8}  # đoán đúng ở lượt thứ k
+
+
+def _stat(u, game, net):
+    u[f"{game}_games"] = u.get(f"{game}_games", 0) + 1
+    if net > 0:
+        u[f"{game}_wins"] = u.get(f"{game}_wins", 0) + 1
+    u["casino_profit"] = u.get("casino_profit", 0) + net
+
+
+class CasinoCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+        self.busy = set()
+
+    # ---------- kiểm tra cược dùng chung ----------
+    async def _take_bet(self, ctx, bet_text, usage):
+        u = self.bot.get_profile(ctx.author.id)
+        u["name"] = ctx.author.name
+        if ctx.author.id in self.busy:
+            await ctx.send("⚠️ Bạn đang có một ván chưa xong!")
+            return None, None
+        amount = parse_bet(bet_text, u["money"]) if bet_text else None
+        if amount is None or amount <= 0:
+            await ctx.send(f"❌ Số cược không hợp lệ. Ví dụ: `{usage}`")
+            return None, None
+        if bet_text.lower() in ("all", "allin", "tatca", "het"):
+            amount = min(amount, MAX_BET)
+        if amount < MIN_BET:
+            await ctx.send(f"❌ Cược tối thiểu là **{MIN_BET:,} Vàng**.")
+            return None, None
+        if amount > MAX_BET:
+            await ctx.send(f"❌ Cược tối đa là **{MAX_BET:,} Vàng**.")
+            return None, None
+        if amount > u["money"]:
+            await ctx.send(f"❌ Bạn chỉ có **{u['money']:,} Vàng**. Thử `!diemdanh` để nhận vàng mỗi ngày!")
+            return None, None
+        return u, amount
+
+    # ==========================================
+    # TÀI XỈU
+    # ==========================================
+    @commands.command(name="taixiu", aliases=["tx"])
+    @commands.cooldown(1, 4, commands.BucketType.user)
+    async def taixiu(self, ctx, bet: str = None, side: str = None):
+        usage = "!taixiu 50k tai"
+        if bet is None or side is None:
+            return await ctx.send(
+                f"🎲 **TÀI XỈU** — gõ `{usage}` hoặc `!taixiu 50k xiu`\n"
+                f"Tổng 3 xúc xắc **11–17 = Tài**, **4–10 = Xỉu**. Thắng nhận **x{TX_PAYOUT}**. "
+                f"Ra **bộ ba** (3 mặt giống nhau, bão) thì nhà cái ăn cả Tài lẫn Xỉu.\n"
+                f"Cược **{MIN_BET:,} – {MAX_BET:,}** Vàng.")
+        s = side.lower()
+        if s in ("tai", "tài", "t"):
+            pick = "TAI"
+        elif s in ("xiu", "xỉu", "x"):
+            pick = "XIU"
+        else:
+            return await ctx.send("❌ Chọn `tai` hoặc `xiu`. Ví dụ: `!taixiu 50k tai`")
+
+        u, amount = await self._take_bet(ctx, bet, usage)
+        if u is None:
+            return
+        u["money"] -= amount
+        self.busy.add(ctx.author.id)
+        self.bot.save_local()
+        try:
+            msg = await ctx.send(embed=discord.Embed(title="🎲 ĐANG LẮC XÚC XẮC...", color=0xf1c40f,
+                                                     description=f"Bạn cược **{amount:,}** vào **{'TÀI' if pick == 'TAI' else 'XỈU'}**\n🎲 🎲 🎲"))
+            await asyncio.sleep(1.6)
+            d = [random.randint(1, 6) for _ in range(3)]
+            total = sum(d)
+            triple = d[0] == d[1] == d[2]
+            result = "TAI" if total >= 11 else "XIU"
+            won = (not triple) and result == pick
+            payout = amount * TX_PAYOUT if won else 0
+            u["money"] += payout
+            _stat(u, "taixiu", payout - amount)
+            self.bot.save_local()
+
+            faces = " ".join(DICE[x] for x in d)
+            kq = "BỘ BA — NHÀ CÁI ĂN" if triple else ("TÀI" if result == "TAI" else "XỈU")
+            e = discord.Embed(
+                title=("🏆 BẠN THẮNG!" if won else "💸 BẠN THUA"),
+                color=0x2ecc71 if won else 0xe74c3c,
+                description=(f"{faces}  → **{total}** điểm • **{kq}**\n"
+                             f"{'Nhận **+' + format(payout - amount, ',') + ' Vàng**' if won else 'Mất **' + format(amount, ',') + ' Vàng**'}\n"
+                             f"💰 Số dư: **{u['money']:,} Vàng**"))
+            await msg.edit(embed=e)
+        finally:
+            self.busy.discard(ctx.author.id)
+
+    # ==========================================
+    # QUAY HŨ
+    # ==========================================
+    @commands.command(name="quayhu", aliases=["slot", "slots", "hu"])
+    @commands.cooldown(1, 4, commands.BucketType.user)
+    async def quayhu(self, ctx, bet: str = None):
+        usage = "!quayhu 50k"
+        if bet is None or bet.lower() in ("luat", "help", "huongdan"):
+            rows = " • ".join(f"{s}{s}{s} x{m}" for s, m in SLOT_TRIPLE.items())
+            return await ctx.send(
+                f"🎰 **QUAY HŨ** — gõ `{usage}`\n{rows}\n🍒🍒 (đúng 2 quả) hoàn cược.\n"
+                f"Cược **{MIN_BET:,} – {MAX_BET:,}** Vàng.")
+        u, amount = await self._take_bet(ctx, bet, usage)
+        if u is None:
+            return
+        u["money"] -= amount
+        self.busy.add(ctx.author.id)
+        self.bot.save_local()
+        try:
+            symbols, weights = list(REEL_WEIGHTS), list(REEL_WEIGHTS.values())
+            reels = random.choices(symbols, weights=weights, k=3)
+            msg = await ctx.send(embed=discord.Embed(title="🎰 QUAY HŨ", color=0xf1c40f, description="❓ ❓ ❓"))
+            await asyncio.sleep(0.8)
+            await msg.edit(embed=discord.Embed(title="🎰 QUAY HŨ", color=0xf1c40f, description=f"{reels[0]} ❓ ❓"))
+            await asyncio.sleep(0.8)
+            await msg.edit(embed=discord.Embed(title="🎰 QUAY HŨ", color=0xf1c40f, description=f"{reels[0]} {reels[1]} ❓"))
+            await asyncio.sleep(0.8)
+
+            mult = slot_payout(reels)
+            payout = int(amount * mult)
+            u["money"] += payout
+            _stat(u, "slot", payout - amount)
+            self.bot.save_local()
+
+            net = payout - amount
+            if mult >= 100:
+                title, color = "👑 JACKPOT!!! 777", 0xf1c40f
+            elif net > 0:
+                title, color = "🏆 TRÚNG THƯỞNG!", 0x2ecc71
+            elif net == 0:
+                title, color = "↩️ HOÀN CƯỢC", 0x95a5a6
+            else:
+                title, color = "💸 TRƯỢT RỒI", 0xe74c3c
+            line = (f"Nhận **{payout:,} Vàng** (x{mult:g}, lời **+{net:,}**)" if net > 0
+                    else "Bạn được hoàn lại tiền cược." if net == 0 else f"Mất **{amount:,} Vàng**.")
+            await msg.edit(embed=discord.Embed(title=title, color=color,
+                                               description=f"{' '.join(reels)}\n{line}\n💰 Số dư: **{u['money']:,} Vàng**"))
+        finally:
+            self.busy.discard(ctx.author.id)
+
+    # ==========================================
+    # ĐOÁN SỐ
+    # ==========================================
+    @commands.command(name="doanso", aliases=["guess", "ds"])
+    @commands.cooldown(1, 4, commands.BucketType.user)
+    async def doanso(self, ctx, bet: str = None):
+        usage = "!doanso 50k"
+        if bet is None or bet.lower() in ("luat", "help", "huongdan"):
+            rows = " • ".join(f"lượt {k}: x{m:g}" for k, m in GUESS_MULT.items())
+            return await ctx.send(
+                f"🔢 **ĐOÁN SỐ** — gõ `{usage}`\nBot nghĩ một số **1–100**, bạn có **{GUESS_MAX} lượt**, gõ số vào kênh để đoán.\n"
+                f"Đoán đúng ở: {rows}\n"
+                f"`!huy` hoặc im lặng **5 phút**: chưa đoán lượt nào thì hoàn cược, đã đoán rồi thì mất cược.")
+        u, amount = await self._take_bet(ctx, bet, usage)
+        if u is None:
+            return
+
+        key = f"u{ctx.channel.id}:{ctx.author.id}"
+        session = self.bot.hub.register(key, f"Đoán Số của {ctx.author.display_name}", ctx.channel.id, ctx.author.id)
+        u["money"] -= amount
+        self.busy.add(ctx.author.id)
+        self.bot.save_local()
+
+        secret = random.randint(1, 100)
+        used = 0
+        outcome = None  # "win" | "lose" | "cancel" | "idle"
+        low, high = 1, 100
+        try:
+            await ctx.send(embed=discord.Embed(title="🔢 ĐOÁN SỐ", color=0x3498db, description=(
+                f"{ctx.author.mention} cược **{amount:,}** — tôi đang nghĩ một số từ **1 đến 100**.\n"
+                f"Gõ một số để đoán. Bạn có **{GUESS_MAX} lượt**. (`!huy` để bỏ cuộc)")))
+
+            def check(m):
+                return (m.author.id == ctx.author.id and m.channel.id == ctx.channel.id
+                        and m.content.strip().isdigit())
+
+            while used < GUESS_MAX:
+                m, status = await wait_message_or_cancel(self.bot, session, check, IDLE_TIMEOUT)
+                if status != "ok":
+                    outcome = status
+                    break
+                n = int(m.content.strip())
+                if not 1 <= n <= 100:
+                    await ctx.send("❌ Chỉ nhận số từ **1 đến 100** (không tốn lượt).")
+                    continue
+                used += 1
+                if n == secret:
+                    outcome = "win"
+                    break
+                if n < secret:
+                    low = max(low, n + 1)
+                    hint = "⬆️ **CAO HƠN**"
+                else:
+                    high = min(high, n - 1)
+                    hint = "⬇️ **THẤP HƠN**"
+                left = GUESS_MAX - used
+                if left:
+                    await ctx.send(f"{hint} — còn **{left}** lượt • số nằm trong khoảng **{low}–{high}**")
+            else:
+                outcome = "lose"
+            if outcome is None:
+                outcome = "lose"
+
+            if outcome == "win":
+                mult = GUESS_MULT[used]
+                payout = int(amount * mult)
+                u["money"] += payout
+                _stat(u, "doanso", payout - amount)
+                net = payout - amount
+                await ctx.send(embed=discord.Embed(
+                    title=f"🎯 ĐÚNG RỒI! Số bí mật là {secret}", color=0x2ecc71 if net > 0 else 0x95a5a6,
+                    description=(f"Đoán trúng ở lượt **{used}** → hệ số **x{mult:g}**\n"
+                                 f"Nhận **{payout:,} Vàng** ({'+' if net >= 0 else ''}{net:,})\n"
+                                 f"💰 Số dư: **{u['money']:,} Vàng**")))
+            elif outcome in ("cancel", "idle") and used == 0:
+                u["money"] += amount  # chưa đoán lượt nào → hoàn cược
+                why = "bị huỷ" if outcome == "cancel" else "tự đóng vì 5 phút không ai trả lời"
+                await ctx.send(f"🛑 Ván Đoán Số {why}. Đã hoàn **{amount:,} Vàng** cho {ctx.author.mention}.")
+            else:
+                _stat(u, "doanso", -amount)
+                if outcome == "lose":
+                    title, extra = f"💸 HẾT LƯỢT! Số bí mật là {secret}", ""
+                else:
+                    title = f"🛑 BỎ CUỘC! Số bí mật là {secret}"
+                    extra = "\n(Đã đoán rồi nên không được hoàn cược.)"
+                await ctx.send(embed=discord.Embed(title=title, color=0xe74c3c, description=(
+                    f"Mất **{amount:,} Vàng**.{extra}\n💰 Số dư: **{u['money']:,} Vàng**")))
+            self.bot.save_local()
+        finally:
+            self.busy.discard(ctx.author.id)
+            self.bot.hub.unregister(key)
+
+
+async def setup(bot):
+    await bot.add_cog(CasinoCog(bot))
