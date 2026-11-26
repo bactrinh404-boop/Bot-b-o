@@ -14,6 +14,7 @@ from ww1_graphics import (
     generate_battlefield_image, generate_role_card, generate_victory_image, build_ascii_status
 )
 from game_images import text_file
+from game_hub import GameHub, IDLE_TIMEOUT, wait_or_cancel
 
 # ==========================================
 # [1] CẤU HÌNH SERVER & FLASK (KEEP ALIVE)
@@ -169,11 +170,12 @@ class GameBot(commands.Bot):
         self.save_local = save_local
         self.admin_ids = ADMIN_IDS
         self.channel_rare = ID_KENH_CA_HIEM
+        self.hub = GameHub()  # quản lý ván đang mở: lệnh !huy, tự huỷ khi không ai chơi
 
     async def setup_hook(self):
         load_local_db()
-        for ext, optional in (("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("profile_cog", False), ("fun_commands", True)):
+        for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
+                              ("casino_games", False), ("profile_cog", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
@@ -241,7 +243,7 @@ class NationSelect(Select):
 
 class WW1LobbyView(View):
     def __init__(self, host, channel_id):
-        super().__init__(timeout=240)
+        super().__init__(timeout=IDLE_TIMEOUT)  # 5 phút không ai bấm → tự đóng (tự tính lại sau mỗi lượt bấm)
         self.host = host
         self.channel_id = channel_id
         self.players = {}
@@ -443,13 +445,29 @@ class WW1LobbyView(View):
         embed = discord.Embed(title="📜 BỐI CẢNH LỊCH SỬ & GIÁN ĐIỆP 1914", description=LORE_INTRO_TEXT, color=0x9b59b6)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    async def cancel_cb(self, reason):
+        """Hub gọi khi !huy lúc còn ở sảnh chờ."""
+        if self.started:
+            return  # đã khai chiến → vòng lặp trận tự nhận tín hiệu huỷ
+        self.started = True
+        self.stop()
+        ACTIVE_GAMES.discard(self.channel_id)
+        bot.hub.unregister(f"ch{self.channel_id}")
+        if self.message:
+            try:
+                await self.message.edit(content="🛑 **Sảnh chờ Đại Chiến Thế Giới I đã bị huỷ.**", embed=None, view=None)
+            except Exception:
+                pass
+
     async def on_timeout(self):
         if not self.started:
+            self.started = True
             if self.channel_id in ACTIVE_GAMES:
                 ACTIVE_GAMES.remove(self.channel_id)
+            bot.hub.unregister(f"ch{self.channel_id}")
             if self.message:
                 try:
-                    await self.message.edit(content="⌛ **Sảnh chờ Đại Chiến Thế Giới I đã hết hạn do quá thời gian chờ.**", view=None)
+                    await self.message.edit(content="⌛ **Sảnh chờ Đại Chiến Thế Giới I đã tự đóng: 5 phút không ai thao tác.**", view=None)
                 except:
                     pass
 
@@ -796,7 +814,23 @@ class DayVoteView(View):
 # ==========================================
 # [7] VÒNG LẶP TRẬN ĐẤU CHÍNH (ĐÊM & NGÀY)
 # ==========================================
+async def abort_ww1(channel, players, reason):
+    """Huỷ trận giữa chừng: trả lại lượt chơi, không tính thắng/thua."""
+    for p in players.values():
+        if not p["is_ai"]:
+            u = get_user(p["user"].id)
+            u["ww1_games"] = max(0, u["ww1_games"] - 1)
+    save_local()
+    why = {
+        "idle": "⌛ **Trận đấu bị huỷ vì 5 phút không ai ra lệnh. Không tính thắng/thua.**",
+        "host": "🛑 **Trận đấu đã bị huỷ theo lệnh `!huy`. Không tính thắng/thua.**",
+    }.get(reason, "🛑 **Trận đấu đã bị huỷ.**")
+    await channel.send(why)
+
+
 async def run_ww1_battle(channel, players, has_spy_mode):
+    session = bot.hub.get(f"ch{channel.id}")
+    last_active = time.time()  # lần cuối có người thật ra lệnh / bỏ phiếu
     try:
         hp_entente, hp_central = 100, 100
         mor_entente, mor_central = 100, 100
@@ -836,6 +870,9 @@ async def run_ww1_battle(channel, players, has_spy_mode):
         await asyncio.sleep(6)
 
         while hp_entente > 0 and hp_central > 0 and mor_entente > 0 and mor_central > 0 and turn <= 15:
+            if session and session.cancelled:
+                await abort_ww1(channel, players, session.reason)
+                return
             event = random.choice(BATTLE_EVENTS)
             chap_title, chap_quote = get_chapter_info(turn)
 
@@ -888,15 +925,21 @@ async def run_ww1_battle(channel, players, has_spy_mode):
             else:
                 msg = await channel.send(embed=night_embed, view=night_view)
 
-            try:
-                await asyncio.wait_for(all_ready.wait(), timeout=25.0)
-            except asyncio.TimeoutError:
-                pass
+            wres = await wait_or_cancel(session, all_ready, 25.0)
 
             try:
                 await msg.edit(view=None)
             except:
                 pass
+
+            if wres == "cancel":
+                await abort_ww1(channel, players, session.reason)
+                return
+            if any(p["action"] is not None for p in players.values() if not p["is_ai"] and not p["imprisoned"]):
+                last_active = time.time()
+            elif time.time() - last_active >= IDLE_TIMEOUT:
+                await abort_ww1(channel, players, "idle")
+                return
 
             logs = []
             fx_list = []
@@ -1190,15 +1233,18 @@ async def run_ww1_battle(channel, players, has_spy_mode):
                 else:
                     vote_msg = await channel.send(embed=day_embed, view=vote_view)
 
-                try:
-                    await asyncio.wait_for(all_voted.wait(), timeout=30.0)
-                except asyncio.TimeoutError:
-                    pass
+                vres = await wait_or_cancel(session, all_voted, 30.0)
 
                 try:
                     await vote_msg.edit(view=None)
                 except:
                     pass
+
+                if vres == "cancel":
+                    await abort_ww1(channel, players, session.reason)
+                    return
+                if any(pid in votes for pid, pl in players.items() if not pl["is_ai"]):
+                    last_active = time.time()
 
                 # Bot AI cũng tham gia bỏ phiếu nếu có người bị nghi ngờ
                 alive_ids_vote = [pid for pid, pl in players.items() if not pl["imprisoned"]]
@@ -1400,6 +1446,7 @@ async def run_ww1_battle(channel, players, has_spy_mode):
     finally:
         if channel.id in ACTIVE_GAMES:
             ACTIVE_GAMES.remove(channel.id)
+        bot.hub.unregister(f"ch{channel.id}")
 
 # ==========================================
 # [8] GIAO DIỆN NÂNG CẤP CÔNG NGHỆ & HƯỚNG DẪN
@@ -1541,6 +1588,7 @@ async def daichien(ctx):
 
     ACTIVE_GAMES.add(ctx.channel.id)
     lobby = WW1LobbyView(ctx.author, ctx.channel.id)
+    bot.hub.register(f"ch{ctx.channel.id}", "Đại Chiến Thế Giới I", ctx.channel.id, ctx.author.id, lobby.cancel_cb)
     embed = discord.Embed(
         title="⚔️ SẢNH CHỜ: ĐẠI CHIẾN THẾ GIỚI I (1914 - 1918)",
         description=(
