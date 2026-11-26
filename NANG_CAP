@@ -25,3 +25,30 @@ Nhật ký trận .txt tự đính kèm cuối WWI và Cướp Ngân Hàng · Ad
 
 ## Lệnh mới/đổi
 !hoso [@người] · !bangxephang (menu 5 mục) đã chuyển sang profile_cog.py
+
+---
+
+# Đợt nâng cấp 2 — trò chơi mới, độ khó, huỷ ván
+
+## File mới / sửa
+- MỚI game_hub.py — menu `!trochoi`, lệnh `!huy`, quản lý ván đang mở
+- MỚI casino_games.py — `!taixiu`, `!quayhu`, `!doanso`
+- MỚI heist_config.json — chỉnh độ khó Cướp Ngân Hàng, không cần sửa code
+- SỬA heist_game.py · main.py · profile_cog.py (thay file cũ, đặt chung thư mục)
+
+## Độ khó Cướp Ngân Hàng
+Ông Trùm bấm nút **🎚️ Độ khó** ở sảnh: Dễ → Thường → Khó → Cực Khó → Địa Ngục.
+`!dokhocuop` xem bảng thông số · Admin `!taicauhinh` nạp lại file JSON, không cần restart.
+Mô phỏng (đồng đội chơi khá): Dễ ~95% · Thường ~70% · Khó ~40% · Cực Khó ~13% · Địa Ngục ~2%.
+Mặc định là **Thường** (đổi bằng `default_difficulty`). "Dễ" gần giống bản cũ.
+Độ khó cao có: Báo động tự leo mỗi chặng, SWAT phục kích, sự kiện xấu nhiều hơn, hồi máu yếu, thưởng cuối nhân hệ số, yêu cầu tối thiểu số người.
+
+## Huỷ ván & tự huỷ sau 5 phút
+- `!huy`: người mở ván / Admin / người có quyền Quản lý tin nhắn. Dừng ngay, không chờ hết giờ chặng.
+- Sảnh chờ (Đại Chiến, Cướp NH): 5 phút không ai bấm → tự đóng.
+- Đại Chiến đang chạy: 5 phút người thật không ra lệnh/bỏ phiếu → tự huỷ, không tính thắng/thua.
+- Cướp NH đang chạy: 2 chặng liền không người thật nào bấm → tự huỷ, hoàn tiền trang bị.
+- Đoán Số: 5 phút không trả lời → tự đóng (chưa đoán lượt nào thì hoàn cược, đã đoán thì mất cược).
+
+## Game mới
+`!taixiu <cược> <tai|xiu>` (tx) · `!quayhu <cược>` (slot) · `!doanso <cược>` (ds) · bảng xếp hạng thêm mục "Con bạc".
