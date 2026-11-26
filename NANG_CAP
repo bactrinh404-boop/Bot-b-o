@@ -1,0 +1,27 @@
+# Nâng cấp bot — tóm tắt
+
+## Cấu trúc file (đặt chung 1 thư mục)
+main.py · ww1_data.py · ww1_graphics.py · game_images.py · heist_game.py
+xidach_game.py · mine_game.py · profile_cog.py · requirements.txt · assets/fonts/
+
+## Lỗi đã sửa
+- NameError `ID_KENH_CA_HIEM` (bot crash khi khởi động) → đã định nghĩa (mặc định = kênh thông báo, hãy đổi ID nếu có kênh Bảng Vàng riêng).
+- 2 hàm `on_message` (hàm sau đè hàm trước → mất chat Admin `/ID_KENH nội dung`) → gộp làm 1.
+- `bot.get_user` bị ghi đè → đổi thành `bot.get_profile` (không phá converter của discord.py).
+- Hết 15 lượt, 2 phe còn sống → trước đây TẤT CẢ được tính thắng; nay so tổng HP+Sĩ khí, bằng nhau mới hòa (hòa +150k, không tính chiến công).
+- Phi vụ thất bại: có thu tiền bảo lãnh 30k/người đúng như thông báo.
+- Ghi DB nguyên tử (file tạm → đổi tên) chống hỏng JSON; minigame dùng `save_local()` để khỏi spam kênh backup.
+
+## Hình ảnh mới
+Bản đồ chiến trường (cờ, lính, xe tăng, mưa/sương/tuyết/dù...) · thẻ chức vụ mật · poster kết thúc + MVP
+Thẻ hồ sơ có avatar · bảng xếp hạng · ảnh trạng thái & kết quả Cướp Ngân Hàng · bàn bài Xì Dách
+
+## Game mới
+!xidach <cược> (xd, bj) · !daovang <cược> [mìn] (mine) · !diemdanh (daily)
+WWI thêm 2 thời tiết: ❄️ Bão tuyết, 🪂 Thả dù tiếp tế
+
+## File mới
+Nhật ký trận .txt tự đính kèm cuối WWI và Cướp Ngân Hàng · Admin: !xuatfile gửi file dữ liệu JSON vào DM
+
+## Lệnh mới/đổi
+!hoso [@người] · !bangxephang (menu 5 mục) đã chuyển sang profile_cog.py
