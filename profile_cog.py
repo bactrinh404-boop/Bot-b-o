@@ -39,6 +39,7 @@ LB_MODES = {
     "heist": ("SIÊU TRỘM NGÂN HÀNG", "Xếp theo tổng vàng đã cướp"),
     "xidach": ("CAO THỦ XÌ DÁCH", "Xếp theo lợi nhuận tích lũy"),
     "mine": ("THỢ MỎ HUYỀN THOẠI", "Xếp theo lợi nhuận Đào Vàng"),
+    "casino": ("CON BẠC MAY MẮN", "Lợi nhuận Tài Xỉu + Quay Hũ + Đoán Số"),
 }
 
 
@@ -52,6 +53,8 @@ def build_rows(data, mode):
             return u.get("heist_loot", 0)
         if mode == "xidach":
             return u.get("xidach_profit", 0)
+        if mode == "casino":
+            return u.get("casino_profit", 0)
         return u.get("mine_profit", 0)
 
     ranked = sorted(data.values(), key=lambda u: (val(u), u.get("money", 0)), reverse=True)
@@ -73,6 +76,11 @@ def build_rows(data, mode):
         elif mode == "xidach":
             sub = f"{u.get('xidach_wins', 0)}/{u.get('xidach_games', 0)} ván thắng"
             vs = f"+{v:,}"
+        elif mode == "casino":
+            g = sum(u.get(f"{k}_games", 0) for k in ("taixiu", "slot", "doanso"))
+            w = sum(u.get(f"{k}_wins", 0) for k in ("taixiu", "slot", "doanso"))
+            sub = f"{w}/{g} ván thắng • Tài Xỉu • Quay Hũ • Đoán Số"
+            vs = f"+{v:,}"
         else:
             sub = f"{u.get('mine_wins', 0)}/{u.get('mine_games', 0)} ván • lời lớn nhất {u.get('mine_best', 0):,}"
             vs = f"+{v:,}"
@@ -89,6 +97,7 @@ class LeaderboardSelect(Select):
             discord.SelectOption(label="Siêu trộm Ngân hàng", value="heist", emoji="🏦"),
             discord.SelectOption(label="Cao thủ Xì Dách", value="xidach", emoji="🃏"),
             discord.SelectOption(label="Thợ mỏ Đào Vàng", value="mine", emoji="⛏️"),
+            discord.SelectOption(label="Con bạc Tài Xỉu/Quay Hũ/Đoán Số", value="casino", emoji="🎰"),
         ]
         super().__init__(placeholder="📊 Chọn mục xếp hạng...", options=opts)
 
