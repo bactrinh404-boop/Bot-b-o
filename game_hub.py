@@ -1,0 +1,190 @@
+"""
+game_hub.py — Trung tâm quản lý trò chơi (extension mới)
+
+Lệnh:
+  !trochoi            — Menu liệt kê toàn bộ trò chơi, bấm chọn để xem cách chơi (alias: !games, !danhsachgame)
+  !huy                — Huỷ ván/sảnh chờ đang mở trong kênh (alias: !huytrochoi, !cancel)
+                        Ai được huỷ: người mở ván, Admin bot, hoặc người có quyền Quản lý tin nhắn.
+
+Quy tắc tự huỷ: sảnh chờ / ván nào 5 phút không ai thao tác sẽ tự đóng (IDLE_TIMEOUT).
+"""
+import asyncio
+import time
+
+import discord
+from discord.ext import commands
+from discord.ui import View, Select
+
+IDLE_TIMEOUT = 300  # 5 phút không ai chơi → tự huỷ
+
+
+class Session:
+    """Một ván/sảnh chờ đang mở. `cancel_cb(reason)` là hàm async dọn dẹp riêng của từng game."""
+
+    def __init__(self, key, game, channel_id, host_id, cancel_cb=None):
+        self.key = key
+        self.game = game
+        self.channel_id = channel_id
+        self.host_id = host_id
+        self.cancel_cb = cancel_cb
+        self.cancel_event = asyncio.Event()  # game đang chạy vòng lặp có thể chờ event này
+        self.cancelled = False
+        self.reason = None
+        self.started = time.time()
+
+
+class GameHub:
+    def __init__(self):
+        self.sessions = {}
+
+    def register(self, key, game, channel_id, host_id, cancel_cb=None):
+        s = Session(key, game, channel_id, host_id, cancel_cb)
+        self.sessions[key] = s
+        return s
+
+    def get(self, key):
+        return self.sessions.get(key)
+
+    def unregister(self, key):
+        self.sessions.pop(key, None)
+
+    def in_channel(self, channel_id):
+        return [s for s in self.sessions.values() if s.channel_id == channel_id]
+
+    async def cancel(self, key, reason="admin"):
+        """Đánh dấu huỷ + báo cho game. Trả về True nếu có ván để huỷ."""
+        s = self.sessions.get(key)
+        if s is None or s.cancelled:
+            return False
+        s.cancelled = True
+        s.reason = reason
+        s.cancel_event.set()
+        if s.cancel_cb:
+            try:
+                await s.cancel_cb(reason)
+            except Exception as e:
+                print(f"⚠️ Lỗi khi huỷ {s.game}: {e}")
+        return True
+
+
+async def wait_or_cancel(session, event, timeout):
+    """Chờ `event` (vd. mọi người đã chọn xong) nhưng thoát ngay nếu ván bị huỷ.
+    Trả về: "done" | "timeout" | "cancel"."""
+    ev_t = asyncio.ensure_future(event.wait())
+    can_t = asyncio.ensure_future(session.cancel_event.wait()) if session else None
+    waiters = {ev_t} | ({can_t} if can_t else set())
+    try:
+        done, _ = await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in waiters:
+            if not t.done():
+                t.cancel()
+    if can_t is not None and can_t in done:
+        return "cancel"
+    if ev_t in done:
+        return "done"
+    return "timeout"
+
+
+async def wait_message_or_cancel(bot, session, check, timeout):
+    """Chờ 1 tin nhắn thỏa `check`, thoát ngay nếu ván bị huỷ.
+    Trả về (message | None, "ok" | "idle" | "cancel")."""
+    msg_t = asyncio.ensure_future(bot.wait_for("message", check=check, timeout=timeout))
+    can_t = asyncio.ensure_future(session.cancel_event.wait())
+    try:
+        done, _ = await asyncio.wait({msg_t, can_t}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in (msg_t, can_t):
+            if not t.done():
+                t.cancel()
+    if can_t in done:
+        return None, "cancel"
+    try:
+        return msg_t.result(), "ok"
+    except asyncio.TimeoutError:
+        return None, "idle"
+
+
+# ==========================================
+# DANH SÁCH TRÒ CHƠI (dùng cho menu !trochoi)
+# ==========================================
+GAMES = {
+    "daichien": ("⚔️", "Đại Chiến Thế Giới I", "!daichien", "3–9 người",
+                 "Ma Sói thời chiến: 9 quốc gia, 6 chức vụ, Gián điệp nằm vùng, bỏ phiếu ban ngày."),
+    "cuopnganhang": ("🏦", "Cướp Ngân Hàng", "!cuopnganhang", "1–8 người",
+                     "5 chặng đột nhập, 8 chuyên môn, chọn ĐỘ KHÓ (Dễ → Địa Ngục), cú twist chia đều hay phản bội."),
+    "xidach": ("🃏", "Xì Dách", "!xidach <cược>", "1 người",
+               "Đấu bài với nhà cái, 21 điểm. Cược nhỏ nhất 10k."),
+    "daovang": ("⛏️", "Đào Vàng", "!daovang <cược> [số mìn]", "1 người",
+                "Lưới 4x5, đào ô an toàn để tăng hệ số, rút tiền bất cứ lúc nào."),
+    "taixiu": ("🎲", "Tài Xỉu", "!taixiu <cược> <tai|xiu>", "1 người",
+               "Lắc 3 xúc xắc: 11–17 là Tài, 4–10 là Xỉu. Ra bộ ba (bão) nhà cái ăn hết."),
+    "quayhu": ("🎰", "Quay Hũ", "!quayhu <cược>", "1 người",
+               "Quay 3 cuộn biểu tượng. Ba 7️⃣ trúng Jackpot x100!"),
+    "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
+               "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
+}
+
+
+class GameSelect(Select):
+    def __init__(self):
+        opts = [discord.SelectOption(label=name, value=code, emoji=emo, description=f"{cmd} • {who}"[:95])
+                for code, (emo, name, cmd, who, _) in GAMES.items()]
+        super().__init__(placeholder="🎮 Chọn một trò chơi để xem cách chơi...", options=opts)
+
+    async def callback(self, interaction: discord.Interaction):
+        emo, name, cmd, who, desc = GAMES[self.values[0]]
+        e = discord.Embed(title=f"{emo} {name}", color=0x3498db, description=(
+            f"{desc}\n\n**Lệnh mở game:** `{cmd}`\n**Số người:** {who}\n"
+            f"**Huỷ giữa chừng:** `!huy` • Không ai chơi **5 phút** thì game tự đóng."))
+        await interaction.response.send_message(embed=e, ephemeral=True)
+
+
+class GameMenuView(View):
+    def __init__(self):
+        super().__init__(timeout=120)
+        self.add_item(GameSelect())
+
+
+class HubCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    @commands.command(name="trochoi", aliases=["games", "danhsachgame", "gamelist"])
+    async def trochoi(self, ctx):
+        lines = [f"{emo} **{name}** — `{cmd}` *({who})*" for emo, name, cmd, who, _ in GAMES.values()]
+        running = self.bot.hub.in_channel(ctx.channel.id)
+        extra = ""
+        if running:
+            extra = "\n\n🔴 **Đang mở trong kênh này:** " + ", ".join(s.game for s in running) + " — gõ `!huy` để đóng."
+        e = discord.Embed(title="🎮 DANH SÁCH TRÒ CHƠI", color=0x2ecc71,
+                          description="\n".join(lines) + extra)
+        e.set_footer(text="Chọn game ở menu để xem chi tiết • !huy để huỷ ván • !diemdanh nhận vàng mỗi ngày")
+        await ctx.send(embed=e, view=GameMenuView())
+
+    @commands.command(name="huy", aliases=["huytrochoi", "cancel", "dongvan"])
+    async def huy(self, ctx):
+        sessions = self.bot.hub.in_channel(ctx.channel.id)
+        if not sessions:
+            return await ctx.send("ℹ️ Kênh này không có ván hay sảnh chờ nào đang mở.")
+
+        perms = ctx.channel.permissions_for(ctx.author)
+        is_mod = ctx.author.id in self.bot.admin_ids or perms.manage_messages or perms.administrator
+        allowed = [s for s in sessions if is_mod or s.host_id == ctx.author.id]
+        if not allowed:
+            return await ctx.send("⛔ Chỉ người mở ván, Admin hoặc người có quyền Quản lý tin nhắn mới được huỷ.")
+
+        names = []
+        for s in allowed:
+            if await self.bot.hub.cancel(s.key, reason="host"):
+                names.append(s.game)
+        if names:
+            await ctx.send(f"🛑 Đã huỷ: **{', '.join(names)}**.")
+        else:
+            await ctx.send("ℹ️ Ván này đang được huỷ rồi.")
+
+
+async def setup(bot):
+    if not hasattr(bot, "hub"):
+        bot.hub = GameHub()
+    await bot.add_cog(HubCog(bot))
