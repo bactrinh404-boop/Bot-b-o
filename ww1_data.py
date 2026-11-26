@@ -143,6 +143,8 @@ BATTLE_EVENTS = [
     {"name": "✈️ Trinh sát không quân", "desc": "Máy bay chỉ điểm tọa độ: Pháo kích và Xung phong được cộng +5 sát thương!", "code": "AIR_SUPPORT"},
     {"name": "🌫️ Sương mù dày đặc", "desc": "Tầm nhìn bằng 0: Chiến hào chỉ phản lại 5 sát thương thay vì 12.", "code": "FOG"},
     {"name": "📯 Khúc quân hành vang vọng", "desc": "Tinh thần chiến đấu dâng cao: Cả 2 phe được hồi +6 Sĩ khí đầu lượt.", "code": "ANTHEM"},
+    {"name": "❄️ Bão tuyết mùa đông", "desc": "Giá rét cắt da: Cả 2 phe mất 3 Sĩ khí đầu lượt và Xung phong giảm 3 sát thương HP.", "code": "SNOW"},
+    {"name": "🪂 Thả dù tiếp tế", "desc": "Máy bay thả hàng cứu trợ: Cả 2 phe được hồi +5 HP đầu lượt.", "code": "SUPPLY_DROP"},
 ]
 
 OPENING_STORIES = [
