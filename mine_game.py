@@ -2,6 +2,7 @@
 mine_game.py — Đào Vàng / Dò Mìn (extension mới)
 
 Lệnh:  !daovang <cược> [số_mìn]   (alias: !mine, !mines, !daomo)
+       !soimo [@người_chơi]       (Admin: gửi sơ đồ mỏ vào DM)
 Luật:  Lưới 4x5 = 20 ô, ẩn sẵn vài quả mìn. Mỗi ô an toàn đào được làm hệ số thưởng
        tăng lên (công bằng theo xác suất, nhà cái giữ 5%). Có thể bấm [Rút tiền] bất cứ lúc nào.
        Trúng mìn là mất cược. Đào hết ô an toàn = Thắng lớn tự động.
@@ -67,6 +68,22 @@ class MineView(View):
         self.add_item(self.cash)
 
     # ---------- hiển thị ----------
+    def render_cheat_map(self) -> str:
+        """Dựng sơ đồ 4x5 cho Admin: 💣 = mìn, 💎 = đã đào, · = ô an toàn chưa đào."""
+        rows = []
+        for r in range(ROWS):
+            line = []
+            for c in range(COLS):
+                idx = r * COLS + c
+                if idx in self.mine_set:
+                    line.append("💣")
+                elif idx in self.revealed:
+                    line.append("💎")
+                else:
+                    line.append("·")
+            rows.append(" ".join(line))
+        return "\n".join(rows)
+
     def embed(self, state="play", payout=0, boom=False):
         k = len(self.revealed)
         cur = multiplier(k, self.mines) if k else 1.0
@@ -121,6 +138,7 @@ class MineView(View):
         self.done = True
         self.stop()
         self.cog.busy.discard(self.user.id)
+        self.cog.active_views.pop(self.user.id, None)
 
         k = len(self.revealed)
         if reason == "BOOM":
@@ -172,6 +190,7 @@ class MineCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.busy = set()
+        self.active_views = {}
 
     @commands.command(name="daovang", aliases=["mine", "mines", "daomo"])
     @commands.cooldown(1, 4, commands.BucketType.user)
@@ -211,15 +230,47 @@ class MineCog(commands.Cog):
         self.bot.save_local()
         self.busy.add(ctx.author.id)
         view = MineView(self, ctx, u, amount, mines)
+        self.active_views[ctx.author.id] = view
         try:
             view.message = await ctx.send(embed=view.embed(), view=view)
         except Exception as e:
             self.busy.discard(ctx.author.id)
+            self.active_views.pop(ctx.author.id, None)
             u["money"] += amount
             self.bot.save_local()
             print(f"⚠️ Lỗi Đào Vàng: {e}")
             await ctx.send("⚠️ Có lỗi khi mở mỏ, đã hoàn lại tiền cược.")
 
+    @commands.command(name="soimo", aliases=["cheatmine", "peekmine"])
+    async def soimo(self, ctx, member: discord.Member = None):
+        """Admin: gửi sơ đồ mỏ đang mở của bản thân hoặc người chơi khác vào DM."""
+        if int(ctx.author.id) not in self.bot.admin_ids:
+            return
+
+        target = member or ctx.author
+        active_view = self.active_views.get(target.id)
+        if not active_view or active_view.done:
+            return await ctx.send(f"⚠️ **{target.display_name}** hiện không có ván Đào Vàng nào đang mở.", delete_after=5)
+
+        try:
+            embed = discord.Embed(
+                title=f"🕵️ SƠ ĐỒ MỎ — {target.display_name}",
+                description=(
+                    f"💰 Cược: **{active_view.bet:,} Vàng** • 💣 Mìn: **{active_view.mines}/{TILES}**\n"
+                    f"💎 Đã mở: **{len(active_view.revealed)}/{TILES - active_view.mines}** ô an toàn\n\n"
+                    f"{active_view.render_cheat_map()}"
+                ),
+                color=0x9b59b6
+            )
+            embed.set_footer(text="💣 = Mìn | 💎 = Đã đào | · = An toàn chưa mở")
+            await ctx.author.send(embed=embed)
+            await ctx.send("✅ Đã gửi sơ đồ mỏ vào tin nhắn riêng của bạn.", delete_after=4)
+        except discord.Forbidden:
+            await ctx.send("❌ Không gửi được DM — hãy bật nhận tin nhắn từ thành viên cùng server.", delete_after=5)
+
 
 async def setup(bot):
     await bot.add_cog(MineCog(bot))
+```[cite: 1, 2]
+
+Lưu ý khi dùng: để không ai phát hiện trên kênh chung, sau khi gõ `!soimo` bạn có thể xóa thủ công tin nhắn lệnh `!soimo` của mình (hoặc nếu muốn bot tự xóa luôn lệnh `!soimo` khi gọi, mình có thể thêm `await ctx.message.delete()`).
