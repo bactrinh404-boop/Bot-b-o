@@ -31,10 +31,10 @@ Nhật ký trận .txt tự đính kèm cuối WWI và Cướp Ngân Hàng · Ad
 # Đợt nâng cấp 2 — trò chơi mới, độ khó, huỷ ván
 
 ## File mới / sửa
-- MỚI game_hub.py — menu `!trochoi`, lệnh `!huy`, quản lý ván đang mở
-- MỚI casino_games.py — `!taixiu`, `!quayhu`, `!doanso`
-- MỚI heist_config.json — chỉnh độ khó Cướp Ngân Hàng, không cần sửa code
-- SỬA heist_game.py · main.py · profile_cog.py (thay file cũ, đặt chung thư mục)
+- MỚI  game_hub.py        — menu `!trochoi`, lệnh `!huy`, quản lý ván đang mở
+- MỚI  casino_games.py    — `!taixiu`, `!quayhu`, `!doanso`
+- MỚI  heist_config.json  — chỉnh độ khó Cướp Ngân Hàng, không cần sửa code
+- SỬA  heist_game.py · main.py · profile_cog.py (thay file cũ, đặt chung thư mục)
 
 ## Độ khó Cướp Ngân Hàng
 Ông Trùm bấm nút **🎚️ Độ khó** ở sảnh: Dễ → Thường → Khó → Cực Khó → Địa Ngục.
@@ -52,3 +52,13 @@ Mặc định là **Thường** (đổi bằng `default_difficulty`). "Dễ" g�
 
 ## Game mới
 `!taixiu <cược> <tai|xiu>` (tx) · `!quayhu <cược>` (slot) · `!doanso <cược>` (ds) · bảng xếp hạng thêm mục "Con bạc".
+
+---
+
+# Đợt nâng cấp 3 — casino có hình ảnh
+
+MỚI  casino_images.py (đặt cạnh game_images.py) · SỬA casino_games.py
+- 🎲 Tài Xỉu: bàn nỉ xanh + 3 xúc xắc vẽ nốt thật. 3 khung hình: lắc → 2 viên dừng → kết quả (cửa Tài/Xỉu sáng lên, dải THẮNG/THUA/BÃO).
+- 🎰 Quay Hũ: máy quay hũ 3 cuộn (cherry, chanh, nho, chuông, kim cương, số 7) vẽ bằng hình, 4 khung hình: từng cuộn dừng lần lượt, đường trúng thưởng, mưa vàng khi Jackpot.
+- 🔢 Đoán Số: thanh số 1–100 sáng vùng còn khả dĩ, đánh dấu các số đã đoán (cao hơn/thấp hơn), chấm lượt, bảng hệ số thưởng; một tin nhắn duy nhất được sửa sau mỗi lượt.
+- Không dùng emoji trong ảnh (giống các game khác). Thiếu Pillow hoặc vẽ lỗi → tự dùng embed chữ như trước.
