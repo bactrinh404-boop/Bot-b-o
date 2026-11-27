@@ -20,7 +20,7 @@ from game_hub import IDLE_TIMEOUT, wait_message_or_cancel
 from game_images import HAS_PIL, to_file
 from xidach_game import parse_bet
 
-MIN_BET, MAX_BET = 10_000, 1_000_000
+MIN_BET, MAX_BET = 10_000, 10_000_000
 
 # ---------- Tài Xỉu ----------
 DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
