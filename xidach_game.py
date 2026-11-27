@@ -22,7 +22,7 @@ from discord.ui import View
 from game_images import HAS_PIL, ImageDraw, get_font, T, gradient, rounded, to_file
 
 MIN_BET = 10_000
-MAX_BET = 2_000_000
+MAX_BET = 15_000_000
 
 SUITS = ["S", "H", "D", "C"]
 RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
