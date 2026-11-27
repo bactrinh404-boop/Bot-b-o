@@ -1,10 +1,21 @@
 """
-admin_tools.py — Công cụ quản trị: !log, !ban, !unban, !tonghoplenh
+admin_tools.py — Công cụ quản trị: !log, !ban, !unban, !banlist, !tonghoplenh
 
-  !log [@admin|ID] [số dòng]   — Xem nhật ký hoạt động của admin (chỉ admin). Từ 21 dòng trở lên sẽ gửi dạng file .txt
-  !ban @người|ID [lý do]       — Ban thành viên khỏi server (chỉ admin)
-  !unban ID [lý do]            — Gỡ ban (chỉ admin)
-  !tonghoplenh                 — Tổng hợp toàn bộ lệnh + gửi kèm file tong_hop_lenh.txt (alias: !lenh, !allcmd)
+  !log [@admin|ID] [số dòng]            — Xem nhật ký hoạt động của admin (chỉ admin). Từ 21 dòng trở lên sẽ gửi dạng file .txt
+  !ban @người|ID [thời gian] [lý do]    — Cấm người đó dùng bot (KHÔNG ban khỏi server). Thời gian: 30m, 2h, 7d, 1d12h, vv (vĩnh viễn)
+  !unban @người|ID [lý do]              — Gỡ cấm dùng bot (chỉ admin)
+  !banlist                              — Xem danh sách người đang bị cấm dùng bot (chỉ admin)
+  !tonghoplenh                          — Tổng hợp toàn bộ lệnh + gửi kèm file tong_hop_lenh.txt (alias: !lenh, !allcmd)
+
+Ví dụ:
+  !ban @An 30m spam lệnh
+  !ban 123456789012345678 7d gian lận vàng
+  !ban @An vv phá game          (vĩnh viễn)
+  !ban @An spam                 (không ghi thời gian -> vĩnh viễn)
+
+Cho các tính năng KHÔNG đi qua lệnh (vd: "hey bot béo", nút bấm, menu), trong main.py hãy gọi:
+    cog = bot.get_cog("AdminTools")
+    if cog and cog.is_banned(user.id): return
 """
 import io
 import json
@@ -18,10 +29,11 @@ from discord.ext import commands
 
 VN_TZ = timezone(timedelta(hours=7))
 LOG_FILE = "admin_log.jsonl"
+BAN_FILE = "banned_users.json"
 MAX_LOG = 3000
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban"}
 
@@ -45,8 +57,9 @@ DESCRIPTIONS = {
     "xuatfile": "Gửi file dữ liệu JSON vào tin nhắn riêng",
     "datlai": "Xoá/đặt lại hồ sơ 1 thành viên",
     "log": "Xem nhật ký hoạt động admin",
-    "ban": "Ban thành viên khỏi server",
-    "unban": "Gỡ ban thành viên",
+    "ban": "Cấm thành viên dùng bot (có thể đặt thời gian)",
+    "unban": "Gỡ cấm dùng bot",
+    "banlist": "Xem danh sách người bị cấm dùng bot",
     "tonghoplenh": "Tổng hợp tất cả lệnh (kèm file .txt)",
 }
 
@@ -58,6 +71,37 @@ COG_TITLES = {
 GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
+PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
+_DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
+
+
+def parse_duration(token: str) -> Optional[timedelta]:
+    """'30m' / '2h' / '7d' / '1d12h30m' -> timedelta. Trả None nếu không phải thời gian."""
+    token = token.strip().lower()
+    if not token:
+        return None
+    m = _DUR_RE.match(token)
+    if not m or not any(m.groups()):
+        return None
+    d, h, mi = (int(x) if x else 0 for x in m.groups())
+    td = timedelta(days=d, hours=h, minutes=mi)
+    return td if td.total_seconds() > 0 else None
+
+
+def fmt_duration(td: timedelta) -> str:
+    secs = int(td.total_seconds())
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    parts = []
+    if d:
+        parts.append(f"{d} ngày")
+    if h:
+        parts.append(f"{h} giờ")
+    if m:
+        parts.append(f"{m} phút")
+    return " ".join(parts) or "dưới 1 phút"
+
 
 def admin_only():
     async def predicate(ctx):
@@ -65,11 +109,20 @@ def admin_only():
     return commands.check(predicate)
 
 
+class BotBanned(commands.CheckFailure):
+    """Người dùng đang bị cấm dùng bot."""
+    def __init__(self, entry: dict):
+        self.entry = entry
+        super().__init__("Bạn đang bị cấm dùng bot.")
+
+
 class AdminTools(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.logs: list[dict] = []
+        self.bans: dict[str, dict] = {}   # {user_id(str): {"until": iso|None, "reason", "by", "at"}}
         self._load()
+        self._load_bans()
 
     # ---------- LƯU / ĐỌC NHẬT KÝ ----------
     def _load(self):
@@ -124,6 +177,72 @@ class AdminTools(commands.Cog):
         ch = f" (kênh {e['ch']})" if e.get("ch") else ""
         return f"[{t}] {e['name']} ({e['id']}) • {e['action']}: {e['detail']}{ch}"
 
+    # ---------- LƯU / ĐỌC DANH SÁCH BAN ----------
+    def _load_bans(self):
+        if not os.path.exists(BAN_FILE):
+            return
+        try:
+            with open(BAN_FILE, "r", encoding="utf-8") as f:
+                self.bans = json.load(f)
+        except Exception as e:
+            print(f"⚠️ Lỗi đọc {BAN_FILE}: {e}")
+            self.bans = {}
+
+    def _save_bans(self):
+        try:
+            with open(BAN_FILE, "w", encoding="utf-8") as f:
+                json.dump(self.bans, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"⚠️ Lỗi ghi {BAN_FILE}: {e}")
+
+    def get_ban(self, user_id: int) -> Optional[dict]:
+        """Trả về thông tin ban nếu còn hiệu lực; tự xoá nếu đã hết hạn."""
+        entry = self.bans.get(str(user_id))
+        if not entry:
+            return None
+        until = entry.get("until")
+        if until:
+            try:
+                if datetime.fromisoformat(until) <= datetime.now(timezone.utc):
+                    del self.bans[str(user_id)]
+                    self._save_bans()
+                    return None
+            except Exception:
+                pass
+        return entry
+
+    def is_banned(self, user_id: int) -> bool:
+        """Dùng trong main.py cho các tính năng không đi qua lệnh (hey bot béo, nút bấm...)."""
+        if user_id in getattr(self.bot, "admin_ids", ()):
+            return False
+        return self.get_ban(user_id) is not None
+
+    @staticmethod
+    def _until_text(entry: dict) -> str:
+        if not entry.get("until"):
+            return "**vĩnh viễn**"
+        dt = datetime.fromisoformat(entry["until"])
+        return f"đến {discord.utils.format_dt(dt, 'f')} ({discord.utils.format_dt(dt, 'R')})"
+
+    # ---------- CHẶN LỆNH CỦA NGƯỜI BỊ BAN (áp dụng cho MỌI lệnh) ----------
+    async def bot_check(self, ctx):
+        if ctx.author.id in self.bot.admin_ids:
+            return True
+        entry = self.get_ban(ctx.author.id)
+        if entry:
+            raise BotBanned(entry)
+        return True
+
+    @commands.Cog.listener()
+    async def on_command_error(self, ctx, error):
+        if isinstance(error, BotBanned):
+            e = error.entry
+            await ctx.send(
+                f"🚫 {ctx.author.mention} bạn đang bị cấm dùng bot ({self._until_text(e)}).\n"
+                f"📝 Lý do: {e.get('reason', 'Không có lý do')}",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
     # ---------- !log ----------
     @commands.command(name="log", help="Xem nhật ký hoạt động của admin")
     @admin_only()
@@ -164,10 +283,9 @@ class AdminTools(commands.Cog):
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     # ---------- !ban ----------
-    @commands.command(name="ban", help="Ban thành viên khỏi server")
-    @commands.guild_only()
+    @commands.command(name="ban", help="Cấm thành viên dùng bot: !ban @người|ID [30m|2h|7d|vv] [lý do]")
     @admin_only()
-    async def ban_cmd(self, ctx, target: discord.User, *, reason: str = "Không có lý do"):
+    async def ban_cmd(self, ctx, target: discord.User, *, rest: str = ""):
         async def fail(msg):
             self.add_log(ctx.author, "ban (THẤT BẠI)", f"{target} ({target.id}): {msg}", ctx.channel.id)
             await ctx.send(f"❌ {msg}")
@@ -179,45 +297,63 @@ class AdminTools(commands.Cog):
         if target.id in self.bot.admin_ids:
             return await fail("Không thể ban một admin của bot.")
 
-        try:
-            member = ctx.guild.get_member(target.id) or await ctx.guild.fetch_member(target.id)
-        except discord.NotFound:
-            member = None
-        except discord.HTTPException:
-            member = None
-        if member and member.top_role >= ctx.guild.me.top_role:
-            return await fail("Vai trò của người đó cao hơn hoặc bằng bot, bot không ban được.")
+        # Tách [thời gian] [lý do]
+        rest = rest.strip()
+        first, _, remainder = rest.partition(" ")
+        duration: Optional[timedelta] = None
+        if first.lower() in PERMA_WORDS:
+            reason = remainder.strip()
+        else:
+            duration = parse_duration(first)
+            reason = remainder.strip() if duration else rest
+        reason = reason or "Không có lý do"
 
-        try:
-            await ctx.guild.ban(target, reason=f"[{ctx.author}] {reason}"[:500], delete_message_seconds=0)
-        except discord.Forbidden:
-            return await fail("Bot thiếu quyền **Ban Members** hoặc vai trò thấp hơn mục tiêu.")
-        except discord.HTTPException as e:
-            return await fail(f"Discord báo lỗi: {e}")
+        now = datetime.now(timezone.utc)
+        until = (now + duration) if duration else None
+        self.bans[str(target.id)] = {
+            "until": until.isoformat() if until else None,
+            "reason": reason[:500],
+            "by": ctx.author.id,
+            "at": now.isoformat(),
+            "name": str(target),
+        }
+        self._save_bans()
 
-        self.add_log(ctx.author, "ban", f"{target} ({target.id}) • Lý do: {reason}", ctx.channel.id)
-        embed = discord.Embed(title="🔨 ĐÃ BAN THÀNH VIÊN", color=0xe74c3c)
-        embed.add_field(name="Người bị ban", value=f"{target} (`{target.id}`)", inline=False)
+        dur_text = fmt_duration(duration) if duration else "Vĩnh viễn"
+        self.add_log(ctx.author, "ban", f"{target} ({target.id}) • {dur_text} • Lý do: {reason}", ctx.channel.id)
+
+        embed = discord.Embed(title="🔨 ĐÃ CẤM DÙNG BOT", color=0xe74c3c)
+        embed.add_field(name="Người bị cấm", value=f"{target} (`{target.id}`)", inline=False)
+        embed.add_field(name="Thời gian", value=dur_text if not until else f"{dur_text} — hết hạn {discord.utils.format_dt(until, 'R')}", inline=False)
         embed.add_field(name="Lý do", value=reason[:1000], inline=False)
-        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name}")
+        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name} • Người này vẫn ở trong server, chỉ không dùng được bot")
         await ctx.send(embed=embed)
 
     # ---------- !unban ----------
-    @commands.command(name="unban", help="Gỡ ban thành viên (dùng ID)")
-    @commands.guild_only()
+    @commands.command(name="unban", help="Gỡ cấm dùng bot (dùng @ hoặc ID)")
     @admin_only()
     async def unban_cmd(self, ctx, target: discord.User, *, reason: str = "Không có lý do"):
-        try:
-            await ctx.guild.unban(target, reason=f"[{ctx.author}] {reason}"[:500])
-        except discord.NotFound:
-            self.add_log(ctx.author, "unban (THẤT BẠI)", f"{target} ({target.id}): không nằm trong danh sách ban", ctx.channel.id)
-            return await ctx.send("❌ Người này không nằm trong danh sách ban.")
-        except discord.Forbidden:
-            return await ctx.send("❌ Bot thiếu quyền **Ban Members**.")
-        except discord.HTTPException as e:
-            return await ctx.send(f"❌ Discord báo lỗi: {e}")
+        if self.get_ban(target.id) is None:
+            self.add_log(ctx.author, "unban (THẤT BẠI)", f"{target} ({target.id}): không bị cấm", ctx.channel.id)
+            return await ctx.send("❌ Người này hiện không bị cấm dùng bot.")
+        self.bans.pop(str(target.id), None)
+        self._save_bans()
         self.add_log(ctx.author, "unban", f"{target} ({target.id}) • Lý do: {reason}", ctx.channel.id)
-        await ctx.send(f"✅ Đã gỡ ban **{target}** (`{target.id}`).")
+        await ctx.send(f"✅ Đã gỡ cấm **{target}** (`{target.id}`), người này dùng bot lại được rồi.")
+
+    # ---------- !banlist ----------
+    @commands.command(name="banlist", aliases=["dsban"], help="Xem danh sách người bị cấm dùng bot")
+    @admin_only()
+    async def banlist_cmd(self, ctx):
+        active = [(uid, e) for uid, e in list(self.bans.items()) if self.get_ban(int(uid))]
+        if not active:
+            return await ctx.send("📭 Hiện không có ai bị cấm dùng bot.")
+        lines = []
+        for uid, e in active[:25]:
+            lines.append(f"• <@{uid}> (`{uid}`) — {self._until_text(e)}\n   📝 {discord.utils.escape_markdown(e.get('reason', '—'))[:100]}")
+        embed = discord.Embed(title=f"🚫 DANH SÁCH CẤM DÙNG BOT ({len(active)})",
+                              description="\n".join(lines)[:4000], color=0xe67e22)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     # ---------- !tonghoplenh ----------
     def _collect(self, is_admin: bool):
