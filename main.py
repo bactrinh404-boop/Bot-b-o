@@ -177,7 +177,7 @@ class GameBot(commands.Bot):
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("casino_games", False), ("profile_cog", False), ("fun_commands", True)):
+                              ("casino_games", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
@@ -1571,6 +1571,7 @@ class HelpSelect(Select):
                 "`!hoso [@người]` — Thẻ hồ sơ dạng ảnh: quân hàm, ví vàng, thống kê\n"
                 "`!nangcap` — Nâng cấp công nghệ quân sự (Pháo binh, Thiết giáp...)\n"
                 "`!bangxephang` — Bảng xếp hạng dạng ảnh (đổi mục bằng menu)\n"
+                "`!tonghoplenh` — Tổng hợp toàn bộ lệnh (kèm file .txt)\n"
                 "`!huongdan` — Mở cẩm nang hướng dẫn này"
             )
         await interaction.response.edit_message(embed=embed, view=self.view)
@@ -1706,6 +1707,9 @@ async def on_message(message):
             try:
                 target_channel = bot.get_channel(int(raw_id)) or await bot.fetch_channel(int(raw_id))
                 await target_channel.send(args[1].strip())
+                tools = bot.get_cog("AdminTools")
+                if tools:
+                    tools.add_log(message.author, "relay", f"/{raw_id} → {args[1].strip()[:200]}", message.channel.id)
                 try:
                     await message.delete()
                 except discord.Forbidden:
