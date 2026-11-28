@@ -47,7 +47,7 @@ ADMIN_IDS = [
     907957927694979142
 ]
 
-ID_KENH_THONG_BAO = 1575178729771237577
+ID_KENH_THONG_BAO = 1359853999976615978
 ID_KENH_BACKUP = 1468827017393737901
 # Kênh đăng Bảng Vàng chiến thắng (trước đây bị thiếu → NameError). Đổi thành ID kênh riêng nếu muốn.
 ID_KENH_BANG_VANG = ID_KENH_THONG_BAO
@@ -177,7 +177,7 @@ class GameBot(commands.Bot):
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("casino_games", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
+                              ("casino_games", False), ("jjk", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
