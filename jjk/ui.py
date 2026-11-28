@@ -282,7 +282,7 @@ class ClashView(View):
         await interaction.response.send_message(f"{st.get('emoji', '')} Bạn chọn **{st.get('name', key)}**.", ephemeral=True)
 
 
-def clash_embed(contest, view, deadline, final=None, art=None):
+def clash_embed(contest, view, deadline, final=None, art=None, gif=None):
     e = discord.Embed(title="⚡ XUNG ĐỘT LÃNH ĐỊA!", color=0xe91e63)
     e.description = (f"Các lãnh địa va chạm! Bấm **⚡ Dồn chú lực** liên tục, chọn thế (Tăng chú lực / Phản lãnh địa / Lãnh địa đơn giản), "
                      f"đồng đội có thể **🤝 hỗ trợ**.\nChốt kết quả <t:{int(deadline)}:R>")
@@ -292,7 +292,9 @@ def clash_embed(contest, view, deadline, final=None, art=None):
         e.add_field(name=f"{c.domain.get('emoji', '🌌')} {c.name}",
                     value=f"{c.domain['name']}\n⚡ {'█' * inp['mash']}{'░' * (C.bal('domain.mash_cap', 20) - inp['mash'])}\n"
                           f"{st.get('emoji', '')} {st['name']} • 🤝 {len(inp['support'])}", inline=False)
-    if art:
+    if gif:
+        e.set_image(url=gif)
+    elif art:
         e.set_image(url=f"attachment://{art}")
     return e
 
