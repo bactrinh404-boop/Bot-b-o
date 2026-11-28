@@ -648,13 +648,14 @@ class MatchRunner:
             secs = C.bal("domain.clash_seconds", 10)
             deadline = time.time() + secs
             art = None
-            if not self.no_files:
+            cgif = await assets.clash_gif([c.char for c in cs])  # GIF riêng của cặp (vd Gojo vs Sukuna), nếu có
+            if not cgif and not self.no_files:
                 art = await artgen.run(artgen.render_clash, [{"name": c.name, "color": c.char.get("color"), "domain": c.domain["name"]} for c in cs])
-            await self.edit(ui.clash_embed(cs, view, deadline, art=art[0] if art else None), view, [art] if art else None)
+            await self.edit(ui.clash_embed(cs, view, deadline, art=art[0] if art else None, gif=cgif), view, [art] if art else None)
             for _ in range(3):
                 if await self._sleep_cancel(secs / 3):
                     break
-                await self.edit(ui.clash_embed(cs, view, deadline, art=art[0] if art else None), view, KEEP if art else None)
+                await self.edit(ui.clash_embed(cs, view, deadline, art=art[0] if art else None, gif=cgif), view, KEEP if art else None)
             for uid, inp in view.inputs.items():
                 c = m.by_uid(uid)
                 base = inputs.setdefault(uid, {})
