@@ -37,6 +37,18 @@ def _base(cid):
     return cid[5:] if cid.startswith("boss_") else cid
 
 
+def _klipy_key():
+    """Key Klipy: biến môi trường KLIPY_API_KEY (ưu tiên) -> file jjk/klipy_key.txt."""
+    k = os.getenv("KLIPY_API_KEY")
+    if k:
+        return k.strip()
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "klipy_key.txt"), encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
 def credit(url):
     """Chuỗi ghi nguồn (Klipy yêu cầu hiển thị 'Powered by KLIPY')."""
     return "GIF: Powered by KLIPY" if url and "klipy.com" in url else None
@@ -120,7 +132,7 @@ def _cached(key, hours):
 
 async def klipy_resolve(slug):
     """slug -> link GIF trực tiếp (hoặc None nếu thiếu key/lỗi mạng)."""
-    key = os.getenv("KLIPY_API_KEY")
+    key = _klipy_key()
     if not key:
         if "nokey" not in _warned:
             _warned.add("nokey")
@@ -185,7 +197,7 @@ async def _search(query):
                     js = await _get_json("https://tenor.googleapis.com/v2/search", {"q": query, "key": key, "client_key": "jjk_bot", "limit": 8, "media_filter": "gif"})
                     urls = [x["media_formats"]["gif"]["url"] for x in (js or {}).get("results", [])]
             else:  # klipy
-                key = os.getenv("KLIPY_API_KEY")
+                key = _klipy_key()
                 if key:
                     js = await _get_json(f"https://api.klipy.com/api/v1/{key}/gifs/search", {"q": query, "page": 1, "per_page": 12})
                     urls = [u for u in (klipy_item_url(i) for i in _klipy_items(js or {})) if u]
@@ -205,6 +217,18 @@ async def domain_gif(char):
             return u
     q = C.ASSETS.get("gif_search", {}).get("domain_query", "{name} domain expansion jujutsu kaisen").format(name=char["name"])
     return await _search(q)
+
+
+async def clash_gif(chars):
+    """GIF xung đột riêng cho một cặp nhân vật: assets.json -> clash.<id1>+<id2>.gif (id xếp theo abc, vd gojo+sukuna)."""
+    ids = sorted({_base(c["id"]) for c in chars})
+    table = C.ASSETS.get("clash", {})
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            u = await _pick(table.get(f"{a}+{b}", {}).get("gif"))
+            if u:
+                return u
+    return None
 
 
 async def move_gif(move):
