@@ -75,7 +75,7 @@ def board_embed(match, actor=None, deadline=None, recent=None, gif=None, boss_na
         cr = None
         if art:
             e.set_image(url=f"attachment://{art}")
-    e.set_footer(text=(cr + " • " if cr else "") + "Người ngoài trận có thể xem • 60s/lượt • bỏ 3 lượt liên tiếp bị loại")
+    e.set_footer(text=(cr + " • " if cr else "") + f"Người ngoài trận có thể xem • {C.bal('turn.seconds', 30)}s/lượt • bỏ {C.bal('turn.max_afk', 3)} lượt liên tiếp bị loại")
     return e
 
 
