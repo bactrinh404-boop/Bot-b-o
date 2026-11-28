@@ -40,6 +40,7 @@ LB_MODES = {
     "xidach": ("CAO THỦ XÌ DÁCH", "Xếp theo lợi nhuận tích lũy"),
     "mine": ("THỢ MỎ HUYỀN THOẠI", "Xếp theo lợi nhuận Đào Vàng"),
     "casino": ("CON BẠC MAY MẮN", "Lợi nhuận Tài Xỉu + Quay Hũ + Đoán Số"),
+    "jjk": ("CHÚ THUẬT HỒI CHIẾN", "Xếp theo điểm xếp hạng"),
 }
 
 
@@ -55,6 +56,8 @@ def build_rows(data, mode):
             return u.get("xidach_profit", 0)
         if mode == "casino":
             return u.get("casino_profit", 0)
+        if mode == "jjk":
+            return (u.get("jjk") or {}).get("points", 0)
         return u.get("mine_profit", 0)
 
     ranked = sorted(data.values(), key=lambda u: (val(u), u.get("money", 0)), reverse=True)
@@ -76,6 +79,10 @@ def build_rows(data, mode):
         elif mode == "xidach":
             sub = f"{u.get('xidach_wins', 0)}/{u.get('xidach_games', 0)} ván thắng"
             vs = f"+{v:,}"
+        elif mode == "jjk":
+            j = u.get("jjk") or {}
+            sub = f"{j.get('wins', 0)}/{j.get('games', 0)} trận thắng • Boss {j.get('boss_wins', 0)}"
+            vs = f"{v} điểm"
         elif mode == "casino":
             g = sum(u.get(f"{k}_games", 0) for k in ("taixiu", "slot", "doanso"))
             w = sum(u.get(f"{k}_wins", 0) for k in ("taixiu", "slot", "doanso"))
@@ -98,6 +105,7 @@ class LeaderboardSelect(Select):
             discord.SelectOption(label="Cao thủ Xì Dách", value="xidach", emoji="🃏"),
             discord.SelectOption(label="Thợ mỏ Đào Vàng", value="mine", emoji="⛏️"),
             discord.SelectOption(label="Con bạc Tài Xỉu/Quay Hũ/Đoán Số", value="casino", emoji="🎰"),
+            discord.SelectOption(label="Chú Thuật Hồi Chiến", value="jjk", emoji="🌌"),
         ]
         super().__init__(placeholder="📊 Chọn mục xếp hạng...", options=opts)
 
