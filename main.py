@@ -1511,6 +1511,7 @@ class HelpSelect(Select):
             discord.SelectOption(label="🔧 Nâng Cấp Công Nghệ", description="Cách dùng vàng nâng cấp sức mạnh", emoji="🚜", value="congnghe"),
             discord.SelectOption(label="🃏 Luật Xì Dách", description="Đấu Nhà Cái, Xì Bàng, Ngũ Linh, Gấp đôi", emoji="🃏", value="xidach"),
             discord.SelectOption(label="⛏️ Luật Đào Vàng", description="Dò mìn trên lưới 4x5, rút tiền lúc nào cũng được", emoji="⛏️", value="daovang"),
+            discord.SelectOption(label="🌌 Chú Thuật Hồi Chiến (JJK)", description="Đấu theo lượt, lãnh địa, boss co-op", emoji="🌌", value="jjk"),
             discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
         ]
         super().__init__(placeholder="🔻 Chọn mục bạn muốn xem hướng dẫn...", min_values=1, max_values=1, options=options)
@@ -1558,6 +1559,13 @@ class HelpSelect(Select):
                 "• Bấm **💰 Rút tiền** bất cứ lúc nào để chốt lời; trúng 💣 là mất cược.\n"
                 "• Đào sạch ô an toàn = thắng lớn tự động."
             )
+        elif val == "jjk":
+            try:
+                from jjk.cog import help_embed
+                return await interaction.response.send_message(embed=help_embed(), ephemeral=True)
+            except Exception as e:
+                embed.title = "🌌 CHÚ THUẬT HỒI CHIẾN"
+                embed.description = "Gõ **`!jjk`** để mở menu, `!jjk huongdan` để xem cẩm nang."
         elif val == "lenh":
             embed.title = "📜 DANH SÁCH LỆNH TIẾNG VIỆT"
             embed.description = (
@@ -1568,6 +1576,8 @@ class HelpSelect(Select):
                 "`!xidach <cược>` — Xì Dách đấu Nhà Cái (có ảnh bàn bài)\n"
                 "`!daovang <cược> [mìn]` — Đào Vàng / dò mìn\n"
                 "`!diemdanh` — Nhận vàng mỗi ngày (chuỗi 7 ngày)\n"
+                "`!jjk` — Chú Thuật Hồi Chiến (đấu theo lượt, lãnh địa, boss)\n"
+                "`!chuyentien @người <số>` — Chuyển vàng cho người chơi khác (vd `50k`)\n"
                 "`!hoso [@người]` — Thẻ hồ sơ dạng ảnh: quân hàm, ví vàng, thống kê\n"
                 "`!nangcap` — Nâng cấp công nghệ quân sự (Pháo binh, Thiết giáp...)\n"
                 "`!bangxephang` — Bảng xếp hạng dạng ảnh (đổi mục bằng menu)\n"
