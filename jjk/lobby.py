@@ -473,7 +473,8 @@ class MatchRunner:
                 break
         self.last_edit = time.monotonic()
 
-    async def show(self, actor=None, view=None, deadline=None):
+    async def show(self, actor=None, view=None, deadline=None, secs=None):
+        """Vẽ + gửi bảng trận. Có `secs` -> đồng hồ lượt chỉ bắt đầu sau khi vẽ xong ảnh (không ăn vào thời gian của người chơi). Trả về deadline."""
         m = self.match
         if m.log:
             self.recent.extend(m.log)
@@ -486,8 +487,11 @@ class MatchRunner:
             res = await artgen.run(artgen.render_arena, artgen.snap_match(m, actor, events), True)
             if res:
                 art, files = res[0], [res]
+        if secs:
+            deadline = time.time() + secs
         await self.edit(ui.board_embed(m, actor, deadline, self.recent, self.gif, art=art), view, files)
         self.gif = None
+        return deadline
 
     # ---------- vòng lặp ----------
     async def run(self):
@@ -544,12 +548,13 @@ class MatchRunner:
         m = self.match
         if f.is_ai:
             return await self.perform(f, m.ai_action(f))
-        deadline = time.time() + C.bal("turn.seconds", 60)
+        secs = C.bal("turn.seconds", 15)
+        deadline = None
         while True:
             view = ui.BattleView(self, f)
             self.view = view
-            await self.show(f, view, deadline)
-            status = await wait_or_cancel(self.session, view.done, max(1, deadline - time.time()))
+            deadline = await self.show(f, view, deadline, secs if deadline is None else None)
+            status = await wait_or_cancel(self.session, view.done, max(1, deadline - time.time() + 1.0))
             self.view = None
             if status == "cancel" or self.cancelled:
                 self.cancelled = True
@@ -582,10 +587,21 @@ class MatchRunner:
     async def _prewarm(self):
         """Vẽ sẵn GIF lãnh địa (chạy nền, lần lượt) để lúc mở lãnh địa hiện ngay."""
         try:
-            for f in self.match.fighters:
-                if f.domain:
+            doms = [f for f in self.match.fighters if f.domain]
+            for f in doms:
+                g = None
+                try:
+                    g = await asyncio.wait_for(assets.domain_gif(f.char), 6)  # nạp sẵn link GIF vào cache
+                except Exception:
+                    pass
+                if not g:  # không có GIF thật -> mới tốn CPU vẽ ảnh dự phòng
                     await artgen.run(artgen.domain_cached, artgen.snap_domain(f))
                     await asyncio.sleep(0.3)
+            if len(doms) > 1:
+                try:
+                    await asyncio.wait_for(assets.clash_gif([f.char for f in doms]), 6)
+                except Exception:
+                    pass
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -595,15 +611,23 @@ class MatchRunner:
     async def cinematic(self, f):
         spec = f.domain
         col = discord.Color(C.color_int(f.char))
-        ext_task = asyncio.ensure_future(assets.domain_gif(f.char))  # GIF thật (Klipy/link) chạy song song
+        ext_task = asyncio.ensure_future(assets.domain_gif(f.char))  # GIF thật (Klipy/link)
+        gif = None
+        try:  # đã nạp sẵn lúc đầu trận nên thường có ngay; chờ tối đa 2.5s
+            gif = await asyncio.wait_for(asyncio.shield(ext_task), 2.5)
+        except Exception:
+            pass
         art = None
-        if C.bal("images.domain_cutscene", True) and not self.no_files:
+        if not gif and C.bal("images.domain_cutscene", True) and not self.no_files:
             art = await artgen.run(artgen.domain_cached, artgen.snap_domain(f))
         if art:
             e = discord.Embed(title="🌌 MỞ RỘNG LÃNH ĐỊA", description=f"{f.char['emoji']} **{f.name}** chắp tay kết ấn...", color=col)
             e.set_image(url=f"attachment://{art[0]}")
             await self.edit(e, None, [art])
             await asyncio.sleep(3.6)
+        elif gif:
+            await self.edit(discord.Embed(title="🌌 MỞ RỘNG LÃNH ĐỊA", description=f"{f.char['emoji']} **{f.name}** chắp tay kết ấn...", color=col))
+            await asyncio.sleep(1.0)
         else:
             steps = [f"{f.char['emoji']} **{f.name}** chắp tay kết ấn...",
                      f"{f.char['emoji']} **{f.name}** chắp tay kết ấn...\n\n🌑 **D O M A I N**",
@@ -611,11 +635,11 @@ class MatchRunner:
             for s_ in steps:
                 await self.edit(discord.Embed(title="🌌 MỞ RỘNG LÃNH ĐỊA", description=s_, color=col))
                 await asyncio.sleep(1.1)
-        gif = None
-        try:
-            gif = await asyncio.wait_for(ext_task, 5)
-        except Exception:
-            ext_task.cancel()
+        if not gif:
+            try:
+                gif = await asyncio.wait_for(ext_task, 5)
+            except Exception:
+                ext_task.cancel()
         if gif and gif.startswith("https://"):
             kj = spec.get("kanji")
             e = discord.Embed(title=f"{spec.get('emoji', '🌌')} 「{kj or spec['name']}」" + (f" — {spec['name']}" if kj else ""),
@@ -648,7 +672,10 @@ class MatchRunner:
             secs = C.bal("domain.clash_seconds", 10)
             deadline = time.time() + secs
             art = None
-            cgif = await assets.clash_gif([c.char for c in cs])  # GIF riêng của cặp (vd Gojo vs Sukuna), nếu có
+            try:  # GIF riêng của cặp (vd Gojo vs Sukuna), nếu có; tối đa 3s
+                cgif = await asyncio.wait_for(assets.clash_gif([c.char for c in cs]), 3)
+            except Exception:
+                cgif = None
             if not cgif and not self.no_files:
                 art = await artgen.run(artgen.render_clash, [{"name": c.name, "color": c.char.get("color"), "domain": c.domain["name"]} for c in cs])
             await self.edit(ui.clash_embed(cs, view, deadline, art=art[0] if art else None, gif=cgif), view, [art] if art else None)
