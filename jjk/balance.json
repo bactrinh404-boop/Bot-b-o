@@ -52,7 +52,7 @@
     }
   },
   "turn": {
-    "seconds": 23,
+    "seconds": 15,
     "max_afk": 3,
     "button_gap": 0.8,
     "max_rounds": 60,
