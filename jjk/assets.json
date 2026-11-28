@@ -1,0 +1,29 @@
+{
+  "_huong_dan": [
+    "Chỉ NHÚNG LINK (https). KHÔNG tải về/re-upload. Xoá link = gỡ nội dung ngay. Để trống thì bot dùng ảnh/GIF TỰ VẼ (artgen) nên vẫn rất đẹp.",
+    "domains.<id>.gif: danh sách GIF lãnh địa - nhận link GIF trực tiếp HOẶC trang Klipy (https://klipy.com/gifs/<slug> hay klipy:<slug>, cần KLIPY_API_KEY).",
+    "moves.<move_id>.gif: GIF chiêu. characters.<id>.image/thumb: ảnh to/nhỏ (hiện ở thẻ nhân vật & thumbnail lượt đấu).",
+    "Dùng lệnh cho nhanh: !jjk setgif lanhdia hakari <link>  |  !jjk xoagif lanhdia hakari",
+    "gif_search: tự tìm GIF theo từ khoá. provider: klipy (mặc định, cần KLIPY_API_KEY) | giphy (GIPHY_API_KEY). Tenor đã ngừng từ 30/06/2026."
+  ],
+  "gif_search": {
+    "enabled": false,
+    "provider": "klipy",
+    "domain_query": "{name} domain expansion jujutsu kaisen",
+    "timeout": 4,
+    "cache_hours": 6
+  },
+  "fallback": {
+    "domain_emoji": "🌌",
+    "character_emoji": "🧿"
+  },
+  "characters": {},
+  "domains": {
+    "hakari": {
+      "gif": [
+        "https://klipy.com/gifs/hakari-hakari-kinji"
+      ]
+    }
+  },
+  "moves": {}
+}
