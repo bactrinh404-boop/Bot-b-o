@@ -5,8 +5,10 @@ Lệnh:
   !hoso [@người]     — Thẻ hồ sơ dạng ảnh (avatar, quân hàm, vàng, thống kê 3 game, công nghệ)
   !bangxephang       — Bảng xếp hạng dạng ảnh, đổi mục xếp hạng bằng menu (alias: !top, !bxh)
   !diemdanh          — Nhận vàng mỗi ngày, chuỗi 7 ngày càng cao (alias: !daily, !dd)
+  !chuyentien @người <số vàng> — Chuyển vàng cho người chơi khác (alias: !give, !chuyenvang). Hỗ trợ 50k, 1.5m, 2tr...
 """
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone, date
 
 import discord
@@ -40,6 +42,7 @@ LB_MODES = {
     "xidach": ("CAO THỦ XÌ DÁCH", "Xếp theo lợi nhuận tích lũy"),
     "mine": ("THỢ MỎ HUYỀN THOẠI", "Xếp theo lợi nhuận Đào Vàng"),
     "casino": ("CON BẠC MAY MẮN", "Lợi nhuận Tài Xỉu + Quay Hũ + Đoán Số"),
+    "jjk": ("CHÚ THUẬT HỒI CHIẾN", "Xếp theo điểm xếp hạng"),
 }
 
 
@@ -55,6 +58,8 @@ def build_rows(data, mode):
             return u.get("xidach_profit", 0)
         if mode == "casino":
             return u.get("casino_profit", 0)
+        if mode == "jjk":
+            return (u.get("jjk") or {}).get("points", 0)
         return u.get("mine_profit", 0)
 
     ranked = sorted(data.values(), key=lambda u: (val(u), u.get("money", 0)), reverse=True)
@@ -76,6 +81,10 @@ def build_rows(data, mode):
         elif mode == "xidach":
             sub = f"{u.get('xidach_wins', 0)}/{u.get('xidach_games', 0)} ván thắng"
             vs = f"+{v:,}"
+        elif mode == "jjk":
+            j = u.get("jjk") or {}
+            sub = f"{j.get('wins', 0)}/{j.get('games', 0)} trận thắng • Boss {j.get('boss_wins', 0)}"
+            vs = f"{v} điểm"
         elif mode == "casino":
             g = sum(u.get(f"{k}_games", 0) for k in ("taixiu", "slot", "doanso"))
             w = sum(u.get(f"{k}_wins", 0) for k in ("taixiu", "slot", "doanso"))
@@ -98,6 +107,7 @@ class LeaderboardSelect(Select):
             discord.SelectOption(label="Cao thủ Xì Dách", value="xidach", emoji="🃏"),
             discord.SelectOption(label="Thợ mỏ Đào Vàng", value="mine", emoji="⛏️"),
             discord.SelectOption(label="Con bạc Tài Xỉu/Quay Hũ/Đoán Số", value="casino", emoji="🎰"),
+            discord.SelectOption(label="Chú Thuật Hồi Chiến", value="jjk", emoji="🌌"),
         ]
         super().__init__(placeholder="📊 Chọn mục xếp hạng...", options=opts)
 
@@ -122,6 +132,26 @@ class LeaderboardView(View):
                 await self.message.edit(view=None)
             except discord.HTTPException:
                 pass
+
+
+# ==========================================
+# CHUYỂN VÀNG
+# ==========================================
+_AMOUNT_RE = re.compile(r"^(\d+(?:[.,]\d+)?)(k|m|tr|b|ty|tỷ)?$")
+_AMOUNT_MULT = {"k": 1_000, "m": 1_000_000, "tr": 1_000_000, "b": 1_000_000_000, "ty": 1_000_000_000, "tỷ": 1_000_000_000}
+
+
+def parse_amount(text):
+    """'50k' -> 50000, '1.5m' -> 1500000, '2tr' -> 2000000, '100,000' -> 100000. Sai định dạng -> None."""
+    t = str(text).strip().lower().replace(" ", "").replace("_", "")
+    m = _AMOUNT_RE.match(t)
+    if m:
+        num, suf = m.groups()
+        if suf:
+            return int(round(float(num.replace(",", ".")) * _AMOUNT_MULT[suf]))
+    # không có hậu tố: dấu . , chỉ là dấu phân cách hàng nghìn
+    plain = t.replace(",", "").replace(".", "")
+    return int(plain) if plain.isdigit() else None
 
 
 class ProfileCog(commands.Cog):
@@ -230,6 +260,49 @@ class ProfileCog(commands.Cog):
             + ("" if cycle_day == 7 else f"➡️ Ngày mai: **+{nxt:,} Vàng**")))
         embed.set_footer(text="Bỏ lỡ 1 ngày là chuỗi quay về 1!")
         await ctx.send(embed=embed)
+
+    # ---------- !chuyentien ----------
+    @commands.command(name="chuyentien", aliases=["chuyenvang", "give", "tang"])
+    @commands.guild_only()
+    async def chuyentien(self, ctx, member: discord.Member = None, amount: str = None):
+        """!chuyentien @người 50k — chuyển vàng cho người chơi khác."""
+        if member is None or amount is None:
+            return await ctx.send("💸 Dùng: `!chuyentien @người <số vàng>` — ví dụ `!chuyentien @An 50k` (hỗ trợ `k`, `m`, `tr`).")
+        if member.bot:
+            return await ctx.send("🤖 Không thể chuyển vàng cho bot.")
+        if member.id == ctx.author.id:
+            return await ctx.send("🙃 Bạn không thể tự chuyển vàng cho chính mình.")
+        value = parse_amount(amount)
+        if value is None or value <= 0:
+            return await ctx.send("⚠️ Số vàng không hợp lệ. Ví dụ: `50000`, `50k`, `1.5m`.")
+
+        # khoá theo người gửi để không bị gửi 2 lệnh cùng lúc làm âm/nhân đôi vàng
+        locks = self.__dict__.setdefault("_give_locks", {})
+        lock = locks.setdefault(ctx.author.id, asyncio.Lock())
+        async with lock:
+            sender = self.bot.get_profile(ctx.author.id)
+            if value > sender["money"]:
+                return await ctx.send(f"❌ Bạn chỉ có **{sender['money']:,} Vàng**, không đủ để chuyển **{value:,}**.")
+            receiver = self.bot.get_profile(member.id)
+            sender["name"] = ctx.author.name
+            receiver["name"] = member.name
+            sender["money"] -= value
+            receiver["money"] += value
+            await self.bot.save_system()
+
+        embed = discord.Embed(title="💸 CHUYỂN VÀNG THÀNH CÔNG", color=0xf1c40f, description=(
+            f"{ctx.author.mention} ➜ {member.mention}\n"
+            f"🪙 Số vàng: **{value:,}**\n"
+            f"💰 Số dư của bạn: **{sender['money']:,} Vàng**"))
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=[member]))
+
+    @chuyentien.error
+    async def chuyentien_error(self, ctx, error):
+        if isinstance(error, (commands.MemberNotFound, commands.BadArgument)):
+            return await ctx.send("⚠️ Không tìm thấy người nhận. Hãy @tag đúng người: `!chuyentien @người 50k`.")
+        if isinstance(error, commands.NoPrivateMessage):
+            return await ctx.send("⚠️ Lệnh này chỉ dùng trong server.")
+        raise error
 
 
 async def setup(bot):
