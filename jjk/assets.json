@@ -21,7 +21,42 @@
   "domains": {
     "hakari": {
       "gif": [
-        "https://klipy.com/gifs/hakari-hakari-kinji"
+        "https://klipy.com/gifs/hakari-domain"
+      ]
+    },
+    "geto": {
+      "gif": [
+        "https://klipy.com/gifs/kenjaku-geto-suguru-1"
+      ]
+    },
+    "sukuna": {
+      "gif": [
+        "https://klipy.com/gifs/jujutsu-kaisen-182"
+      ]
+    },
+    "gojo": {
+      "gif": [
+        "https://klipy.com/gifs/manga-gojo-domain-transformation"
+      ]
+    },
+    "yuta": {
+      "gif": [
+        "https://klipy.com/gifs/domain-expansion-yuta"
+      ]
+    },
+    "mahito": {
+      "gif": [
+        "https://klipy.com/gifs/mahito-domain-expansion-2"
+      ]
+    },
+    "jogo": {
+      "gif": [
+        "https://klipy.com/gifs/jogo-domain-expansion"
+      ]
+    },
+    "megumi": {
+      "gif": [
+        "https://klipy.com/gifs/jjk-s3-ep-11-2"
       ]
     }
   },
