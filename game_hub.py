@@ -121,6 +121,8 @@ GAMES = {
                "Lắc 3 xúc xắc: 11–17 là Tài, 4–10 là Xỉu. Ra bộ ba (bão) nhà cái ăn hết."),
     "quayhu": ("🎰", "Quay Hũ", "!quayhu <cược>", "1 người",
                "Quay 3 cuộn biểu tượng. Ba 7️⃣ trúng Jackpot x100!"),
+    "jjk": ("🌌", "Chú Thuật Hồi Chiến", "!jjk", "1–8 người",
+            "Đấu theo lượt: Tự do, Đội, Boss co-op, 1v1. 15 nhân vật, lãnh địa & xung đột lãnh địa, nút bấm/menu."),
     "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
 }
