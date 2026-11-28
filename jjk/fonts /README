@@ -1,0 +1,4 @@
+Bỏ font (.ttf/.otf/.ttc) vào đây nếu host thiếu font.
+- Chữ Latin/tiếng Việt: tên chứa 'Bold' (vd NotoSans-Bold.ttf).
+- Chữ Hán/Nhật: tên chứa 'CJK' hoặc 'JP' (vd NotoSansCJK-Bold.ttc).
+Hoặc đặt đường dẫn trong balance.json -> images.font_latin / font_cjk.
