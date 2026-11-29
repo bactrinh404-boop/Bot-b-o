@@ -8,7 +8,7 @@ Lệnh:
   !logshop [số] [@người|ID] [cho] — (Admin) Nhật ký mua hàng. Thêm "cho" để chỉ xem đơn đang chờ xử lý.
 
 Mọi đơn đều có MÃ dạng SH-XXXXXX và được ghi vào shop_orders.json.
-  • Món "Tác động" (cấm bot / mute 1 phút): bot áp dụng NGAY, đơn ghi là đã xử lý.
+  • Món "Tác động" (cấm bot / mute, chọn 1–60 phút, giá tính theo phút): bot áp dụng NGAY, đơn ghi là đã xử lý.
   • Món Gradient / Custom Name / Custom Role: bot chỉ thu tiền + ghi yêu cầu → Admin cấp thủ công theo mã.
     Hạn thuê tính từ lúc mua.
 """
@@ -45,15 +45,24 @@ ITEMS = {
                    desc="Thuê tên tuỳ chỉnh trong 7 ngày", ask="Tên bạn muốn dùng"),
     "r_role": dict(group="rent", name="Custom Role (1 tuần)", price=500 * M, kind="order", days=7,
                    desc="Thuê role riêng trong 7 ngày", ask="Tên role + màu (vd: Vua #ffcc00)"),
-    "ban": dict(group="act", name="Cấm chơi bot 1 phút", price=200 * M, kind="target", days=None,
-                desc="Người bị chọn không dùng được bot trong 1 phút"),
-    "mute": dict(group="act", name="Mute người khác 1 phút", price=2 * B, kind="target", days=None,
-                 desc="Người bị chọn bị timeout (không chat được) 1 phút"),
+    "ban": dict(group="act", name="Cấm chơi bot", price=100 * M, kind="target", days=None,
+                desc="Giá theo phút • Người bị chọn không dùng được bot"),
+    "mute": dict(group="act", name="Mute người khác", price=None, kind="target", days=None,  # None = giá vô cực, không ai mua được
+                 desc="Giá vô cực • Người bị chọn không chat được"),
 }
 SECTIONS = (("perm", "VĨNH VIỄN", (241, 196, 15)), ("rent", "CHO THUÊ", (26, 188, 156)),
             ("act", "TÁC ĐỘNG NGƯỜI KHÁC", (231, 76, 60)))
 GROUP_COLOR = {g: c for g, _, c in SECTIONS}
 MUTED = (150, 165, 190)
+
+
+MINUTES = (1, 5, 10, 30, 60)  # thời gian chọn được cho món tác động; giá = giá/phút x số phút
+
+
+def price_text(it):
+    if it["price"] is None:
+        return "Vô cực"
+    return vnd(it["price"]) + ("/phút" if it["kind"] == "target" else "")
 
 
 def vnd(v):
@@ -83,7 +92,7 @@ def shop_image():
             d.text((46, y + 10), nm, font=fit_font(d, nm, 20, 360), fill=(244, 247, 252))
             ds = T(it["desc"])
             d.text((46, y + 34), ds, font=fit_font(d, ds, 13, 430, False), fill=MUTED)
-            pr = T(vnd(it["price"]))
+            pr = T(price_text(it))
             pw = int(text_w(d, pr, get_font(20))) + 62
             rounded(d, [W - 36 - pw, y + 8, W - 36, y + RH - 16], r=20, fill=(46, 38, 12), outline=mix((46, 38, 12), col, 0.5))
             coin(d, W - 36 - pw + 26, y + 28, 8)
@@ -149,19 +158,24 @@ class TargetModal(Modal):
 
     def __init__(self, cog, key):
         item = ITEMS[key]
-        super().__init__(title=f"{item['name']} — {vnd(item['price'])}"[:45])
+        super().__init__(title=f"{item['name']} — {price_text(item)}"[:45])
         self.cog, self.key = cog, key
-        self.who = TextInput(label="ID hoặc @mention người bị chọn", max_length=40,
-                             placeholder=f"Bấm Gửi = trừ {item['price']:,} Vàng")
+        self.who = TextInput(label="ID hoặc @mention người bị chọn", max_length=40)
+        self.mins = TextInput(label=f"Số phút ({MINUTES[0]}–{MINUTES[-1]})", max_length=3, default=str(MINUTES[0]),
+                              placeholder=f"Bấm Gửi = trừ {item['price']:,} Vàng x số phút")
         self.add_item(self.who)
+        self.add_item(self.mins)
 
     async def on_submit(self, it: discord.Interaction):
         m = re.search(r"\d{15,20}", str(self.who.value))
         t = it.guild.get_member(int(m.group())) if m and it.guild else None
         if t is None:
             return await it.response.send_message("❌ Không thấy người này trong server.", ephemeral=True)
+        mins = str(self.mins.value).strip()
+        if not mins.isdigit() or not MINUTES[0] <= int(mins) <= MINUTES[-1]:
+            return await it.response.send_message(f"❌ Số phút phải từ {MINUTES[0]} đến {MINUTES[-1]}.", ephemeral=True)
         await it.response.defer(ephemeral=True)
-        o, err = await self.cog.purchase(it, self.key, target=t)
+        o, err = await self.cog.purchase(it, self.key, target=t, minutes=int(mins))
         if err:
             return await it.followup.send(err, ephemeral=True)
         await it.followup.send("✅ **Đã áp dụng ngay!**", embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), ephemeral=True)
@@ -169,11 +183,17 @@ class TargetModal(Modal):
 
 if UserSelect is not None:
     class TargetView(View):
-        """Món tác động: chọn người rồi bấm Xác nhận (món đắt, tránh bấm nhầm)."""
+        """Món tác động: chọn người + thời gian rồi bấm Xác nhận (món đắt, tránh bấm nhầm)."""
 
         def __init__(self, cog, key, uid):
             super().__init__(timeout=120)
-            self.cog, self.key, self.uid, self.target = cog, key, uid, None
+            self.cog, self.key, self.uid, self.target, self.minutes = cog, key, uid, None, MINUTES[0]
+
+        def summary(self):
+            item = ITEMS[self.key]
+            who = f"**{self.target.display_name}**" if self.target else "*(chưa chọn người)*"
+            return (f"**{item['name']}** → {who} • **{self.minutes} phút**\n"
+                    f"Xác nhận sẽ trừ **{item['price'] * self.minutes:,}** Vàng.")
 
         @discord.ui.select(cls=UserSelect, placeholder="👤 Chọn người bị tác động...", min_values=1, max_values=1)
         async def pick(self, it: discord.Interaction, select: UserSelect):
@@ -182,10 +202,17 @@ if UserSelect is not None:
             v = select.values[0]
             self.target = (it.guild.get_member(v.id) if it.guild else None) or v
             self.confirm.disabled = False
-            item = ITEMS[self.key]
-            await it.response.edit_message(
-                content=f"Bạn chọn **{self.target.display_name}** cho **{item['name']}**. "
-                        f"Xác nhận sẽ trừ **{item['price']:,}** Vàng.", view=self)
+            await it.response.edit_message(content=self.summary(), view=self)
+
+        @discord.ui.select(placeholder="⏱ Chọn thời gian (mặc định 1 phút)", options=[
+            discord.SelectOption(label=f"{m} phút", value=str(m), default=m == MINUTES[0]) for m in MINUTES])
+        async def pick_time(self, it: discord.Interaction, select: Select):
+            if it.user.id != self.uid:
+                return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
+            self.minutes = int(select.values[0])
+            for o in select.options:
+                o.default = o.value == select.values[0]
+            await it.response.edit_message(content=self.summary(), view=self)
 
         @discord.ui.button(label="Xác nhận mua", style=discord.ButtonStyle.danger, emoji="💸", disabled=True)
         async def confirm(self, it: discord.Interaction, _b):
@@ -193,7 +220,7 @@ if UserSelect is not None:
                 return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
             self.stop()
             await it.response.defer()
-            o, err = await self.cog.purchase(it, self.key, target=self.target)
+            o, err = await self.cog.purchase(it, self.key, target=self.target, minutes=self.minutes)
             if err:
                 return await it.edit_original_response(content=err, embed=None, view=None)
             await it.edit_original_response(content="✅ **Đã áp dụng ngay!**", embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), view=None)
@@ -203,12 +230,14 @@ class ItemSelect(Select):
     def __init__(self, cog):
         self.cog = cog
         super().__init__(placeholder="🛒 Chọn món muốn mua...", options=[
-            discord.SelectOption(label=f"{i['name']} — {vnd(i['price'])}"[:100], value=k,
+            discord.SelectOption(label=f"{i['name']} — {price_text(i)}"[:100], value=k,
                                  description=i["desc"][:100]) for k, i in ITEMS.items()])
 
     async def callback(self, it: discord.Interaction):
         key = self.values[0]
         item = ITEMS[key]
+        if item["price"] is None:
+            return await it.response.send_message(f"♾️ **{item['name']}** có giá **vô cực** — không ai đủ tiền mua.", ephemeral=True)
         ad = self.cog.bot.get_cog("AdminTools")
         if ad and ad.is_banned(it.user.id):
             return await it.response.send_message("🚫 Bạn đang bị cấm dùng bot.", ephemeral=True)
@@ -218,7 +247,7 @@ class ItemSelect(Select):
             return await it.response.send_modal(TargetModal(self.cog, key))
         u = self.cog.bot.get_profile(it.user.id)
         await it.response.send_message(
-            f"**{item['name']}** — {item['price']:,} Vàng (ví bạn: {u['money']:,}).\nChọn người rồi bấm xác nhận:",
+            f"**{item['name']}** — {item['price']:,} Vàng/phút (ví bạn: {u['money']:,}).\nChọn người + thời gian rồi bấm xác nhận:",
             view=TargetView(self.cog, key, it.user.id), ephemeral=True)
 
 
@@ -276,15 +305,20 @@ class Shop(commands.Cog):
                 return "❌ Người này đang bị mute rồi."
         return None
 
-    async def purchase(self, it, key, detail="", target=None):
+    async def purchase(self, it, key, detail="", target=None, minutes=1):
         """Trừ tiền → (áp dụng nếu là món tác động) → ghi đơn. Trả (đơn, None) hoặc (None, lỗi)."""
         bot, item = self.bot, ITEMS[key]
+        if item["price"] is None:
+            return None, f"♾️ **{item['name']}** có giá vô cực — không ai đủ tiền mua."
         ad = bot.get_cog("AdminTools")
         if ad and ad.is_banned(it.user.id):
             return None, "🚫 Bạn đang bị cấm dùng bot."
         u = bot.get_profile(it.user.id)
         u["name"] = it.user.name
-        price = item["price"]
+        mins = minutes if target is not None else 1
+        if not MINUTES[0] <= mins <= MINUTES[-1]:
+            return None, f"❌ Thời gian phải từ {MINUTES[0]} đến {MINUTES[-1]} phút."
+        price = item["price"] * mins
         if u["money"] < price:
             return None, f"❌ Không đủ Vàng — cần **{price:,}**, bạn có **{u['money']:,}** (thiếu {price - u['money']:,})."
         if target is not None:
@@ -296,18 +330,18 @@ class Shop(commands.Cog):
         now = time.time()
         if key == "ban":
             at = datetime.now(timezone.utc)
-            ad.bans[str(target.id)] = {"until": (at + timedelta(minutes=1)).isoformat(), "at": at.isoformat(),
+            ad.bans[str(target.id)] = {"until": (at + timedelta(minutes=mins)).isoformat(), "at": at.isoformat(),
                                        "reason": f"Bị {it.user.name} mua lệnh cấm ở cửa hàng ({code})",
                                        "by": it.user.id, "name": str(target)}
             ad._save_bans()
         elif key == "mute":
             try:
-                await target.timeout(timedelta(minutes=1), reason=f"Cửa hàng bot {code} — {it.user.name}")
+                await target.timeout(timedelta(minutes=mins), reason=f"Cửa hàng bot {code} — {it.user.name}")
             except (discord.Forbidden, discord.HTTPException):
                 u["money"] += price
                 return None, ("❌ Bot không mute được người này (role cao hơn bot hoặc bot thiếu quyền "
                               "Moderate Members). Đã hoàn tiền.")
-        o = dict(code=code, uid=it.user.id, name=it.user.name, key=key, item=item["name"], price=price,
+        o = dict(code=code, uid=it.user.id, name=it.user.name, key=key, item=f"{item['name']} {mins} phút" if target is not None else item["name"], price=price,
                  detail=detail or (f"{target.name} ({target.id})" if target else ""), ts=now,
                  expires=now + item["days"] * 86400 if item["days"] else None,
                  status="done" if target else "pending")
@@ -328,7 +362,7 @@ class Shop(commands.Cog):
         if img is not None:
             e.set_image(url="attachment://cuahang.png")
             return await ctx.send(embed=e, file=to_file(img, "cuahang.png"), view=ShopView(self))
-        e.description += "\n\n" + "\n".join(f"**{i['name']}** — {vnd(i['price'])}: {i['desc']}" for i in ITEMS.values())
+        e.description += "\n\n" + "\n".join(f"**{i['name']}** — {price_text(i)}: {i['desc']}" for i in ITEMS.values())
         await ctx.send(embed=e, view=ShopView(self))
 
     @commands.command(name="check", aliases=["kiemtramua", "madon"])
