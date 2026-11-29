@@ -3,8 +3,9 @@ casino_games.py — 3 trò chơi mới (extension)
 
 Lệnh:
   !taixiu <cược> <tai|xiu>   (alias: !tx)   — Lắc 3 xúc xắc. Tỉ lệ hoàn trả ~97%.
-  !quayhu <cược>             (alias: !slot) — Quay hũ 3 cuộn. Tỉ lệ hoàn trả ~95%, Jackpot x100.
+  !quayhu <cược>             (alias: !slot) — Quay hũ 3 cuộn. Tỉ lệ hoàn trả ~97%, Jackpot x150.
   !doanso <cược>             (alias: !guess)— Đoán số 1–100 trong 6 lượt, càng nhanh thưởng càng lớn.
+  !mayman [@người|ID] [huy]  (alias: !lucky)— ADMIN: lần quay hũ tiếp theo của người đó chắc chắn ra Jackpot 777.
 
 Có ảnh minh họa (Pillow) với hiệu ứng lắc/quay; thiếu Pillow thì tự dùng embed chữ.
 Tiền cược trừ ngay lúc bắt đầu. Đoán Số có thể !huy; không ai trả lời trong 5 phút thì ván tự đóng.
@@ -15,6 +16,7 @@ import time
 
 import discord
 from discord.ext import commands
+from typing import Optional
 
 import casino_images as ci
 from game_hub import IDLE_TIMEOUT, wait_message_or_cancel
@@ -29,7 +31,8 @@ TX_PAYOUT = 2  # thắng nhận lại x2 (đã gồm tiền cược). Bộ ba (b
 
 # ---------- Quay Hũ ----------
 REEL_WEIGHTS = {"🍒": 30, "🍋": 25, "🍇": 20, "🔔": 14, "💎": 8, "7️⃣": 3}
-SLOT_TRIPLE = {"🍒": 10, "🍋": 14, "🍇": 20, "🔔": 30, "💎": 50, "7️⃣": 100}
+# RTP ~97,05% (cũ: 🍋 x14, 💎 x50, 7️⃣ x100 → 94,84%). Vẫn < 100% nên không lạm phát tiền.
+SLOT_TRIPLE = {"🍒": 10, "🍋": 15, "🍇": 20, "🔔": 30, "💎": 60, "7️⃣": 150}
 SLOT_PAIR_CHERRY = 1.0  # đúng 2 quả 🍒 → hoàn cược
 
 
@@ -87,6 +90,7 @@ class CasinoCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.busy = set()
+        self.lucky = {}  # user_id -> (admin_id, admin_name): lần quay hũ tới chắc chắn Jackpot (mất khi bot khởi động lại)
 
     # ---------- kiểm tra cược dùng chung ----------
     async def _take_bet(self, ctx, bet_text, usage):
@@ -198,8 +202,12 @@ class CasinoCog(commands.Cog):
         self.busy.add(ctx.author.id)
         self.bot.save_local()
         try:
-            symbols, weights = list(REEL_WEIGHTS), list(REEL_WEIGHTS.values())
-            reels = random.choices(symbols, weights=weights, k=3)
+            rigged = self.lucky.pop(ctx.author.id, None)  # chỉ dùng khi đã đặt cược thành công
+            if rigged:
+                reels = ["7️⃣"] * 3
+            else:
+                symbols, weights = list(REEL_WEIGHTS), list(REEL_WEIGHTS.values())
+                reels = random.choices(symbols, weights=weights, k=3)
             who = ctx.author.display_name
             bal = u["money"]  # đã trừ cược
 
@@ -219,7 +227,12 @@ class CasinoCog(commands.Cog):
             mult = slot_payout(reels)
             payout = int(amount * mult)
             u["money"] += payout
-            if payout:
+            if rigged:
+                self.bot.money_src[ctx.author.id] = (
+                    f"Quay Hũ · JACKPOT do admin {rigged[1]} cài (!mayman) · cược {amount:,} x{mult:g}", time.time())
+                self._admin_log(rigged[0], "mayman (đã nổ)",
+                                f"{ctx.author} ({ctx.author.id}) trúng Jackpot, cược {amount:,}, nhận {payout:,}", ctx.channel.id)
+            elif payout:
                 self.bot.money_src[ctx.author.id] = (f"Quay Hũ · cược {amount:,} trúng x{mult:g}", time.time())
             _stat(u, "slot", payout - amount)
             self.bot.save_local()
@@ -241,6 +254,42 @@ class CasinoCog(commands.Cog):
             await post(ctx, msg, img, "sl3.png", color, fb, who)
         finally:
             self.busy.discard(ctx.author.id)
+
+    # ==========================================
+    # MAY MẮN (ADMIN) — lần quay hũ tới chắc chắn Jackpot
+    # ==========================================
+    def _admin_log(self, admin_id, action, detail, channel_id):
+        cog = self.bot.get_cog("AdminTools")
+        if cog:
+            admin = self.bot.get_user(admin_id) or discord.Object(id=admin_id)
+            cog.add_log(admin, action, detail, channel_id)
+
+    @commands.command(name="mayman", aliases=["lucky"])
+    async def mayman(self, ctx, target: Optional[discord.User] = None, action: str = None):
+        if ctx.author.id not in self.bot.admin_ids:
+            return await ctx.send("❌ Lệnh này chỉ dành cho admin.")
+        target = target or ctx.author
+        try:  # xoá tin nhắn lệnh cho kín (cần quyền Manage Messages)
+            await ctx.message.delete()
+        except discord.HTTPException:
+            pass
+
+        async def reply(text):
+            try:
+                await ctx.author.send(text)
+            except discord.HTTPException:
+                await ctx.send(text, delete_after=6, allowed_mentions=discord.AllowedMentions.none())
+
+        if action and action.lower() in ("huy", "huỷ", "hủy", "off", "cancel"):
+            if self.lucky.pop(target.id, None):
+                self._admin_log(ctx.author.id, "mayman (huỷ)", f"{target} ({target.id})", ctx.channel.id)
+                return await reply(f"🛑 Đã huỷ may mắn của **{target}**.")
+            return await reply(f"ℹ️ **{target}** đang không có may mắn nào.")
+
+        self.lucky[target.id] = (ctx.author.id, ctx.author.name)
+        self._admin_log(ctx.author.id, "mayman", f"{target} ({target.id}) — lần !quayhu tới ra Jackpot", ctx.channel.id)
+        await reply(f"🍀 Đã cài may mắn cho **{target}**: lần `!quayhu` tiếp theo chắc chắn ra **7️⃣7️⃣7️⃣ (x{SLOT_TRIPLE['7️⃣']})**.\n"
+                    f"Huỷ bằng `!mayman {target.id} huy`. (Mất hiệu lực nếu bot khởi động lại.)")
 
     # ==========================================
     # ĐOÁN SỐ
