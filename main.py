@@ -172,12 +172,13 @@ class GameBot(commands.Bot):
         self.save_local = save_local
         self.admin_ids = ADMIN_IDS
         self.channel_rare = ID_KENH_CA_HIEM
+        self.money_src = {}  # {uid: (nhãn nguồn tiền, timestamp)} — game gắn nhãn để !lognguoichoi biết tiền từ đâu
         self.hub = GameHub()  # quản lý ván đang mở: lệnh !huy, tự huỷ khi không ai chơi
 
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("casino_games", False), ("jjk", False), ("chungkhoan", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
+                              ("casino_games", False), ("horse_race", False), ("jjk", False), ("chungkhoan", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
