@@ -177,7 +177,7 @@ class GameBot(commands.Bot):
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("casino_games", False), ("jjk", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
+                              ("casino_games", False), ("jjk", False), ("chungkhoan", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
@@ -1512,6 +1512,7 @@ class HelpSelect(Select):
             discord.SelectOption(label="🃏 Luật Xì Dách", description="Đấu Nhà Cái, Xì Bàng, Ngũ Linh, Gấp đôi", emoji="🃏", value="xidach"),
             discord.SelectOption(label="⛏️ Luật Đào Vàng", description="Dò mìn trên lưới 4x5, rút tiền lúc nào cũng được", emoji="⛏️", value="daovang"),
             discord.SelectOption(label="🌌 Chú Thuật Hồi Chiến (JJK)", description="Đấu theo lượt, lãnh địa, boss co-op", emoji="🌌", value="jjk"),
+            discord.SelectOption(label="📈 Chứng Khoán Hư Cấu", description="6 cổ phiếu, tin thật/giả, mật báo, bán khống, phòng riêng", emoji="📈", value="chungkhoan"),
             discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
         ]
         super().__init__(placeholder="🔻 Chọn mục bạn muốn xem hướng dẫn...", min_values=1, max_values=1, options=options)
@@ -1566,6 +1567,13 @@ class HelpSelect(Select):
             except Exception as e:
                 embed.title = "🌌 CHÚ THUẬT HỒI CHIẾN"
                 embed.description = "Gõ **`!jjk`** để mở menu, `!jjk huongdan` để xem cẩm nang."
+        elif val == "chungkhoan":
+            try:
+                from chungkhoan.stock_game import rules_embed
+                return await interaction.response.send_message(embed=rules_embed(), ephemeral=True)
+            except Exception:
+                embed.title = "📈 CHỨNG KHOÁN HƯ CẤU"
+                embed.description = "Gõ **`!chungkhoan`** (hoặc `!ck`) để mở sảnh chờ, `!chungkhoan luat` để xem luật."
         elif val == "lenh":
             embed.title = "📜 DANH SÁCH LỆNH TIẾNG VIỆT"
             embed.description = (
@@ -1575,6 +1583,7 @@ class HelpSelect(Select):
                 "`!quocgia` — Xem chi tiết 9 quốc gia & lời tuyên chiến\n"
                 "`!xidach <cược>` — Xì Dách đấu Nhà Cái (có ảnh bàn bài)\n"
                 "`!daovang <cược> [mìn]` — Đào Vàng / dò mìn\n"
+                "`!chungkhoan` (hoặc `!ck`) — Chứng Khoán Hư Cấu: sảnh chờ, phòng riêng, 10 vòng; `!bxhck` xem cao thủ\n"
                 "`!diemdanh` — Nhận vàng mỗi ngày (chuỗi 7 ngày)\n"
                 "`!jjk` — Chú Thuật Hồi Chiến (đấu theo lượt, lãnh địa, boss)\n"
                 "`!chuyentien @người <số>` — Chuyển vàng cho người chơi khác (vd `50k`)\n"
@@ -1760,7 +1769,7 @@ async def on_ready():
             print("✅ Đã bật Auto Backup")
 
     try:
-        await bot.change_presence(activity=discord.Game(name="!daichien | !cuopnganhang | !xidach | !daovang"))
+        await bot.change_presence(activity=discord.Game(name="!daichien | !cuopnganhang | !xidach | !ck | !jjk"))
     except:
         pass
 
