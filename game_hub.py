@@ -114,7 +114,7 @@ GAMES = {
     "cuopnganhang": ("🏦", "Cướp Ngân Hàng", "!cuopnganhang", "1–8 người",
                      "6 mục tiêu (có Ngân Hàng 6 sao), 5 chặng đột nhập, 8 chuyên môn, chọn ĐỘ KHÓ (Dễ → Địa Ngục), cú twist chia đều hay phản bội."),
     "duangua": ("🏇", "Đua Ngựa", "!duangua", "Nhiều người",
-                "6 ngựa mỗi cuộc, mỗi con một tỉ lệ ăn. Cả kênh cùng cược, ngựa thắng chia tiền. Người thường mở 1 cuộc/2 giờ."),
+                "6 ngựa mỗi cuộc, mỗi con một tỉ lệ ăn. Sảnh cược mở 1 giờ, cược tối đa 100M/người, chơi game khác song song. Người thường mở 1 cuộc/2 giờ."),
     "xidach": ("🃏", "Xì Dách", "!xidach <cược>", "1 người",
                "Đấu bài với nhà cái, 21 điểm. Cược nhỏ nhất 10k."),
     "daovang": ("⛏️", "Đào Vàng", "!daovang <cược> [số mìn]", "1 người",
