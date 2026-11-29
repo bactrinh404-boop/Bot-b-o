@@ -1,10 +1,10 @@
 """
 admin_tools.py — Công cụ quản trị: !log, !ban, !unban, !banlist, !tonghoplenh
 
-  !log [@admin|ID] [số dòng]            — Nhật ký hoạt động admin: có ẢNH đại diện + LẬT TRANG bằng nút bấm (chỉ admin)
+  !log [@admin|ID] [số dòng]            — Xem nhật ký hoạt động của admin (chỉ admin). Từ 21 dòng trở lên sẽ gửi dạng file .txt
   !ban @người|ID [thời gian] [lý do]    — Cấm người đó dùng bot (KHÔNG ban khỏi server). Thời gian: 30m, 2h, 7d, 1d12h, vv (vĩnh viễn)
   !unban @người|ID [lý do]              — Gỡ cấm dùng bot (chỉ admin)
-  !banlist                              — Danh sách người đang bị cấm dùng bot, có lật trang (chỉ admin)
+  !banlist                              — Xem danh sách người đang bị cấm dùng bot (chỉ admin)
   !tonghoplenh                          — Tổng hợp toàn bộ lệnh + gửi kèm file tong_hop_lenh.txt (alias: !lenh, !allcmd)
 
 Ví dụ:
@@ -12,49 +12,40 @@ Ví dụ:
   !ban 123456789012345678 7d gian lận vàng
   !ban @An vv phá game          (vĩnh viễn)
   !ban @An spam                 (không ghi thời gian -> vĩnh viễn)
-  !log                          (30 dòng gần nhất của mọi admin)
-  !log @Binh 100                (100 dòng gần nhất của admin Binh)
 
-Cho các tính năng KHÔNG đi qua lệnh (vd: "hey bot béo", nút bấm, menu), trong main.py / cog khác hãy gọi:
+Cho các tính năng KHÔNG đi qua lệnh (vd: "hey bot béo", nút bấm, menu), trong main.py hãy gọi:
     cog = bot.get_cog("AdminTools")
     if cog and cog.is_banned(user.id): return
-(fun_commands.py bản mới đã tự làm việc này.)
 """
+import asyncio
 import io
 import json
-import math
 import os
 import re
-from collections import Counter
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Optional
+from typing import Optional
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
+
+from extra_images import ledger_image
+from game_images import HAS_PIL, to_file
 
 VN_TZ = timezone(timedelta(hours=7))
 LOG_FILE = "admin_log.jsonl"
 BAN_FILE = "banned_users.json"
 MAX_LOG = 3000
-LOG_DEFAULT = 30      # số dòng mặc định của !log
-LOG_MAX_VIEW = 500    # tối đa cho 1 lần !log
-LOG_PER_PAGE = 6      # số dòng mỗi trang của !log
-BAN_PER_PAGE = 5      # số người mỗi trang của !banlist
+MONEY_LOG_FILE = "player_money_log.jsonl"
+BIG_GAIN = 5_000_000       # chỉ ghi khi 1 người nhận thêm từ mức này trở lên
+MONEY_POLL = 5             # giây — quét ví người chơi
+SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực 10 phút
+CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban"}
-
-# Icon + màu theo loại hành động (hiển thị trong !log)
-ACTION_ICONS = {
-    "ban": "🔨", "unban": "🕊️", "congvang": "💰", "thongbao": "📢",
-    "kiemtra": "🔍", "xuatfile": "📤", "datlai": "♻️", "log": "📜", "banlist": "🚫",
-}
-ACTION_COLORS = {
-    "ban": 0xE74C3C, "unban": 0x2ECC71, "congvang": 0xF1C40F, "thongbao": 0x3498DB,
-    "kiemtra": 0x1ABC9C, "xuatfile": 0x9B59B6, "datlai": 0xE67E22,
-}
 
 DESCRIPTIONS = {
     "daichien": "Mở sảnh chờ Đại Chiến Thế Giới I (Ma Sói thời chiến)",
@@ -75,10 +66,13 @@ DESCRIPTIONS = {
     "kiemtra": "Xem nhanh thông tin 1 thành viên",
     "xuatfile": "Gửi file dữ liệu JSON vào tin nhắn riêng",
     "datlai": "Xoá/đặt lại hồ sơ 1 thành viên",
-    "log": "Xem nhật ký hoạt động admin (có ảnh + lật trang)",
+    "log": "Xem nhật ký hoạt động admin",
     "ban": "Cấm thành viên dùng bot (có thể đặt thời gian)",
     "unban": "Gỡ cấm dùng bot",
     "banlist": "Xem danh sách người bị cấm dùng bot",
+    "duangua": "Đua ngựa cá độ nhiều người (người thường 1 cuộc / 2 giờ)",
+    "lognguoichoi": "Xem ai vừa nhận từ 5 triệu Vàng trở lên và nhận từ hành động nào",
+    "soimo": "Admin soi mìn (được ghi vào nhật ký admin)",
     "tonghoplenh": "Tổng hợp tất cả lệnh (kèm file .txt)",
 }
 
@@ -135,116 +129,115 @@ class BotBanned(commands.CheckFailure):
         super().__init__("Bạn đang bị cấm dùng bot.")
 
 
-# =====================================================================
-#  VIEW LẬT TRANG DÙNG CHUNG (cho !log và !banlist)
-# =====================================================================
-class PagedView(discord.ui.View):
-    """Embed nhiều trang với nút ⏮ ◀ [x/y] ▶ ⏭ + (tuỳ chọn) xuất file .txt + đóng.
-    Chỉ người gọi lệnh mới bấm được."""
-
-    def __init__(
-        self,
-        author_id: int,
-        total_pages: int,
-        render: Callable[[int], Awaitable[discord.Embed]],
-        export: Optional[tuple[str, Callable[[], str]]] = None,
-        timeout: float = 180,
-    ):
-        super().__init__(timeout=timeout)
-        self.author_id = author_id
-        self.total = max(1, total_pages)
-        self.render = render
-        self.export = export
-        self.page = 0
-        self.message: Optional[discord.Message] = None
-
-        S = discord.ButtonStyle
-        self.btn_first = discord.ui.Button(emoji="⏮️", style=S.secondary)
-        self.btn_prev = discord.ui.Button(emoji="◀️", style=S.primary)
-        self.btn_page = discord.ui.Button(label="1/1", style=S.secondary, disabled=True)
-        self.btn_next = discord.ui.Button(emoji="▶️", style=S.primary)
-        self.btn_last = discord.ui.Button(emoji="⏭️", style=S.secondary)
-        self.btn_first.callback = self._first
-        self.btn_prev.callback = self._prev
-        self.btn_next.callback = self._next
-        self.btn_last.callback = self._last
-        for b in (self.btn_first, self.btn_prev, self.btn_page, self.btn_next, self.btn_last):
-            self.add_item(b)
-
-        if export:
-            btn_file = discord.ui.Button(label="Xuất file .txt", emoji="📄", style=S.success, row=1)
-            btn_file.callback = self._export
-            self.add_item(btn_file)
-        btn_close = discord.ui.Button(label="Đóng", emoji="✖️", style=S.danger, row=1)
-        btn_close.callback = self._close
-        self.add_item(btn_close)
-        self._sync()
-
-    def _sync(self):
-        at_first = self.page <= 0
-        at_last = self.page >= self.total - 1
-        self.btn_first.disabled = self.btn_prev.disabled = at_first
-        self.btn_next.disabled = self.btn_last.disabled = at_last
-        self.btn_page.label = f"{self.page + 1}/{self.total}"
-
-    async def start(self, ctx):
-        embed = await self.render(0)
-        self.message = await ctx.send(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.author_id:
-            await interaction.response.send_message("🔒 Chỉ người gọi lệnh mới bấm được nút này nhé.", ephemeral=True)
-            return False
-        return True
-
-    async def _go(self, interaction: discord.Interaction, page: int):
-        self.page = max(0, min(page, self.total - 1))
-        self._sync()
-        embed = await self.render(self.page)
-        await interaction.response.edit_message(embed=embed, view=self)
-
-    async def _first(self, interaction):
-        await self._go(interaction, 0)
-
-    async def _prev(self, interaction):
-        await self._go(interaction, self.page - 1)
-
-    async def _next(self, interaction):
-        await self._go(interaction, self.page + 1)
-
-    async def _last(self, interaction):
-        await self._go(interaction, self.total - 1)
-
-    async def _export(self, interaction: discord.Interaction):
-        name, build = self.export
-        data = io.BytesIO(build().encode("utf-8"))
-        await interaction.response.send_message("📄 File đầy đủ đây:", file=discord.File(data, filename=name), ephemeral=True)
-
-    async def _close(self, interaction: discord.Interaction):
-        await interaction.response.edit_message(view=None)
-        self.stop()
-
-    async def on_timeout(self):
-        for child in self.children:
-            child.disabled = True
-        if self.message:
-            try:
-                await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
-
-
-# =====================================================================
-#  COG
-# =====================================================================
 class AdminTools(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.logs: list[dict] = []
         self.bans: dict[str, dict] = {}   # {user_id(str): {"until": iso|None, "reason", "by", "at"}}
-        self._user_cache: dict[int, Optional[discord.User]] = {}
         self._load()
         self._load_bans()
+        self.mlogs: list[dict] = []
+        self._snap: dict[str, int] = {}
+        self._last_cmd: dict[int, tuple] = {}
+        self._load_money_log()
+        if not hasattr(bot, "money_src"):
+            bot.money_src = {}
+
+    async def cog_load(self):
+        self._snap = {uid: u.get("money", 0) for uid, u in self.bot.db.items() if isinstance(u, dict)}
+        self.watch_money.start()
+
+    async def cog_unload(self):
+        self.watch_money.cancel()
+
+    # ---------- NHẬT KÝ TIỀN NGƯỜI CHƠI (chỉ ghi khoản nhận >= BIG_GAIN) ----------
+    def _load_money_log(self):
+        if not os.path.exists(MONEY_LOG_FILE):
+            return
+        try:
+            with open(MONEY_LOG_FILE, "r", encoding="utf-8") as f:
+                self.mlogs = [json.loads(l) for l in f if l.strip()][-MAX_LOG:]
+        except Exception as e:
+            print(f"⚠️ Lỗi đọc {MONEY_LOG_FILE}: {e}")
+
+    def _money_source(self, uid: int) -> str:
+        src = self.bot.money_src.pop(uid, None)
+        if src and time.time() - src[1] < SRC_FRESH:
+            return src[0]
+        cmd = self._last_cmd.get(uid)
+        if cmd and time.time() - cmd[1] < CMD_FRESH:
+            return f"Lệnh !{cmd[0]} (game chưa gắn nhãn nguồn)"
+        return "Không rõ nguồn (cộng trực tiếp / game chưa gắn nhãn)"
+
+    @tasks.loop(seconds=MONEY_POLL)
+    async def watch_money(self):
+        gains = []
+        for uid, u in list(self.bot.db.items()):
+            if not isinstance(u, dict):
+                continue
+            m = u.get("money", 0)
+            prev = self._snap.get(uid)
+            self._snap[uid] = m
+            if prev is not None and m - prev >= BIG_GAIN:
+                gains.append((uid, u, m - prev, m))
+        if len(gains) > 5:  # nhiều người nhảy tiền cùng lúc = nạp lại dữ liệu backup, không phải gian lận
+            return
+        for uid, u, delta, m in gains:
+            entry = {"t": datetime.now(VN_TZ).isoformat(timespec="seconds"), "id": int(uid), "name": u.get("name", "?"),
+                     "amount": delta, "src": self._money_source(int(uid)), "bal": m}
+            self.mlogs = (self.mlogs + [entry])[-MAX_LOG:]
+            try:
+                with open(MONEY_LOG_FILE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            except Exception as e:
+                print(f"⚠️ Lỗi ghi {MONEY_LOG_FILE}: {e}")
+
+    @watch_money.before_loop
+    async def _wait_ready(self):
+        await self.bot.wait_until_ready()
+
+    @commands.Cog.listener()
+    async def on_command(self, ctx):
+        if ctx.command is None:
+            return
+        self._last_cmd[ctx.author.id] = (ctx.command.qualified_name, time.time())
+        if ctx.command.qualified_name == "congvang" and ctx.author.id in self.bot.admin_ids:
+            ids = {m.id for m in ctx.message.mentions} | {int(x) for x in re.findall(r"\d{15,20}", ctx.message.content)}
+            for i in ids:
+                self.bot.money_src[i] = (f"Admin {ctx.author.name} cộng vàng (!congvang)", time.time())
+
+    @commands.command(name="lognguoichoi", aliases=["logtien", "lognc"], help="Xem nhật ký nhận tiền lớn của người chơi")
+    @admin_only()
+    async def lognguoichoi(self, ctx, *args: str):
+        target_id, limit = None, 10
+        for a in args:
+            if a.isdigit() and len(a) <= 3:
+                limit = int(a)
+            elif (m := re.search(r"\d{15,20}", a)):
+                target_id = int(m.group())
+        limit = max(1, min(limit, 200))
+        rows = [e for e in self.mlogs if target_id is None or e["id"] == target_id][-limit:][::-1]
+        who = f"<@{target_id}>" if target_id else "tất cả người chơi"
+        if not rows:
+            return await ctx.send(f"📭 Chưa ai nhận từ **{BIG_GAIN:,} Vàng** trở lên ({who}).",
+                                  allowed_mentions=discord.AllowedMentions.none())
+
+        def fmt(e):
+            return (datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M"), e["name"], e["amount"], e["src"], e["bal"])
+        kw = {"allowed_mentions": discord.AllowedMentions.none()}
+        if len(rows) > 10:
+            text = "\n".join(f"[{t}] {n} ({e['id']}) +{a:,} • {s} • số dư {b:,}" for e, (t, n, a, s, b) in ((e, fmt(e)) for e in rows))
+            kw["file"] = discord.File(io.BytesIO(text.encode("utf-8")), filename="log_nguoi_choi.txt")
+        embed = discord.Embed(title="💰 NHẬT KÝ NHẬN TIỀN LỚN", color=0x2ecc71,
+                              description=f"Chỉ ghi khoản nhận từ **{BIG_GAIN:,} Vàng** • {who} • {len(rows)} dòng gần nhất")
+        img = await asyncio.to_thread(ledger_image, [fmt(e) for e in rows[:10]], "NHẬT KÝ TIỀN NGƯỜI CHƠI",
+                                      f"từ {BIG_GAIN // 1_000_000}M Vàng") if HAS_PIL else None
+        if img is not None:
+            embed.set_image(url="attachment://log_tien.png")
+            kw["files"] = [to_file(img, "log_tien.png")] + ([kw.pop("file")] if "file" in kw else [])
+        else:
+            embed.description += "\n\n" + "\n".join(f"`{fmt(e)[0]}` **{e['name']}** +{e['amount']:,} • {discord.utils.escape_markdown(e['src'])}" for e in rows[:15])
+        await ctx.send(embed=embed, **kw)
 
     # ---------- LƯU / ĐỌC NHẬT KÝ ----------
     def _load(self):
@@ -290,55 +283,16 @@ class AdminTools(commands.Cog):
         if name in AUTO_LOG:
             self.add_log(ctx.author, name, ctx.message.content[:300], ctx.channel.id)
 
-    # ---------- TIỆN ÍCH HIỂN THỊ ----------
     @staticmethod
     def _fmt(e: dict) -> str:
-        """1 dòng nhật ký dạng text (dùng cho file .txt)."""
         try:
-            t = datetime.fromisoformat(e["t"]).astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M")
+            t = datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M")
         except Exception:
-            t = "??/??/???? ??:??"
+            t = "??/?? ??:??"
         ch = f" (kênh {e['ch']})" if e.get("ch") else ""
         return f"[{t}] {e['name']} ({e['id']}) • {e['action']}: {e['detail']}{ch}"
 
-    @staticmethod
-    def _short_time(e: dict) -> str:
-        try:
-            return datetime.fromisoformat(e["t"]).astimezone(VN_TZ).strftime("%d/%m %H:%M")
-        except Exception:
-            return "??/?? ??:??"
-
-    @staticmethod
-    def _base(action: str) -> str:
-        return (action or "").split(" ")[0].lower()
-
-    @staticmethod
-    def _failed(action: str) -> bool:
-        return "THẤT BẠI" in (action or "")
-
-    async def _get_user(self, uid: int) -> Optional[discord.User]:
-        """Lấy user (để lấy ảnh đại diện). Có cache để không gọi API lặp lại."""
-        u = self.bot.get_user(uid)
-        if u:
-            return u
-        if uid in self._user_cache:
-            return self._user_cache[uid]
-        try:
-            u = await self.bot.fetch_user(uid)
-        except discord.HTTPException:
-            u = None
-        self._user_cache[uid] = u
-        return u
-
-    def _stats_text(self, rows: list[dict]) -> str:
-        cnt = Counter(self._base(e["action"]) for e in rows if not self._failed(e["action"]))
-        fails = sum(1 for e in rows if self._failed(e["action"]))
-        parts = [f"{ACTION_ICONS.get(a, '🔹')} `{a}` ×{n}" for a, n in cnt.most_common(6)]
-        if fails:
-            parts.append(f"❌ thất bại ×{fails}")
-        return " • ".join(parts) or "—"
-
-    # ---------- BAN: LƯU / ĐỌC ----------
+    # ---------- LƯU / ĐỌC DANH SÁCH BAN ----------
     def _load_bans(self):
         if not os.path.exists(BAN_FILE):
             return
@@ -373,7 +327,7 @@ class AdminTools(commands.Cog):
         return entry
 
     def is_banned(self, user_id: int) -> bool:
-        """Dùng cho các tính năng không đi qua lệnh (hey bot béo, nút bấm...). Admin không bao giờ bị cấm."""
+        """Dùng trong main.py cho các tính năng không đi qua lệnh (hey bot béo, nút bấm...)."""
         if user_id in getattr(self.bot, "admin_ids", ()):
             return False
         return self.get_ban(user_id) is not None
@@ -384,15 +338,6 @@ class AdminTools(commands.Cog):
             return "**vĩnh viễn**"
         dt = datetime.fromisoformat(entry["until"])
         return f"đến {discord.utils.format_dt(dt, 'f')} ({discord.utils.format_dt(dt, 'R')})"
-
-    def _ban_msg(self, entry: dict) -> str:
-        return (f"🚫 Bạn đang bị cấm dùng bot ({self._until_text(entry)}).\n"
-                f"📝 Lý do: {entry.get('reason', 'Không có lý do')}")
-
-    def ban_text(self, user_id: int) -> Optional[str]:
-        """Câu thông báo bị cấm (None nếu không bị cấm). Cho cog khác dùng."""
-        entry = self.get_ban(user_id)
-        return self._ban_msg(entry) if entry else None
 
     # ---------- CHẶN LỆNH CỦA NGƯỜI BỊ BAN (áp dụng cho MỌI lệnh) ----------
     async def bot_check(self, ctx):
@@ -406,56 +351,19 @@ class AdminTools(commands.Cog):
     @commands.Cog.listener()
     async def on_command_error(self, ctx, error):
         if isinstance(error, BotBanned):
-            await ctx.send(f"{ctx.author.mention} {self._ban_msg(error.entry)}",
-                           allowed_mentions=discord.AllowedMentions(users=[ctx.author]))
+            e = error.entry
+            await ctx.send(
+                f"🚫 {ctx.author.mention} bạn đang bị cấm dùng bot ({self._until_text(e)}).\n"
+                f"📝 Lý do: {e.get('reason', 'Không có lý do')}",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
 
     # ---------- !log ----------
-    async def _log_embed(self, rows: list[dict], page: int, per_page: int, who_id: Optional[int], stats: str) -> discord.Embed:
-        """Dựng 1 trang nhật ký. rows: mới nhất -> cũ nhất."""
-        total_pages = max(1, math.ceil(len(rows) / per_page))
-        chunk = rows[page * per_page:(page + 1) * per_page]
-
-        lines = []
-        for e in chunk:
-            failed = self._failed(e["action"])
-            icon = "❌" if failed else ACTION_ICONS.get(self._base(e["action"]), "🔹")
-            action = discord.utils.escape_markdown(e["action"])
-            detail = discord.utils.escape_markdown(e.get("detail") or "")[:140] or "—"
-            ch = f" • <#{e['ch']}>" if e.get("ch") else ""
-            lines.append(f"{icon} `{self._short_time(e)}` <@{e['id']}> • **{action}**{ch}\n╰ {detail}")
-
-        top = chunk[0]
-        color = 0x992D22 if self._failed(top["action"]) else ACTION_COLORS.get(self._base(top["action"]), 0x95A5A6)
-        embed = discord.Embed(
-            title="📜 NHẬT KÝ HOẠT ĐỘNG ADMIN",
-            description="\n\n".join(lines)[:4000],
-            color=color,
-            timestamp=datetime.now(timezone.utc),
-        )
-
-        # Ảnh: avatar bot ở tiêu đề nhỏ + avatar của admin thực hiện hoạt động mới nhất trên trang làm ảnh to bên phải
-        bot_icon = self.bot.user.display_avatar.url if self.bot.user else None
-        if who_id:
-            u = await self._get_user(who_id)
-            who = f"Admin: {u.display_name if u else top['name']}"
-        else:
-            who = "Tất cả admin"
-        embed.set_author(name=f"{who} • {len(rows)} hoạt động", icon_url=bot_icon)
-
-        actor = await self._get_user(top["id"])
-        if actor:
-            embed.set_thumbnail(url=actor.display_avatar.url)
-
-        oldest, newest = self._short_time(rows[-1]), self._short_time(rows[0])
-        embed.add_field(name=f"📊 Thống kê ({oldest} → {newest})", value=stats[:1024], inline=False)
-        embed.set_footer(text=f"Trang {page + 1}/{total_pages} • dùng nút bên dưới để lật trang")
-        return embed
-
-    @commands.command(name="log", help="Xem nhật ký hoạt động của admin (có ảnh + lật trang)")
+    @commands.command(name="log", help="Xem nhật ký hoạt động của admin")
     @admin_only()
     async def log_cmd(self, ctx, *args: str):
         target_id = None
-        limit = LOG_DEFAULT
+        limit = 15
         for a in args:
             if a.isdigit() and len(a) <= 3:
                 limit = int(a)
@@ -463,23 +371,31 @@ class AdminTools(commands.Cog):
                 m = re.search(r"\d{15,20}", a)
                 if m:
                     target_id = int(m.group())
-        limit = max(1, min(limit, LOG_MAX_VIEW))
+        limit = max(1, min(limit, 200))
 
         rows = [e for e in self.logs if target_id is None or e["id"] == target_id]
         rows = rows[-limit:]
-        rows.reverse()   # mới nhất lên đầu
         if not rows:
             return await ctx.send("📭 Chưa có hoạt động nào được ghi lại.")
 
-        stats = self._stats_text(rows)
-        total_pages = math.ceil(len(rows) / LOG_PER_PAGE)
+        who = f"<@{target_id}>" if target_id else "tất cả admin"
+        if limit > 20 or len(rows) > 20:
+            text = "\n".join(self._fmt(e) for e in reversed(rows))
+            file = discord.File(io.BytesIO(text.encode("utf-8")), filename="admin_log.txt")
+            return await ctx.send(f"📜 Nhật ký của {who} ({len(rows)} dòng gần nhất):", file=file,
+                                  allowed_mentions=discord.AllowedMentions.none())
 
-        async def render(page: int) -> discord.Embed:
-            return await self._log_embed(rows, page, LOG_PER_PAGE, target_id, stats)
-
-        export_text = lambda: "\n".join(self._fmt(e) for e in rows)
-        view = PagedView(ctx.author.id, total_pages, render, export=("admin_log.txt", export_text))
-        await view.start(ctx)
+        lines = []
+        for e in reversed(rows):
+            try:
+                t = datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M")
+            except Exception:
+                t = "??"
+            detail = discord.utils.escape_markdown(e["detail"])[:120]
+            lines.append(f"`{t}` **{e['name']}** • `{e['action']}` {detail}")
+        embed = discord.Embed(title="📜 NHẬT KÝ HOẠT ĐỘNG ADMIN", description="\n".join(lines)[:4000], color=0x95a5a6)
+        embed.set_footer(text="!log [@admin|ID] [số dòng] — từ 21 dòng sẽ gửi dạng file")
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     # ---------- !ban ----------
     @commands.command(name="ban", help="Cấm thành viên dùng bot: !ban @người|ID [30m|2h|7d|vv] [lý do]")
@@ -521,14 +437,12 @@ class AdminTools(commands.Cog):
         dur_text = fmt_duration(duration) if duration else "Vĩnh viễn"
         self.add_log(ctx.author, "ban", f"{target} ({target.id}) • {dur_text} • Lý do: {reason}", ctx.channel.id)
 
-        embed = discord.Embed(title="🔨 ĐÃ CẤM DÙNG BOT", color=0xE74C3C, timestamp=now)
-        embed.set_thumbnail(url=target.display_avatar.url)
-        embed.add_field(name="Người bị cấm", value=f"{target.mention} (`{target.id}`)", inline=False)
+        embed = discord.Embed(title="🔨 ĐÃ CẤM DÙNG BOT", color=0xe74c3c)
+        embed.add_field(name="Người bị cấm", value=f"{target} (`{target.id}`)", inline=False)
         embed.add_field(name="Thời gian", value=dur_text if not until else f"{dur_text} — hết hạn {discord.utils.format_dt(until, 'R')}", inline=False)
         embed.add_field(name="Lý do", value=reason[:1000], inline=False)
-        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name} • Người này vẫn ở trong server, chỉ không dùng được bot",
-                         icon_url=ctx.author.display_avatar.url)
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name} • Người này vẫn ở trong server, chỉ không dùng được bot")
+        await ctx.send(embed=embed)
 
     # ---------- !unban ----------
     @commands.command(name="unban", help="Gỡ cấm dùng bot (dùng @ hoặc ID)")
@@ -540,13 +454,7 @@ class AdminTools(commands.Cog):
         self.bans.pop(str(target.id), None)
         self._save_bans()
         self.add_log(ctx.author, "unban", f"{target} ({target.id}) • Lý do: {reason}", ctx.channel.id)
-
-        embed = discord.Embed(title="🕊️ ĐÃ GỠ CẤM", color=0x2ECC71, timestamp=datetime.now(timezone.utc))
-        embed.set_thumbnail(url=target.display_avatar.url)
-        embed.description = f"{target.mention} (`{target.id}`) đã dùng bot lại được rồi."
-        embed.add_field(name="Lý do", value=reason[:1000], inline=False)
-        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name}", icon_url=ctx.author.display_avatar.url)
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(f"✅ Đã gỡ cấm **{target}** (`{target.id}`), người này dùng bot lại được rồi.")
 
     # ---------- !banlist ----------
     @commands.command(name="banlist", aliases=["dsban"], help="Xem danh sách người bị cấm dùng bot")
@@ -555,30 +463,12 @@ class AdminTools(commands.Cog):
         active = [(uid, e) for uid, e in list(self.bans.items()) if self.get_ban(int(uid))]
         if not active:
             return await ctx.send("📭 Hiện không có ai bị cấm dùng bot.")
-        active.sort(key=lambda x: x[1].get("at", ""), reverse=True)   # mới ban lên đầu
-        total_pages = math.ceil(len(active) / BAN_PER_PAGE)
-
-        async def render(page: int) -> discord.Embed:
-            chunk = active[page * BAN_PER_PAGE:(page + 1) * BAN_PER_PAGE]
-            lines = []
-            for uid, e in chunk:
-                reason = discord.utils.escape_markdown(e.get("reason", "—"))[:100]
-                by = f" • 👮 <@{e['by']}>" if e.get("by") else ""
-                lines.append(f"🚫 <@{uid}> (`{uid}`)\n╰ ⏳ {self._until_text(e)}{by}\n╰ 📝 {reason}")
-            embed = discord.Embed(title=f"🚫 DANH SÁCH CẤM DÙNG BOT ({len(active)})",
-                                  description="\n\n".join(lines)[:4000], color=0xE67E22,
-                                  timestamp=datetime.now(timezone.utc))
-            u = await self._get_user(int(chunk[0][0]))
-            if u:
-                embed.set_thumbnail(url=u.display_avatar.url)
-            embed.set_footer(text=f"Trang {page + 1}/{total_pages} • !unban @người|ID để gỡ cấm")
-            return embed
-
-        export_text = lambda: "\n".join(
-            f"{uid} ({e.get('name', '?')}) • {'vĩnh viễn' if not e.get('until') else 'đến ' + e['until']} • {e.get('reason', '')}"
-            for uid, e in active)
-        view = PagedView(ctx.author.id, total_pages, render, export=("banlist.txt", export_text))
-        await view.start(ctx)
+        lines = []
+        for uid, e in active[:25]:
+            lines.append(f"• <@{uid}> (`{uid}`) — {self._until_text(e)}\n   📝 {discord.utils.escape_markdown(e.get('reason', '—'))[:100]}")
+        embed = discord.Embed(title=f"🚫 DANH SÁCH CẤM DÙNG BOT ({len(active)})",
+                              description="\n".join(lines)[:4000], color=0xe67e22)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     # ---------- !tonghoplenh ----------
     def _collect(self, is_admin: bool):
@@ -615,7 +505,7 @@ class AdminTools(commands.Cog):
         lines += ["## 🐧 Gọi AI không cần prefix", "  hey bot béo <câu hỏi>", "      → Hỏi Bot Béo trực tiếp", "  hi / hello / chào", "      → Bot Béo chào lại", ""]
         text = "\n".join(lines)
 
-        embed = discord.Embed(title="📚 TỔNG HỢP LỆNH", color=0x3498DB,
+        embed = discord.Embed(title="📚 TỔNG HỢP LỆNH", color=0x3498db,
                               description="Chi tiết đầy đủ (cú pháp, alias, mô tả) nằm trong file đính kèm bên dưới 👇")
         for g, items in groups.items():
             val = " ".join(f"`!{u.split()[0][1:]}`" for u, _, _ in items)
