@@ -11,6 +11,7 @@ Tiền cược trừ ngay lúc bắt đầu. Đoán Số có thể !huy; không 
 """
 import asyncio
 import random
+import time
 
 import discord
 from discord.ext import commands
@@ -155,6 +156,8 @@ class CasinoCog(commands.Cog):
             won = (not triple) and result == pick
             payout = amount * TX_PAYOUT if won else 0
             u["money"] += payout
+            if payout:
+                self.bot.money_src[ctx.author.id] = (f"Tài Xỉu · cược {amount:,} thắng", time.time())
             _stat(u, "taixiu", payout - amount)
             self.bot.save_local()
 
@@ -216,6 +219,8 @@ class CasinoCog(commands.Cog):
             mult = slot_payout(reels)
             payout = int(amount * mult)
             u["money"] += payout
+            if payout:
+                self.bot.money_src[ctx.author.id] = (f"Quay Hũ · cược {amount:,} trúng x{mult:g}", time.time())
             _stat(u, "slot", payout - amount)
             self.bot.save_local()
 
@@ -322,6 +327,7 @@ class CasinoCog(commands.Cog):
                 mult = GUESS_MULT[used]
                 payout = int(amount * mult)
                 u["money"] += payout
+                self.bot.money_src[ctx.author.id] = (f"Đoán Số · cược {amount:,} đúng ở lượt {used} x{mult:g}", time.time())
                 _stat(u, "doanso", payout - amount)
                 net = payout - amount
                 if HAS_PIL:
