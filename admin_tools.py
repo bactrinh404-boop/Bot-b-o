@@ -43,7 +43,7 @@ SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực
 CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban"}
 
@@ -74,6 +74,7 @@ DESCRIPTIONS = {
     "lognguoichoi": "Xem ai vừa nhận từ 5 triệu Vàng trở lên và nhận từ hành động nào",
     "soimo": "Admin soi mìn (được ghi vào nhật ký admin)",
     "tonghoplenh": "Tổng hợp tất cả lệnh (kèm file .txt)",
+    "anbxh": "Kiểm tra việc ẩn người chơi khỏi bảng xếp hạng",
     "cuahang": "Cửa hàng: Gradient, Custom Name/Role, cấm bot, mute (mỗi đơn có mã)",
     "check": "Xem các đơn đã mua + mã đơn (admin: gõ thêm \"xong\" để đánh dấu đã giao)",
     "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
