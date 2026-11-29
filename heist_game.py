@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import time
 
 from game_hub import IDLE_TIMEOUT, wait_or_cancel
 from game_images import HAS_PIL, heist_status_image, heist_result_image, text_file, to_file
@@ -134,6 +135,15 @@ HEIST_TARGETS = {
         "alert_mult": 1.35,
         "dmg_mult": 1.4,
         "desc": "Pháo đài bất khả xâm phạm được đặc nhiệm SWAT canh giữ 24/7. Phần thưởng khổng lồ!"
+    },
+    "swissvault": {
+        "name": "🌐 Ngân Hàng Ngầm Thụy Sĩ — Hầm Đen",
+        "stars": "⭐⭐⭐⭐⭐⭐ (Huyền Thoại)",
+        "base_loot": 6500000,
+        "alert_mult": 1.5,
+        "dmg_mult": 1.6,
+        "min_crew": 3,
+        "desc": "Hầm đen của giới tỷ phú: AI giám sát, cửa sinh trắc học, lính đánh thuê tuần tra. Cần tối thiểu 3 thành viên — thưởng lớn nhất game!"
     }
 }
 
@@ -704,6 +714,10 @@ class HeistLobbyView(View):
             return await interaction.response.send_message("⛔ Chỉ chủ mưu mới được phát lệnh hành động!", ephemeral=True)
         if len(self.players) < 1:
             return await interaction.response.send_message("⚠️ Cần ít nhất **1 người chơi** bấm Tham gia để bắt đầu!", ephemeral=True)
+        tmin = HEIST_TARGETS[self.target_code].get("min_crew", 1)
+        if len(self.players) < tmin:
+            return await interaction.response.send_message(
+                f"⚠️ **{HEIST_TARGETS[self.target_code]['name']}** cần ít nhất **{tmin}** thành viên (tính cả Bot AI). Hiện có {len(self.players)}.", ephemeral=True)
         d = get_diff(self.diff_code)
         if len(self.players) < d["min_crew"]:
             return await interaction.response.send_message(
@@ -1103,6 +1117,7 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
 
             u = bot.get_profile(pid)
             u["money"] += gold
+            bot.money_src[pid] = (f"Cướp Ngân Hàng · {target['name']} · {diff['name']}" + (" · phản bội" if p["betray"] else ""), time.time())
             u["heist_wins"] = u.get("heist_wins", 0) + 1
             u["heist_loot"] = u.get("heist_loot", 0) + gold
             tag_betray = "🗡️ *[Phản bội]*" if p["betray"] else "🤝 *[Trung thành]*"
@@ -1159,7 +1174,7 @@ def build_heist_guide_embed():
     diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
                          for v in CFG["difficulties"].values())
     embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
-    embed.add_field(name="🎯 5 Mục Tiêu Đột Nhập", value=targets_txt, inline=False)
+    embed.add_field(name="🎯 6 Mục Tiêu Đột Nhập", value=targets_txt, inline=False)
     embed.add_field(name="🎭 8 Nhân Vật Chuyên Biệt", value=roles_txt, inline=False)
     return embed
 
