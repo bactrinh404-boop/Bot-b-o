@@ -178,7 +178,7 @@ class GameBot(commands.Bot):
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
-                              ("casino_games", False), ("horse_race", False), ("jjk", False), ("chungkhoan", False), ("profile_cog", False), ("admin_tools", False), ("shop", False), ("fun_commands", True)):
+                              ("casino_games", False), ("horse_race", False), ("jjk", False), ("chungkhoan", False), ("profile_cog", False), ("admin_tools", False), ("fun_commands", True)):
             try:
                 await self.load_extension(ext)
                 print(f"✅ Đã kích hoạt module: {ext}.py")
