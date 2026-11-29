@@ -45,7 +45,7 @@ CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhấ
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
 AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
-ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban"}
+ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
 
 DESCRIPTIONS = {
     "daichien": "Mở sảnh chờ Đại Chiến Thế Giới I (Ma Sói thời chiến)",
@@ -78,6 +78,7 @@ DESCRIPTIONS = {
     "cuahang": "Cửa hàng: Gradient, Custom Name/Role, cấm bot, mute (mỗi đơn có mã)",
     "check": "Xem các đơn đã mua + mã đơn (admin: gõ thêm \"xong\" để đánh dấu đã giao)",
     "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
+    "mayman": "Cài cho 1 người: lần quay hũ tới chắc chắn Jackpot 777 (thêm \"huy\" để huỷ)",
 }
 
 COG_TITLES = {
