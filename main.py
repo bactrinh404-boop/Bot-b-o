@@ -1,3 +1,5 @@
+import sys
+sys.stdout.reconfigure(line_buffering=True)  # Render giữ print lại → log không hiện dòng nạp module
 import discord
 from discord.ext import commands, tasks
 from discord.ui import View, Select, Button
@@ -32,6 +34,17 @@ def run_flask():
 def keep_alive():
     t = Thread(target=run_flask, daemon=True)
     t.start()
+    url = os.environ.get("RENDER_EXTERNAL_URL")
+    if url:  # Render miễn phí ngủ sau 15 phút không có truy cập từ ngoài → tự ping để bot không ngủ
+        def _ping():
+            import urllib.request
+            while True:
+                time.sleep(240)
+                try:
+                    urllib.request.urlopen(url, timeout=15).read(1)
+                except Exception as e:
+                    print(f"⚠️ self-ping lỗi: {e}")
+        Thread(target=_ping, daemon=True).start()
 
 ping_tracker = defaultdict(lambda: [0, 0])
 
