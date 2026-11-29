@@ -5,6 +5,7 @@ Lệnh:
   !duangua   (alias: !horse, !dua)  — Mở một cuộc đua 6 ngựa, cả kênh vào cược bằng menu.
                                        Ngựa thắng: người cược trúng nhận tiền cược x tỉ lệ ăn. Cược trượt mất tiền cược.
   Sảnh cược mở 1 GIỜ (chủ bấm "Chạy ngay" để chạy sớm). Không chiếm kênh: game khác vẫn chơi song song.
+  Chủ trường đua (người mở) hưởng 5% tổng tiền cược thua của cuộc đó (lấy từ tiền nhà cái, không in thêm vàng).
   Người thường mở được 1 cuộc / 2 giờ. Admin mở liên tục, không giới hạn.
   !huy huỷ cuộc đua khi đang cược (hoàn tiền toàn bộ).
 
@@ -29,6 +30,7 @@ CREATE_COOLDOWN = 2 * 3600       # người thường: 1 cuộc / 2 giờ
 MIN_BET, MAX_TOTAL = 10_000, 100_000_000  # mỗi người cược tối đa 100M / cuộc
 HOUSE_EDGE = 0.80                # tỉ lệ ăn = 0.80 / xác suất thắng (nhà cái lấy 20% → bớt lạm phát)
 ODDS_MIN, ODDS_MAX = 1.2, 6.0
+HOST_CUT = 0.05                  # chủ trường đua (nhà cái) hưởng 5% tổng tiền cược THUA
 FINISH = 100.0
 SIM_COUNT = 1500
 RACE_FRAMES = 8                  # số ảnh chiếu diễn biến cuộc đua
@@ -122,7 +124,7 @@ class Race:
         e = discord.Embed(title="🏇 ĐUA NGỰA — MỞ CỬA CÁ ĐỘ", color=0xe67e22, description=(
             f"👑 Chủ trường đua: {self.host.mention}\n"
             f"⏳ Khoá cược <t:{self.end_ts}:R> (hoặc khi chủ bấm Chạy ngay)\n"
-            f"💵 Cược **{MIN_BET:,}–{MAX_TOTAL:,}** Vàng/người • Vẫn chơi được game khác trong lúc chờ\n\n" + "\n".join(lines)))
+            f"💵 Cược **{MIN_BET:,}–{MAX_TOTAL:,}** Vàng/người • Chủ trường đua hưởng **{HOST_CUT:.0%}** tiền thua\n\n" + "\n".join(lines)))
         e.add_field(name="💰 Quỹ cược", inline=True,
                     value=f"**{sum(self.pools()):,}** Vàng • **{len(self.bets)}** người")
         e.set_footer(text="Chọn ngựa ở menu → nhập số tiền. Ngựa thắng: tiền x tỉ lệ ăn. Ngựa thua: mất cược.")
@@ -275,7 +277,7 @@ class HorseRaceCog(commands.Cog):
                 race.message = await ctx.send(embed=e, view=view)
 
             while time.time() < race.end_ts and not race.start_event.is_set():
-                res = await wait_or_cancel(session, race.start_event, min(8, max(0.5, race.end_ts - time.time())))
+                res = await wait_or_cancel(session, race.start_event, min(15, max(0.5, race.end_ts - time.time())))
                 if res == "cancel":
                     return
                 if race.dirty:
@@ -318,7 +320,7 @@ async def _run_race(race, session):
         e = discord.Embed(title="🏇 ĐUA NGỰA — ĐANG DIỄN RA" if not final else "🏆 KẾT QUẢ ĐUA NGỰA", color=0xe67e22)
         await _show(race, e, img, "dua_ngua.png")
         if not final:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(3.0)
 
     # ---- trả thưởng ----
     if session.cancelled or race.refunded:
@@ -340,6 +342,13 @@ async def _run_race(race, session):
             lines.append((pay - stake, f"💰 **{race.names[uid]}** cược {stake:,} → nhận **{pay:,}** (lãi {pay - stake:+,})"))
         else:
             losers += 1
+    lost = sum(v for b in race.bets.values() for i, v in b.items() if i != win)
+    cut = int(lost * HOST_CUT)
+    if cut:
+        hu = bot.get_profile(race.host.id)
+        hu["money"] += cut
+        hu["horse_host_income"] = hu.get("horse_host_income", 0) + cut
+        bot.money_src[race.host.id] = (f"Đua ngựa · {HOST_CUT:.0%} tiền thua (chủ trường đua)", time.time())
     bot.save_local()
 
     lines.sort(key=lambda x: -x[0])
@@ -347,7 +356,9 @@ async def _run_race(race, session):
     e = discord.Embed(title=f"🏆 NGỰA SỐ {win + 1} — {w['name'].upper()} CHIẾN THẮNG!", color=0x2ecc71, description=(
         f"{podium}\n\n"
         f"🎯 Tỉ lệ ăn **x{race.odds[win]:g}** • Quỹ cược **{sum(pools):,}** Vàng\n"
-        f"✅ **{winners}** người trúng • ❌ **{losers}** người mất cược\n\n"
+        f"✅ **{winners}** người trúng • ❌ **{losers}** người mất cược\n"
+        + (f"👑 Chủ trường đua {race.host.mention} hưởng **{HOST_CUT:.0%}** tiền thua: **+{cut:,}**\n" if cut else "")
+        + "\n"
         + ("\n".join(t for _, t in lines[:10]) if lines else "😭 *Không ai chọn trúng — nhà cái ăn hết!*")))
     e.set_footer(text="!duangua để mở cuộc mới • !hoso xem ví")
     final_img = await _draw(ei.race_image, race.horses, last, ranks=order, sub=f"quỹ {sum(pools):,}",
