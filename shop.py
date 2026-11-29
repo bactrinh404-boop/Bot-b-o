@@ -22,7 +22,9 @@ from datetime import datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands
-from discord.ui import Modal, Select, TextInput, UserSelect, View
+from discord.ui import Modal, Select, TextInput, View
+
+UserSelect = getattr(discord.ui, "UserSelect", None)  # discord.py < 2.1 không có → dùng ô nhập ID
 
 from game_images import HAS_PIL, ImageDraw, T, coin, fit_font, get_font, gradient, mix, rounded, shadow_text, text_w, to_file
 
@@ -33,19 +35,19 @@ M, B = 1_000_000, 1_000_000_000
 
 # kind: "order" = người mua nhập yêu cầu, Admin cấp • "target" = chọn người, bot tự áp dụng
 ITEMS = {
-    "gradient": dict(group="perm", name="Gradient", price=5 * B, kind="order", days=None,
+    "gradient": dict(group="perm", name="Gradient", price=10 * B, kind="order", days=None,
                      desc="Tên gradient 2 màu, dùng vĩnh viễn", ask="Hai màu (vd: #ff0066 #6600ff)"),
-    "name": dict(group="perm", name="Custom Name", price=1_500_000_000, kind="order", days=None,
+    "name": dict(group="perm", name="Custom Name", price=3_000_000_000, kind="order", days=None,
                  desc="Tên hiển thị tuỳ chỉnh, vĩnh viễn", ask="Tên bạn muốn dùng"),
-    "r_gradient": dict(group="rent", name="Gradient (8 ngày)", price=500 * M, kind="order", days=8,
+    "r_gradient": dict(group="rent", name="Gradient (8 ngày)", price=1_000 * M, kind="order", days=8,
                        desc="Thuê gradient 2 màu trong 8 ngày", ask="Hai màu (vd: #ff0066 #6600ff)"),
-    "r_name": dict(group="rent", name="Custom Name (1 tuần)", price=150 * M, kind="order", days=7,
+    "r_name": dict(group="rent", name="Custom Name (1 tuần)", price=300 * M, kind="order", days=7,
                    desc="Thuê tên tuỳ chỉnh trong 7 ngày", ask="Tên bạn muốn dùng"),
-    "r_role": dict(group="rent", name="Custom Role (1 tuần)", price=250 * M, kind="order", days=7,
+    "r_role": dict(group="rent", name="Custom Role (1 tuần)", price=500 * M, kind="order", days=7,
                    desc="Thuê role riêng trong 7 ngày", ask="Tên role + màu (vd: Vua #ffcc00)"),
-    "ban": dict(group="act", name="Cấm chơi bot 1 phút", price=100 * M, kind="target", days=None,
+    "ban": dict(group="act", name="Cấm chơi bot 1 phút", price=200 * M, kind="target", days=None,
                 desc="Người bị chọn không dùng được bot trong 1 phút"),
-    "mute": dict(group="act", name="Mute người khác 1 phút", price=1 * B, kind="target", days=None,
+    "mute": dict(group="act", name="Mute người khác 1 phút", price=2 * B, kind="target", days=None,
                  desc="Người bị chọn bị timeout (không chat được) 1 phút"),
 }
 SECTIONS = (("perm", "VĨNH VIỄN", (241, 196, 15)), ("rent", "CHO THUÊ", (26, 188, 156)),
@@ -142,35 +144,59 @@ class OrderModal(Modal):
                                        embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), ephemeral=True)
 
 
-class TargetView(View):
-    """Món tác động: chọn người rồi bấm Xác nhận (món đắt, tránh bấm nhầm)."""
+class TargetModal(Modal):
+    """Dự phòng khi discord.py cũ: nhập ID hoặc @mention của người bị tác động. Bấm Gửi = bị trừ tiền."""
 
-    def __init__(self, cog, key, uid):
-        super().__init__(timeout=120)
-        self.cog, self.key, self.uid, self.target = cog, key, uid, None
+    def __init__(self, cog, key):
+        item = ITEMS[key]
+        super().__init__(title=f"{item['name']} — {vnd(item['price'])}"[:45])
+        self.cog, self.key = cog, key
+        self.who = TextInput(label="ID hoặc @mention người bị chọn", max_length=40,
+                             placeholder=f"Bấm Gửi = trừ {item['price']:,} Vàng")
+        self.add_item(self.who)
 
-    @discord.ui.select(cls=UserSelect, placeholder="👤 Chọn người bị tác động...", min_values=1, max_values=1)
-    async def pick(self, it: discord.Interaction, select: UserSelect):
-        if it.user.id != self.uid:
-            return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
-        v = select.values[0]
-        self.target = (it.guild.get_member(v.id) if it.guild else None) or v
-        self.confirm.disabled = False
-        item = ITEMS[self.key]
-        await it.response.edit_message(
-            content=f"Bạn chọn **{self.target.display_name}** cho **{item['name']}**. "
-                    f"Xác nhận sẽ trừ **{item['price']:,}** Vàng.", view=self)
-
-    @discord.ui.button(label="Xác nhận mua", style=discord.ButtonStyle.danger, emoji="💸", disabled=True)
-    async def confirm(self, it: discord.Interaction, _b):
-        if it.user.id != self.uid:
-            return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
-        self.stop()
-        await it.response.defer()
-        o, err = await self.cog.purchase(it, self.key, target=self.target)
+    async def on_submit(self, it: discord.Interaction):
+        m = re.search(r"\d{15,20}", str(self.who.value))
+        t = it.guild.get_member(int(m.group())) if m and it.guild else None
+        if t is None:
+            return await it.response.send_message("❌ Không thấy người này trong server.", ephemeral=True)
+        await it.response.defer(ephemeral=True)
+        o, err = await self.cog.purchase(it, self.key, target=t)
         if err:
-            return await it.edit_original_response(content=err, embed=None, view=None)
-        await it.edit_original_response(content="✅ **Đã áp dụng ngay!**", embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), view=None)
+            return await it.followup.send(err, ephemeral=True)
+        await it.followup.send("✅ **Đã áp dụng ngay!**", embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), ephemeral=True)
+
+
+if UserSelect is not None:
+    class TargetView(View):
+        """Món tác động: chọn người rồi bấm Xác nhận (món đắt, tránh bấm nhầm)."""
+
+        def __init__(self, cog, key, uid):
+            super().__init__(timeout=120)
+            self.cog, self.key, self.uid, self.target = cog, key, uid, None
+
+        @discord.ui.select(cls=UserSelect, placeholder="👤 Chọn người bị tác động...", min_values=1, max_values=1)
+        async def pick(self, it: discord.Interaction, select: UserSelect):
+            if it.user.id != self.uid:
+                return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
+            v = select.values[0]
+            self.target = (it.guild.get_member(v.id) if it.guild else None) or v
+            self.confirm.disabled = False
+            item = ITEMS[self.key]
+            await it.response.edit_message(
+                content=f"Bạn chọn **{self.target.display_name}** cho **{item['name']}**. "
+                        f"Xác nhận sẽ trừ **{item['price']:,}** Vàng.", view=self)
+
+        @discord.ui.button(label="Xác nhận mua", style=discord.ButtonStyle.danger, emoji="💸", disabled=True)
+        async def confirm(self, it: discord.Interaction, _b):
+            if it.user.id != self.uid:
+                return await it.response.send_message("⛔ Menu này không phải của bạn.", ephemeral=True)
+            self.stop()
+            await it.response.defer()
+            o, err = await self.cog.purchase(it, self.key, target=self.target)
+            if err:
+                return await it.edit_original_response(content=err, embed=None, view=None)
+            await it.edit_original_response(content="✅ **Đã áp dụng ngay!**", embed=receipt_embed(o, "🧾 MUA THÀNH CÔNG"), view=None)
 
 
 class ItemSelect(Select):
@@ -188,6 +214,8 @@ class ItemSelect(Select):
             return await it.response.send_message("🚫 Bạn đang bị cấm dùng bot.", ephemeral=True)
         if item["kind"] == "order":
             return await it.response.send_modal(OrderModal(self.cog, key))
+        if UserSelect is None:
+            return await it.response.send_modal(TargetModal(self.cog, key))
         u = self.cog.bot.get_profile(it.user.id)
         await it.response.send_message(
             f"**{item['name']}** — {item['price']:,} Vàng (ví bạn: {u['money']:,}).\nChọn người rồi bấm xác nhận:",
@@ -358,4 +386,8 @@ class Shop(commands.Cog):
 
 
 async def setup(bot):
-    await bot.add_cog(Shop(bot))
+    cog = Shop(bot)
+    for c in cog.get_commands():  # alias trùng lệnh của module khác sẽ làm cả cog không nạp được → bỏ alias trùng
+        c.aliases = [a for a in c.aliases if a not in bot.all_commands]
+    await bot.add_cog(cog)
+    print(f"✅ shop: đã nạp {len(ITEMS)} món • lệnh !cuahang !check !logshop (UserSelect: {'có' if UserSelect else 'không, dùng ô nhập ID'})")
