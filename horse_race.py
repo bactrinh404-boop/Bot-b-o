@@ -4,11 +4,12 @@ horse_race.py — Đua Ngựa cá độ (extension mới)
 Lệnh:
   !duangua   (alias: !horse, !dua)  — Mở một cuộc đua 6 ngựa, cả kênh vào cược bằng menu.
                                        Ngựa thắng: người cược trúng nhận tiền cược x tỉ lệ ăn. Cược trượt mất tiền cược.
+  Sảnh cược mở 1 GIỜ (chủ bấm "Chạy ngay" để chạy sớm). Không chiếm kênh: game khác vẫn chơi song song.
   Người thường mở được 1 cuộc / 2 giờ. Admin mở liên tục, không giới hạn.
   !huy huỷ cuộc đua khi đang cược (hoàn tiền toàn bộ).
 
 Mỗi cuộc đua 6 ngựa ngẫu nhiên từ 8 con, mỗi con một đặc điểm (nước rút, xuất phát nhanh, bền bỉ, thất thường...).
-Tỉ lệ ăn tính từ xác suất thắng THẬT (mô phỏng 1500 cuộc) trừ 10% lợi nhà cái → ngựa mạnh ăn ít, ngựa yếu ăn nhiều.
+Tỉ lệ ăn tính từ xác suất thắng THẬT (mô phỏng 1500 cuộc) trừ 20% lợi nhà cái → ngựa mạnh ăn ít, ngựa yếu ăn nhiều.
 """
 import asyncio
 import random
@@ -23,14 +24,14 @@ from game_hub import wait_or_cancel
 from game_images import HAS_PIL, to_file
 from xidach_game import parse_bet
 
-BET_SECONDS = 45
+BET_SECONDS = 3600               # sảnh cược tồn tại 1 giờ
 CREATE_COOLDOWN = 2 * 3600       # người thường: 1 cuộc / 2 giờ
-MIN_BET, MAX_TOTAL = 10_000, 10_000_000   # mỗi người cược tối đa 10M / cuộc
-HOUSE_EDGE = 0.90                # tỉ lệ ăn = 0.90 / xác suất thắng
-ODDS_MIN, ODDS_MAX = 1.3, 20.0
+MIN_BET, MAX_TOTAL = 10_000, 100_000_000  # mỗi người cược tối đa 100M / cuộc
+HOUSE_EDGE = 0.80                # tỉ lệ ăn = 0.80 / xác suất thắng (nhà cái lấy 20% → bớt lạm phát)
+ODDS_MIN, ODDS_MAX = 1.2, 6.0
 FINISH = 100.0
 SIM_COUNT = 1500
-RACE_FRAMES = 6                  # số ảnh chiếu diễn biến cuộc đua
+RACE_FRAMES = 8                  # số ảnh chiếu diễn biến cuộc đua
 
 POOL = [
     ("Sấm Chớp", (231, 76, 60)), ("Bão Tuyết", (52, 152, 219)), ("Lục Phong", (46, 204, 113)),
@@ -120,8 +121,8 @@ class Race:
                  for i, h in enumerate(self.horses)]
         e = discord.Embed(title="🏇 ĐUA NGỰA — MỞ CỬA CÁ ĐỘ", color=0xe67e22, description=(
             f"👑 Chủ trường đua: {self.host.mention}\n"
-            f"⏳ Khoá cược <t:{self.end_ts}:R>"
-            f" • Cược **{MIN_BET:,}–{MAX_TOTAL:,}** Vàng/người\n\n" + "\n".join(lines)))
+            f"⏳ Khoá cược <t:{self.end_ts}:R> (hoặc khi chủ bấm Chạy ngay)\n"
+            f"💵 Cược **{MIN_BET:,}–{MAX_TOTAL:,}** Vàng/người • Vẫn chơi được game khác trong lúc chờ\n\n" + "\n".join(lines)))
         e.add_field(name="💰 Quỹ cược", inline=True,
                     value=f"**{sum(self.pools()):,}** Vàng • **{len(self.bets)}** người")
         e.set_footer(text="Chọn ngựa ở menu → nhập số tiền. Ngựa thắng: tiền x tỉ lệ ăn. Ngựa thua: mất cược.")
@@ -242,8 +243,9 @@ class HorseRaceCog(commands.Cog):
         is_admin = ctx.author.id in bot.admin_ids
         u = bot.get_profile(ctx.author.id)
         u["name"] = ctx.author.name
-        if ctx.channel.id in bot.active_games:
-            return await ctx.send("⚠️ Kênh này đang có một trò chơi khác diễn ra!")
+        key = f"horse{ctx.channel.id}"  # khoá riêng → không đụng game khác
+        if bot.hub.get(key):
+            return await ctx.send("⚠️ Kênh này đang có một cuộc đua ngựa rồi — vào cược đi!")
         left = u.get("horse_next", 0) - time.time()
         if not is_admin and left > 0:
             return await ctx.send(f"⏳ Bạn vừa mở đua ngựa rồi. Mở lại được sau <t:{int(time.time() + left)}:R> "
@@ -252,8 +254,6 @@ class HorseRaceCog(commands.Cog):
             u["horse_next"] = time.time() + CREATE_COOLDOWN
             bot.save_local()
 
-        bot.active_games.add(ctx.channel.id)
-        key = f"ch{ctx.channel.id}"
         race = None
         try:
             horses = make_horses(random)
@@ -275,7 +275,7 @@ class HorseRaceCog(commands.Cog):
                 race.message = await ctx.send(embed=e, view=view)
 
             while time.time() < race.end_ts and not race.start_event.is_set():
-                res = await wait_or_cancel(session, race.start_event, min(5, max(0.5, race.end_ts - time.time())))
+                res = await wait_or_cancel(session, race.start_event, min(8, max(0.5, race.end_ts - time.time())))
                 if res == "cancel":
                     return
                 if race.dirty:
@@ -294,7 +294,6 @@ class HorseRaceCog(commands.Cog):
             race.phase = "run"
             await _run_race(race, session)
         finally:
-            bot.active_games.discard(ctx.channel.id)
             bot.hub.unregister(key)
             if race and race.phase == "run":
                 race.phase = "done"
@@ -319,7 +318,7 @@ async def _run_race(race, session):
         e = discord.Embed(title="🏇 ĐUA NGỰA — ĐANG DIỄN RA" if not final else "🏆 KẾT QUẢ ĐUA NGỰA", color=0xe67e22)
         await _show(race, e, img, "dua_ngua.png")
         if not final:
-            await asyncio.sleep(2.2)
+            await asyncio.sleep(2.0)
 
     # ---- trả thưởng ----
     if session.cancelled or race.refunded:
