@@ -28,8 +28,8 @@ from xidach_game import parse_bet
 BET_SECONDS = 3600               # sảnh cược tồn tại 1 giờ
 CREATE_COOLDOWN = 2 * 3600       # người thường: 1 cuộc / 2 giờ
 MIN_BET, MAX_TOTAL = 10_000, 100_000_000  # mỗi người cược tối đa 100M / cuộc
-HOUSE_EDGE = 0.80                # tỉ lệ ăn = 0.80 / xác suất thắng (nhà cái lấy 20% → bớt lạm phát)
-ODDS_MIN, ODDS_MAX = 1.2, 6.0
+HOUSE_EDGE = 0.65                # tỉ lệ ăn = 0.65 / xác suất thắng (nhà cái lấy 35% → chống lạm phát)
+ODDS_MIN, ODDS_MAX = 1.1, 4.0
 HOST_CUT = 0.05                  # chủ trường đua (nhà cái) hưởng 5% tổng tiền cược THUA
 FINISH = 100.0
 SIM_COUNT = 1500
