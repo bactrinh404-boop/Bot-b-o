@@ -12,7 +12,8 @@ from game_hub import IDLE_TIMEOUT, wait_or_cancel
 from game_images import HAS_PIL, heist_status_image, heist_result_image, text_file, to_file
 
 HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng", "DRIVER": "Quái Xế",
-               "THIEF": "Siêu Trộm", "DISGUISE": "Ngụy Trang", "MEDIC": "Bác Sĩ", "BOSS": "Ông Trùm"}
+               "THIEF": "Siêu Trộm", "DISGUISE": "Ngụy Trang", "MEDIC": "Bác Sĩ", "BOSS": "Ông Trùm",
+               "SNIPER": "Xạ Thủ", "ENGINEER": "Kỹ Sư", "NEGOTIATOR": "Đàm Phán", "GHOST": "Bóng Ma"}
 
 # ==========================================
 # CẤU HÌNH ĐỘ KHÓ (đọc từ heist_config.json)
@@ -100,50 +101,59 @@ HEIST_TARGETS = {
         "name": "🏦 Ngân Hàng Trung Ương Quốc Gia",
         "stars": "⭐⭐ (Trung Bình)",
         "base_loot": 1200000,
-        "alert_mult": 1.0,
-        "dmg_mult": 1.0,
+        "alert_mult": 1.05,
+        "dmg_mult": 1.05,
         "desc": "Hệ thống laser tiêu chuẩn & két sắt thủy lực. Thích hợp để khởi động băng cướp."
     },
     "museum": {
         "name": "💎 Bảo Tàng Kim Cương Hoàng Gia",
         "stars": "⭐⭐⭐ (Khó)",
         "base_loot": 1800000,
-        "alert_mult": 1.2,
-        "dmg_mult": 0.9,
+        "alert_mult": 1.25,
+        "dmg_mult": 0.95,
         "desc": "Cảm biến nhiệt dày đặc! Báo động tăng nhanh nhưng kho báu cực kỳ giá trị."
     },
     "casino": {
         "name": "🎰 Siêu Sòng Bạc Tỷ Phú Macau",
         "stars": "⭐⭐⭐⭐ (Rất Khó)",
         "base_loot": 2500000,
-        "alert_mult": 1.15,
-        "dmg_mult": 1.25,
+        "alert_mult": 1.2,
+        "dmg_mult": 1.3,
         "desc": "Vệ sĩ vũ trang hạng nặng tuần tra khắp sảnh VIP và hầm tiền."
     },
     "train": {
         "name": "🚂 Chuyến Tàu Chở Vàng Xuyên Lục Địa",
         "stars": "⭐⭐⭐⭐ (Rất Khó)",
         "base_loot": 3000000,
-        "alert_mult": 1.25,
-        "dmg_mult": 1.2,
+        "alert_mult": 1.3,
+        "dmg_mult": 1.25,
         "desc": "Đột kích trên đường ray tốc độ cao! Yêu cầu chất nổ và tay lái thượng hạng."
     },
     "fortknox": {
         "name": "🏛️ Kho Dự Trữ Vàng Liên Bang (Fort Knox)",
         "stars": "⭐⭐⭐⭐⭐ (Cực Hạn)",
         "base_loot": 4200000,
-        "alert_mult": 1.35,
-        "dmg_mult": 1.4,
+        "alert_mult": 1.4,
+        "dmg_mult": 1.45,
         "desc": "Pháo đài bất khả xâm phạm được đặc nhiệm SWAT canh giữ 24/7. Phần thưởng khổng lồ!"
     },
     "swissvault": {
         "name": "🌐 Ngân Hàng Ngầm Thụy Sĩ — Hầm Đen",
         "stars": "⭐⭐⭐⭐⭐⭐ (Huyền Thoại)",
-        "base_loot": 6500000,
-        "alert_mult": 1.5,
-        "dmg_mult": 1.6,
+        "base_loot": 7500000,
+        "alert_mult": 1.55,
+        "dmg_mult": 1.65,
         "min_crew": 3,
-        "desc": "Hầm đen của giới tỷ phú: AI giám sát, cửa sinh trắc học, lính đánh thuê tuần tra. Cần tối thiểu 3 thành viên — thưởng lớn nhất game!"
+        "desc": "Hầm đen của giới tỷ phú: AI giám sát, cửa sinh trắc học, lính đánh thuê tuần tra. Cần tối thiểu 3 thành viên — thưởng cực lớn!"
+    },
+    "orbital": {
+        "name": "🛰️ Ngân Hàng Quỹ Đạo — Hầm Thiên Hà",
+        "stars": "⭐⭐⭐⭐⭐⭐⭐ (Thần Thoại)",
+        "base_loot": 11000000,
+        "alert_mult": 1.7,
+        "dmg_mult": 1.8,
+        "min_crew": 4,
+        "desc": "Hầm vàng trên trạm vũ trụ: laser vệ tinh, drone tự động, biệt đội đặc nhiệm quỹ đạo. Cần tối thiểu 4 thành viên — phần thưởng cao nhất game!"
     }
 }
 
@@ -211,6 +221,38 @@ HEIST_ROLES = {
         "skill_name": "⚡ Kế Hoạch Dự Phòng B",
         "skill_desc": "Xoay chuyển cục diện: hồi +20 HP, giảm -20% Báo động & cộng +250,000 Vàng!",
         "code": "BOSS"
+    },
+    "SNIPER": {
+        "name": "🎯 Xạ Thủ Bắn Tỉa",
+        "emoji": "🎯",
+        "passive": "Giảm 15% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Bắn Tỉa Đèn Pha",
+        "skill_desc": "Hạ gục đèn pha & lính canh: **-15% Báo động** và **+12 HP**!",
+        "code": "SNIPER", "pas": {"dmg": 0.85}, "fx": {"alert": -15, "hp": 12}
+    },
+    "ENGINEER": {
+        "name": "🔧 Kỹ Sư Điện Tử",
+        "emoji": "🔧",
+        "passive": "Giảm 10% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Quá Tải Lưới Điện",
+        "skill_desc": "Cắt điện cả khu: **-35% Báo động** và lấy thêm **+120,000 Vàng** từ két điện tử!",
+        "code": "ENGINEER", "pas": {"alert": 0.90}, "fx": {"alert": -35, "loot": 120000}
+    },
+    "NEGOTIATOR": {
+        "name": "🗣️ Kẻ Đàm Phán",
+        "emoji": "🗣️",
+        "passive": "Tăng +10% tiền vơ vét được mỗi chặng nhờ thương lượng.",
+        "skill_name": "⚡ Đổi Chác Con Tin",
+        "skill_desc": "Câu giờ với cảnh sát: **-20% Báo động**, **+10 HP** và **+200,000 Vàng**!",
+        "code": "NEGOTIATOR", "pas": {"loot": 0.10}, "fx": {"alert": -20, "hp": 10, "loot": 200000}
+    },
+    "GHOST": {
+        "name": "🕶️ Bóng Ma Hầm Tối",
+        "emoji": "🕶️",
+        "passive": "Giảm 5% mức tăng Báo động và 5% sát thương cho cả đội.",
+        "skill_name": "⚡ Lẻn Vào Hầm Cấm",
+        "skill_desc": "Cuỗm kho báu cấm **+500,000 Vàng** nhưng kinh động bảo vệ (**+10% Báo động**)!",
+        "code": "GHOST", "pas": {"alert": 0.95, "dmg": 0.95}, "fx": {"loot": 500000, "alert": 10}
     }
 }
 
@@ -276,6 +318,11 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
     dmg_reduction = 0.70 if "GUNNER" in roles_present else 1.0
     if "DRIVER" in roles_present and idx == 5:
         dmg_reduction *= 0.75
+    for rc in roles_present:  # bị động khai báo trong HEIST_ROLES[rc]["pas"]
+        pas = HEIST_ROLES[rc].get("pas", {})
+        alert_reduction *= pas.get("alert", 1.0)
+        dmg_reduction *= pas.get("dmg", 1.0)
+    loot_pct = sum(HEIST_ROLES[rc].get("pas", {}).get("loot", 0) for rc in roles_present)
 
     for p in players.values():
         ch = p["choice"]
@@ -314,6 +361,12 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
                 alert_delta -= 20
                 loot_gain += 250000
                 stage_logs.append(f"🎩 **{p['name']}** triển khai **Kế Hoạch Dự Phòng B**: **+20 HP**, **-20% Báo động** & **+250,000 Vàng**!")
+            else:  # vai trò mới: hiệu ứng nằm trong HEIST_ROLES[...]["fx"]
+                fx = r["fx"]
+                alert_delta += fx.get("alert", 0)
+                hp_delta += fx.get("hp", 0)
+                loot_gain += fx.get("loot", 0)
+                stage_logs.append(f"{r['emoji']} **{p['name']}** tung **{r['skill_name']}**: {r['skill_desc']}")
 
         elif ch == "STEALTH":
             g = rng.randint(90000, 160000)
@@ -347,6 +400,10 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
         bonus_thief = int(loot_gain * 0.20)
         loot_gain += bonus_thief
         stage_logs.append(f"🥷 *Bị động Siêu Trộm:* Vơ vét thêm cổ vật trị giá **+{bonus_thief:,} Vàng**!")
+    if loot_pct and loot_gain > 0:
+        bonus_loot = int(loot_gain * loot_pct)
+        loot_gain += bonus_loot
+        stage_logs.append(f"🗣️ *Bị động Đàm Phán:* Mặc cả thêm **+{bonus_loot:,} Vàng**!")
     if "MEDIC" in roles_present:
         hp_delta += 8
         stage_logs.append("🩺 *Bị động Bác Sĩ:* Sơ cứu cuối chặng hồi **+8 HP**!")
@@ -889,7 +946,7 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
         max_hp = max(30, 100 + (25 if "KEVLAR" in gears_used else 0) + diff["max_hp_bonus"])
         hp = max_hp
         alert = max(0, 10 + diff["start_alert"] - (15 if "JAMMER" in gears_used else 0))
-        loot = int(target["base_loot"] * (0.4 + 0.12 * len(players)))
+        loot = int(target["base_loot"] * (0.27 + 0.25 * len(players)))
         if "DRILL" in gears_used:
             loot = int(loot * 1.25)
 
@@ -1169,13 +1226,15 @@ def build_heist_guide_embed():
         description="Gõ `!cuopnganhang` (hoặc `!heist`, `!cuop`) để mở sảnh chờ từ **1–8 người**.",
         color=0xe67e22
     )
-    roles_txt = "\n".join([f"• **{v['name']}**: {v['passive']} | *{v['skill_name']}*" for v in HEIST_ROLES.values()])
+    role_lines = [f"• **{v['name']}**: {v['passive']} | *{v['skill_name']}*" for v in HEIST_ROLES.values()]
+    half = (len(role_lines) + 1) // 2
     targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`" for v in HEIST_TARGETS.values()])
     diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
                          for v in CFG["difficulties"].values())
     embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
-    embed.add_field(name="🎯 6 Mục Tiêu Đột Nhập", value=targets_txt, inline=False)
-    embed.add_field(name="🎭 8 Nhân Vật Chuyên Biệt", value=roles_txt, inline=False)
+    embed.add_field(name=f"🎯 {len(HEIST_TARGETS)} Mục Tiêu Đột Nhập", value=targets_txt[:1024], inline=False)
+    embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật Chuyên Biệt (1/2)", value="\n".join(role_lines[:half])[:1024], inline=False)
+    embed.add_field(name="🎭 Nhân Vật Chuyên Biệt (2/2)", value="\n".join(role_lines[half:])[:1024], inline=False)
     return embed
 
 class HeistCog(commands.Cog):
