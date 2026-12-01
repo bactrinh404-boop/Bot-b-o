@@ -92,17 +92,16 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🏇 **Đua ngựa — sự kiện bất ngờ**
-Giữa cuộc đua có thể nổ ra sự kiện ngẫu nhiên:
-• 💉 Ngựa chơi đá bị phát hiện → bị loại
-• ⛈️ Bão sét, 🌪️ lốc xoáy, 🔥 nắng nóng → ngựa hoảng loạn, say nắng, bỏ đua
-• 🌫️ Sương mù dày đặc → ngựa lạc đường
-• 🕵️ Trọng tài bị mua chuộc → ngựa khác bất ngờ về nhất
-• ☢️ Bom nguyên tử → cả đàn ngựa bay màu, không ai về đích, cược thua hết
-🐧 Tóm lại: nhà cái không bao giờ lỗ.
+UPDATE_NOTES = """🏦 **Cướp Ngân Hàng — nhân vật & công cụ mới**
+🎭 **10 nhân vật mới** (tổng 22)
+• Miễn phí: 🔑 Thợ Khóa, 🔭 Trinh Sát
+• Mở khóa **vĩnh viễn** bằng Vàng (bấm 🔓 **Mở Khóa Nhân Vật** ở sảnh chờ):
+🧪 Nhà Hóa Học **50M** • 🪖 Lính Đánh Thuê **80M** • 🗡️ Sát Thủ **120M** • 📜 Thợ Làm Giả **180M** • 🛸 Phi Công Drone **250M** • 🧠 Chiến Thuật Gia **350M** • 🌑 Vua Bóng Tối **500M** • 👑 Huyền Thoại Tội Phạm **800M**
 
-🛒 **Cửa hàng**
-• Gradient vĩnh viễn tăng giá: 10 tỷ → **12 tỷ**"""
+🎒 **15 công cụ** (thêm 10 loại mới) — giá tăng mạnh: từ **5M** đến **200M**
+• Mới: 🧰 Hộp Cứu Thương, ⚡ EMP, 💨 Lựu Đạn Khói, 🥽 Kính Nhìn Đêm, 🦾 Giáp Cơ Khí, 🔥 Nhiệt Nhôm, 👻 Áo Tàng Hình, 🚚 Xe Bọc Thép, 🛰️ Vệ Tinh, 🚀 Phi Cơ Riêng
+
+📖 Gõ `!nhanvatcuop` để xem danh sách nhân vật."""
 
 PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
 _DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
