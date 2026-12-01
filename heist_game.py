@@ -13,7 +13,10 @@ from game_images import HAS_PIL, heist_status_image, heist_result_image, text_fi
 
 HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng", "DRIVER": "Quái Xế",
                "THIEF": "Siêu Trộm", "DISGUISE": "Ngụy Trang", "MEDIC": "Bác Sĩ", "BOSS": "Ông Trùm",
-               "SNIPER": "Xạ Thủ", "ENGINEER": "Kỹ Sư", "NEGOTIATOR": "Đàm Phán", "GHOST": "Bóng Ma"}
+               "SNIPER": "Xạ Thủ", "ENGINEER": "Kỹ Sư", "NEGOTIATOR": "Đàm Phán", "GHOST": "Bóng Ma",
+               "LOCKPICK": "Thợ Khóa", "SCOUT": "Trinh Sát", "CHEMIST": "Hóa Học", "MERC": "Đánh Thuê",
+               "ASSASSIN": "Sát Thủ", "FORGER": "Làm Giả", "DRONE": "Drone", "TACTICIAN": "Chiến Thuật",
+               "SHADOW": "Vua Bóng Tối", "KINGPIN": "Huyền Thoại"}
 
 # ==========================================
 # CẤU HÌNH ĐỘ KHÓ (đọc từ heist_config.json)
@@ -253,35 +256,122 @@ HEIST_ROLES = {
         "skill_name": "⚡ Lẻn Vào Hầm Cấm",
         "skill_desc": "Cuỗm kho báu cấm **+500,000 Vàng** nhưng kinh động bảo vệ (**+10% Báo động**)!",
         "code": "GHOST", "pas": {"alert": 0.95, "dmg": 0.95}, "fx": {"loot": 500000, "alert": 10}
+    },
+    # --- Nhân vật mới: có "price" = phải mở khóa vĩnh viễn bằng Vàng (nút 🔓 ở sảnh); không có = miễn phí ---
+    "LOCKPICK": {
+        "name": "🔑 Thợ Khóa Thiên Tài", "emoji": "🔑",
+        "passive": "Giảm 5% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Mở Khóa Trong 3 Giây",
+        "skill_desc": "Mở két phụ êm ru: **-15% Báo động** và **+150,000 Vàng**!",
+        "code": "LOCKPICK", "pas": {"alert": 0.95}, "fx": {"alert": -15, "loot": 150000}
+    },
+    "SCOUT": {
+        "name": "🔭 Trinh Sát Viên", "emoji": "🔭",
+        "passive": "Giảm 7% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Dò Đường An Toàn",
+        "skill_desc": "Vạch lối tránh camera: **-20% Báo động** và **+8 HP**!",
+        "code": "SCOUT", "pas": {"dmg": 0.93}, "fx": {"alert": -20, "hp": 8}
+    },
+    "CHEMIST": {
+        "name": "🧪 Nhà Hóa Học Điên", "emoji": "🧪", "price": 50_000_000,
+        "passive": "Tăng +12% tiền vơ vét được mỗi chặng.",
+        "skill_name": "⚡ Bom Khí Gây Mê",
+        "skill_desc": "Hạ gục lính canh: **+25 HP** và **+300,000 Vàng**!",
+        "code": "CHEMIST", "pas": {"loot": 0.12}, "fx": {"hp": 25, "loot": 300000}
+    },
+    "MERC": {
+        "name": "🪖 Lính Đánh Thuê", "emoji": "🪖", "price": 80_000_000,
+        "passive": "Giảm 20% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Lá Chắn Sống",
+        "skill_desc": "Che chắn đồng đội: **+20 HP**, **-10% Báo động** và **+250,000 Vàng**!",
+        "code": "MERC", "pas": {"dmg": 0.80}, "fx": {"hp": 20, "alert": -10, "loot": 250000}
+    },
+    "ASSASSIN": {
+        "name": "🗡️ Sát Thủ Im Lặng", "emoji": "🗡️", "price": 120_000_000,
+        "passive": "Giảm 12% mức tăng Báo động và 8% sát thương cho cả đội.",
+        "skill_name": "⚡ Nhát Dao Câm Lặng",
+        "skill_desc": "Xử lý đội tuần tra không tiếng động: **-30% Báo động** và **+400,000 Vàng**!",
+        "code": "ASSASSIN", "pas": {"alert": 0.88, "dmg": 0.92}, "fx": {"alert": -30, "loot": 400000}
+    },
+    "FORGER": {
+        "name": "📜 Thợ Làm Giả Hoàn Hảo", "emoji": "📜", "price": 180_000_000,
+        "passive": "Tăng +15% tiền vơ vét và giảm 7% mức tăng Báo động cho cả đội.",
+        "skill_name": "⚡ Hộ Chiếu Ngoại Giao",
+        "skill_desc": "Qua mặt mọi chốt kiểm soát: **-25% Báo động** và **+600,000 Vàng**!",
+        "code": "FORGER", "pas": {"loot": 0.15, "alert": 0.93}, "fx": {"alert": -25, "loot": 600000}
+    },
+    "DRONE": {
+        "name": "🛸 Phi Công Drone", "emoji": "🛸", "price": 250_000_000,
+        "passive": "Giảm 15% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Bầy Drone Gây Nhiễu",
+        "skill_desc": "Làm mù camera cả khu: **-35% Báo động**, **+15 HP** và **+500,000 Vàng**!",
+        "code": "DRONE", "pas": {"alert": 0.85}, "fx": {"alert": -35, "hp": 15, "loot": 500000}
+    },
+    "TACTICIAN": {
+        "name": "🧠 Chiến Thuật Gia", "emoji": "🧠", "price": 350_000_000,
+        "passive": "Giảm 15% mức tăng Báo động, giảm 15% sát thương, +10% tiền vơ vét.",
+        "skill_name": "⚡ Kế Hoạch Hoàn Hảo",
+        "skill_desc": "Mọi thứ đi đúng kịch bản: **-35% Báo động**, **+20 HP** và **+600,000 Vàng**!",
+        "code": "TACTICIAN", "pas": {"alert": 0.85, "dmg": 0.85, "loot": 0.10}, "fx": {"alert": -35, "hp": 20, "loot": 600000}
+    },
+    "SHADOW": {
+        "name": "🌑 Vua Bóng Tối", "emoji": "🌑", "price": 500_000_000,
+        "passive": "Giảm 22% mức tăng Báo động, giảm 15% sát thương, +15% tiền vơ vét.",
+        "skill_name": "⚡ Màn Đêm Nuốt Chửng",
+        "skill_desc": "Cả đội biến mất khỏi radar: **-45% Báo động**, **+25 HP** và **+1,000,000 Vàng**!",
+        "code": "SHADOW", "pas": {"alert": 0.78, "dmg": 0.85, "loot": 0.15}, "fx": {"alert": -45, "hp": 25, "loot": 1000000}
+    },
+    "KINGPIN": {
+        "name": "👑 Huyền Thoại Tội Phạm", "emoji": "👑", "price": 800_000_000,
+        "passive": "Giảm 30% mức tăng Báo động, giảm 25% sát thương, +25% tiền vơ vét.",
+        "skill_name": "⚡ Đế Chế Ngầm",
+        "skill_desc": "Gọi viện binh từ thế giới ngầm: **-60% Báo động**, **+40 HP** và **+2,000,000 Vàng**!",
+        "code": "KINGPIN", "pas": {"alert": 0.70, "dmg": 0.75, "loot": 0.25}, "fx": {"alert": -60, "hp": 40, "loot": 2000000}
     }
 }
 
+
+def role_usable(profile, code):
+    """Nhân vật không có `price` ai cũng dùng được; có `price` thì phải nằm trong profile['heist_roles']."""
+    return not HEIST_ROLES[code].get("price") or code in (profile or {}).get("heist_roles", [])
+
+
+# Công cụ: "fx" khai báo hiệu ứng (mỗi loại chỉ tính 1 lần cho cả đội, dù nhiều người mang):
+#   start_alert (cộng vào Báo động đầu), max_hp (cộng), loot_pct (cộng % quỹ đầu), alert/dmg (nhân hệ số),
+#   stage_hp (HP mỗi chặng), last_loot / last_alert (chỉ chặng 5)
 HEIST_GEAR = {
-    "NONE": {
-        "name": "🚫 Không mang trang bị",
-        "cost": 0,
-        "desc": "Đi tay không, tiết kiệm chi phí."
-    },
-    "JAMMER": {
-        "name": "📡 Thiết Bị Phá Sóng",
-        "cost": 50000,
-        "desc": "Giảm -15% mức Báo động khởi đầu của phi vụ."
-    },
-    "KEVLAR": {
-        "name": "🦺 Áo Giáp Kevlar",
-        "cost": 60000,
-        "desc": "Tăng +25 HP tối đa cho cả băng cướp."
-    },
-    "DRILL": {
-        "name": "💎 Máy Khoan Kim Cương",
-        "cost": 80000,
-        "desc": "Tăng +25% tổng tiền cướp được từ két sắt."
-    },
-    "CHOPPER": {
-        "name": "🚁 Trực Thăng Đón Nóc Nhà",
-        "cost": 120000,
-        "desc": "Thưởng thêm +350,000 Vàng & giảm 15% Báo động chặng cuối!"
-    }
+    "NONE": {"name": "🚫 Không mang trang bị", "cost": 0, "desc": "Đi tay không, tiết kiệm chi phí."},
+    "JAMMER": {"name": "📡 Thiết Bị Phá Sóng", "cost": 5_000_000,
+               "desc": "Giảm -15% mức Báo động khởi đầu của phi vụ.", "fx": {"start_alert": -15}},
+    "KEVLAR": {"name": "🦺 Áo Giáp Kevlar", "cost": 8_000_000,
+               "desc": "Tăng +25 HP tối đa cho cả băng cướp.", "fx": {"max_hp": 25}},
+    "MEDKIT": {"name": "🧰 Hộp Cứu Thương Dã Chiến", "cost": 10_000_000,
+               "desc": "Hồi +5 HP cho cả đội sau mỗi chặng.", "fx": {"stage_hp": 5}},
+    "DRILL": {"name": "💎 Máy Khoan Kim Cương", "cost": 12_000_000,
+              "desc": "Tăng +25% tổng tiền cướp được từ két sắt.", "fx": {"loot_pct": 0.25}},
+    "EMP": {"name": "⚡ Bom Xung Điện EMP", "cost": 15_000_000,
+            "desc": "Giảm 10% mức tăng Báo động cho cả đội ở mọi chặng.", "fx": {"alert": 0.90}},
+    "SMOKE": {"name": "💨 Lựu Đạn Khói", "cost": 18_000_000,
+              "desc": "Giảm 10% sát thương HP cho cả đội ở mọi chặng.", "fx": {"dmg": 0.90}},
+    "CHOPPER": {"name": "🚁 Trực Thăng Đón Nóc Nhà", "cost": 20_000_000,
+                "desc": "Thưởng thêm +350,000 Vàng & giảm 15% Báo động chặng cuối!",
+                "fx": {"last_loot": 350000, "last_alert": -15}},
+    "NVG": {"name": "🥽 Kính Nhìn Đêm", "cost": 25_000_000,
+            "desc": "Giảm -10% Báo động khởi đầu và 5% mức tăng Báo động.", "fx": {"start_alert": -10, "alert": 0.95}},
+    "EXO": {"name": "🦾 Bộ Giáp Cơ Khí", "cost": 40_000_000,
+            "desc": "Tăng +45 HP tối đa và giảm 8% sát thương cho cả đội.", "fx": {"max_hp": 45, "dmg": 0.92}},
+    "THERMITE": {"name": "🔥 Thuốc Nổ Nhiệt Nhôm", "cost": 45_000_000,
+                 "desc": "Tăng +40% tổng tiền cướp được từ két sắt.", "fx": {"loot_pct": 0.40}},
+    "CLOAK": {"name": "👻 Áo Choàng Tàng Hình", "cost": 60_000_000,
+              "desc": "Giảm -25% Báo động khởi đầu và 12% mức tăng Báo động.", "fx": {"start_alert": -25, "alert": 0.88}},
+    "ARMORVAN": {"name": "🚚 Xe Bọc Thép Chở Vàng", "cost": 80_000_000,
+                 "desc": "Tăng +20% tiền két sắt và thêm +500,000 Vàng ở chặng cuối.",
+                 "fx": {"loot_pct": 0.20, "last_loot": 500000}},
+    "SATLINK": {"name": "🛰️ Liên Kết Vệ Tinh", "cost": 120_000_000,
+                "desc": "Giảm -20% Báo động khởi đầu và 15% mức tăng Báo động.", "fx": {"start_alert": -20, "alert": 0.85}},
+    "JET": {"name": "🚀 Phi Cơ Tẩu Thoát Riêng", "cost": 200_000_000,
+            "desc": "Thưởng thêm +1,200,000 Vàng & giảm 30% Báo động chặng cuối!",
+            "fx": {"last_loot": 1200000, "last_alert": -30}},
 }
 
 HEIST_STAGES = [
@@ -323,6 +413,10 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
         alert_reduction *= pas.get("alert", 1.0)
         dmg_reduction *= pas.get("dmg", 1.0)
     loot_pct = sum(HEIST_ROLES[rc].get("pas", {}).get("loot", 0) for rc in roles_present)
+    for gc in sorted(set(gears_used)):
+        gf = HEIST_GEAR[gc].get("fx", {})
+        alert_reduction *= gf.get("alert", 1.0)
+        dmg_reduction *= gf.get("dmg", 1.0)
 
     for p in players.values():
         ch = p["choice"]
@@ -407,10 +501,17 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
     if "MEDIC" in roles_present:
         hp_delta += 8
         stage_logs.append("🩺 *Bị động Bác Sĩ:* Sơ cứu cuối chặng hồi **+8 HP**!")
-    if "CHOPPER" in gears_used and idx == 5:
-        loot_gain += 350000
-        alert_delta -= 15
-        stage_logs.append("🚁 *Trang bị Trực Thăng:* Đón đội trên sân thượng (**+350,000 Vàng**, **-15% Báo động**)!")
+    for gc in sorted(set(gears_used)):
+        gf = HEIST_GEAR[gc].get("fx", {})
+        gl = gf.get("last_loot", 0) if idx == 5 else 0
+        ga = gf.get("last_alert", 0) if idx == 5 else 0
+        gh = gf.get("stage_hp", 0)
+        if gl or ga or gh:
+            loot_gain += gl
+            alert_delta += ga
+            hp_delta += gh
+            bits = ([f"**+{gl:,} Vàng**"] if gl else []) + ([f"**{ga:+d}% Báo động**"] if ga else []) + ([f"**+{gh} HP**"] if gh else [])
+            stage_logs.append(f"🎒 *Trang bị {HEIST_GEAR[gc]['name']}:* " + ", ".join(bits) + "!")
 
     # Áp dụng độ khó địa điểm + độ khó phi vụ
     if alert_delta > 0:
@@ -556,7 +657,7 @@ class RoleSelect(Select):
                 discord.SelectOption(
                     label=info["name"],
                     value=code,
-                    description=info["passive"][:95]
+                    description=((f"💎 {info['price'] // 1_000_000}M • " if info.get("price") else "") + info["passive"])[:100]
                 )
             )
         super().__init__(placeholder="🎭 Chọn chuyên môn của bạn trong băng cướp...", min_values=1, max_values=1, options=options, row=1)
@@ -572,6 +673,10 @@ class RoleSelect(Select):
         if choice == "RANDOM":
             self.lobby.players[uid]["preferred_role"] = None
             await interaction.response.send_message("🎲 Bạn đã chọn nhận vai trò **Ngẫu nhiên**.", ephemeral=True)
+        elif not role_usable(self.lobby.bot.get_profile(uid), choice):
+            r = HEIST_ROLES[choice]
+            return await interaction.response.send_message(
+                f"🔒 **{r['name']}** cần mở khóa vĩnh viễn: **{r['price']:,} Vàng**. Bấm nút **🔓 Mở Khóa Nhân Vật** bên dưới!", ephemeral=True)
         else:
             for pid, pdata in self.lobby.players.items():
                 if pid != uid and pdata.get("preferred_role") == choice:
@@ -620,6 +725,31 @@ class GearSelect(Select):
             ephemeral=True
         )
         await self.lobby.refresh_lobby(interaction)
+
+class UnlockSelect(Select):
+    def __init__(self, bot, codes):
+        self.bot = bot
+        options = [discord.SelectOption(label=HEIST_ROLES[c]["name"][:100], value=c,
+                                        description=f"{HEIST_ROLES[c]['price']:,} Vàng • {HEIST_ROLES[c]['skill_name']}"[:100])
+                   for c in codes]
+        super().__init__(placeholder="🔓 Chọn nhân vật muốn mở khóa vĩnh viễn...", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        code = self.values[0]
+        r = HEIST_ROLES[code]
+        u = self.bot.get_profile(interaction.user.id)
+        owned = u.setdefault("heist_roles", [])
+        if code in owned:
+            return await interaction.response.send_message("✅ Bạn đã sở hữu nhân vật này rồi!", ephemeral=True)
+        if u["money"] < r["price"]:
+            return await interaction.response.send_message(
+                f"❌ Cần **{r['price']:,} Vàng** để mở khóa **{r['name']}** (Hiện có: {u['money']:,}).", ephemeral=True)
+        u["money"] -= r["price"]  # không có await giữa kiểm tra và trừ tiền → không bị mua 2 lần
+        owned.append(code)
+        self.bot.save_local()
+        await interaction.response.edit_message(
+            content=f"🔓 Đã mở khóa vĩnh viễn **{r['name']}**! Còn lại **{u['money']:,} Vàng**. Chọn ở menu 🎭 trong sảnh nhé.", view=None)
+
 
 class HeistLobbyView(View):
     def __init__(self, bot, host, channel_id):
@@ -808,14 +938,26 @@ class HeistLobbyView(View):
                 p["role"] = pref
                 used_roles.add(pref)
 
-        avail_roles = [r for r in HEIST_ROLES.keys() if r not in used_roles]
-        random.shuffle(avail_roles)
-        for p in self.players.values():
+        for pid, p in self.players.items():
             if not p["role"]:
-                p["role"] = avail_roles.pop(0) if avail_roles else random.choice(list(HEIST_ROLES.keys()))
+                prof = None if p["is_ai"] else self.bot.get_profile(pid)
+                pool = [c for c in HEIST_ROLES if c not in used_roles and role_usable(prof, c)]
+                p["role"] = random.choice(pool or [c for c in HEIST_ROLES if role_usable(None, c)])
+                used_roles.add(p["role"])
 
         await interaction.response.edit_message(content="🚐 **XE TẢI ĐEN ĐÃ TỚI ĐIỂM TẬP KẾT! ĐANG PHÂN CÔNG VỊ TRÍ ĐỘT NHẬP...**", embed=None, view=None)
         await run_heist_game(self.bot, interaction.channel, self.players, self.target_code, self.diff_code)
+
+    @discord.ui.button(label="Mở Khóa Nhân Vật", style=discord.ButtonStyle.primary, emoji="🔓", row=4)
+    async def unlock_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        u = self.bot.get_profile(interaction.user.id)
+        locked = [c for c, r in HEIST_ROLES.items() if r.get("price") and c not in u.get("heist_roles", [])]
+        if not locked:
+            return await interaction.response.send_message("🏆 Bạn đã mở khóa toàn bộ nhân vật xịn!", ephemeral=True)
+        view = View(timeout=60)
+        view.add_item(UnlockSelect(self.bot, locked))
+        await interaction.response.send_message(
+            f"💰 Số dư: **{u['money']:,} Vàng**. Nhân vật mở khóa là **vĩnh viễn**, dùng ở mọi phi vụ.", view=view, ephemeral=True)
 
     @discord.ui.button(label="Sổ Tay Cướp", style=discord.ButtonStyle.primary, emoji="📖", row=4)
     async def guide_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -943,12 +1085,11 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
         diff = get_diff(diff_code)
         gears_used = [p["gear"] for p in players.values()]
 
-        max_hp = max(30, 100 + (25 if "KEVLAR" in gears_used else 0) + diff["max_hp_bonus"])
+        gfx = [HEIST_GEAR[g].get("fx", {}) for g in sorted(set(gears_used))]
+        max_hp = max(30, 100 + sum(f.get("max_hp", 0) for f in gfx) + diff["max_hp_bonus"])
         hp = max_hp
-        alert = max(0, 10 + diff["start_alert"] - (15 if "JAMMER" in gears_used else 0))
-        loot = int(target["base_loot"] * (0.27 + 0.25 * len(players)))
-        if "DRILL" in gears_used:
-            loot = int(loot * 1.25)
+        alert = max(0, 10 + diff["start_alert"] + sum(f.get("start_alert", 0) for f in gfx))
+        loot = int(target["base_loot"] * (0.27 + 0.25 * len(players)) * (1 + sum(f.get("loot_pct", 0) for f in gfx)))
 
         roles_present = {p["role"] for p in players.values()}
 
@@ -1226,15 +1367,22 @@ def build_heist_guide_embed():
         description="Gõ `!cuopnganhang` (hoặc `!heist`, `!cuop`) để mở sảnh chờ từ **1–8 người**.",
         color=0xe67e22
     )
-    role_lines = [f"• **{v['name']}**: {v['passive']} | *{v['skill_name']}*" for v in HEIST_ROLES.values()]
-    half = (len(role_lines) + 1) // 2
+    role_lines = [f"• **{v['name']}**" + (f" 💎{v['price'] // 1_000_000}M" if v.get("price") else "") + f" — *{v['skill_name']}*"
+                  for v in HEIST_ROLES.values()]
+    chunks, cur = [], ""
+    for ln in role_lines:
+        if len(cur) + len(ln) + 1 > 1000:
+            chunks.append(cur)
+            cur = ""
+        cur += ln + "\n"
+    chunks.append(cur)
     targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`" for v in HEIST_TARGETS.values()])
     diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
                          for v in CFG["difficulties"].values())
     embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
     embed.add_field(name=f"🎯 {len(HEIST_TARGETS)} Mục Tiêu Đột Nhập", value=targets_txt[:1024], inline=False)
-    embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật Chuyên Biệt (1/2)", value="\n".join(role_lines[:half])[:1024], inline=False)
-    embed.add_field(name="🎭 Nhân Vật Chuyên Biệt (2/2)", value="\n".join(role_lines[half:])[:1024], inline=False)
+    for i, c in enumerate(chunks, 1):
+        embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật ({i}/{len(chunks)}) • 💎 = mở khóa bằng Vàng", value=c, inline=False)
     return embed
 
 class HeistCog(commands.Cog):
