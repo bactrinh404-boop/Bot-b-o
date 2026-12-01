@@ -11,6 +11,8 @@ Lệnh:
 
 Mỗi cuộc đua 6 ngựa ngẫu nhiên từ 8 con, mỗi con một đặc điểm (nước rút, xuất phát nhanh, bền bỉ, thất thường...).
 Tỉ lệ ăn tính từ xác suất thắng THẬT (mô phỏng 1500 cuộc) trừ 20% lợi nhà cái → ngựa mạnh ăn ít, ngựa yếu ăn nhiều.
+Sự kiện bất ngờ giữa cuộc đua (thời tiết cực đoan, chơi đá bị loại, mua chuộc trọng tài, bom nguyên tử...): xem EVENTS.
+Nhà cái không bao giờ lỗ: kết quả tự nhiên mà trả thưởng > quỹ cược thì bị ép xảy ra sự kiện (tắt bằng HOUSE_NEVER_LOSES).
 """
 import asyncio
 import random
@@ -34,6 +36,8 @@ HOST_CUT = 0.05                  # chủ trường đua (nhà cái) hưởng 5% 
 FINISH = 100.0
 SIM_COUNT = 1500
 RACE_FRAMES = 8                  # số ảnh chiếu diễn biến cuộc đua
+EVENT_CHANCE = 0.25              # xác suất có sự kiện bất ngờ (chưa tính các lần bị ép để nhà cái khỏi lỗ)
+HOUSE_NEVER_LOSES = True         # True: kết quả làm nhà cái lỗ → ép sự kiện; False: chỉ còn sự kiện ngẫu nhiên
 
 POOL = [
     ("Sấm Chớp", (231, 76, 60)), ("Bão Tuyết", (52, 152, 219)), ("Lục Phong", (46, 204, 113)),
@@ -48,6 +52,17 @@ TRAITS = {
     "Thất thường": ("Lúc bay lúc lết", 1.0, 1.0, 0.50),
     "Cân bằng": ("Không điểm yếu", 1.0, 1.0, 0.25),
 }
+# (tiêu đề, mô tả có {ten}, kiểu, số ngựa dính, trọng số)
+# "out": ngựa bị loại / bỏ đua / chết giữa đường (6 = cả đàn chết, không ai thắng) • "boost": ngựa được tăng tốc → hầu như về nhất
+EVENTS = (
+    ("💉 CHƠI ĐÁ", "{ten} bị phát hiện chơi đá giữa đường đua → bị loại!", "out", 1, 3),
+    ("⛈️ BÃO SÉT", "Thời tiết cực đoan! Sét đánh ầm ầm, {ten} hoảng loạn bỏ đua.", "out", 2, 3),
+    ("🌪️ LỐC XOÁY", "Lốc xoáy quét qua đường đua, cuốn bay {ten}.", "out", 3, 2),
+    ("🔥 NẮNG NÓNG 45°C", "{ten} say nắng, gục ngay giữa đường.", "out", 2, 3),
+    ("🌫️ SƯƠNG MÙ DÀY ĐẶC", "{ten} lạc hướng, chạy tuốt ra khỏi đường đua.", "out", 1, 3),
+    ("🕵️ TRỌNG TÀI BỊ MUA CHUỘC", "{ten} được tiêm 'thuốc bổ' bí ẩn, vọt lên như tên lửa!", "boost", 1, 4),
+    ("☢️ BOM NGUYÊN TỬ", "Một quả bom nguyên tử rơi xuống đường đua! Cả đàn ({ten}) bốc hơi, không ai về đích.", "out", 6, 1),
+)
 
 
 def make_horses(rng):
@@ -60,14 +75,18 @@ def make_horses(rng):
     return horses
 
 
-def simulate(horses, rng):
-    """Chạy 1 cuộc đua → danh sách vị trí theo từng nhịp. Dừng khi có ngựa chạm đích."""
+def simulate(horses, rng, out=None, boost=None):
+    """Chạy 1 cuộc đua → danh sách vị trí theo từng nhịp. Dừng khi có ngựa chạm đích (hoặc khi mọi ngựa đã dừng).
+    out {ngựa: điểm dừng}: ngựa dừng hẳn khi chạy tới điểm đó • boost {ngựa: hệ số}: nhân tốc độ."""
+    out, boost = out or {}, boost or {}
     pos = [0.0] * len(horses)
     frames = [list(pos)]
-    while max(pos) < FINISH:
+    while max(pos) < FINISH and any(i not in out or pos[i] < out[i] for i in range(len(pos))):
         for i, h in enumerate(horses):
+            if i in out and pos[i] >= out[i]:
+                continue
             bonus = h["a"] if pos[i] < FINISH / 2 else h["b"]
-            pos[i] += max(0.3, h["base"] * bonus * (1 + rng.gauss(0, h["sigma"])))
+            pos[i] += max(0.3, h["base"] * bonus * boost.get(i, 1) * (1 + rng.gauss(0, h["sigma"])))
         frames.append(list(pos))
     return frames
 
@@ -83,6 +102,45 @@ def estimate_odds(horses):
         p = max(w, 1) / SIM_COUNT
         odds.append(round(max(ODDS_MIN, min(ODDS_MAX, HOUSE_EDGE / p)), 1))
     return odds
+
+
+def winner(frames, out):
+    """Ngựa thắng = ngựa còn chạy dẫn đầu; None nếu chết/bị loại hết."""
+    last = frames[-1]
+    alive = [i for i in range(len(last)) if i not in out]
+    return max(alive, key=last.__getitem__) if alive else None
+
+
+def house_ok(race, win):
+    """Nhà cái không lỗ: tiền trả thưởng + phần chủ trường đua ≤ quỹ cược."""
+    if win is None:
+        return True
+    pools = race.pools()
+    total = sum(pools)
+    return pools[win] * race.odds[win] + HOST_CUT * (total - pools[win]) <= total
+
+
+def _play(race, ev, rng):
+    """Chạy lại cuộc đua với sự kiện ev → (frames, out, (tiêu đề, mô tả))."""
+    title, text, kind, k, _w = ev
+    ids = rng.sample(range(len(race.horses)), min(k, len(race.horses)))
+    out = {} if kind == "boost" else {i: rng.uniform(25, 75) for i in ids}
+    boost = {i: 1.7 for i in ids} if kind == "boost" else {}
+    names = ", ".join(f"**{race.horses[i]['name']}**" for i in ids)
+    return simulate(race.horses, rng, out, boost), out, (title, text.format(ten=names))
+
+
+def plan_race(race, rng=random):
+    """→ (frames, out, sự kiện | None). Có sự kiện ngẫu nhiên, hoặc bị ép khi kết quả tự nhiên làm nhà cái lỗ."""
+    frames = simulate(race.horses, rng)
+    if rng.random() >= EVENT_CHANCE and (not HOUSE_NEVER_LOSES or house_ok(race, winner(frames, {}))):
+        return frames, {}, None
+    tries = rng.choices(EVENTS, [e[4] for e in EVENTS], k=30) + [EVENTS[-1]]  # chốt hạ: bom nguyên tử, nhà luôn ăn
+    for ev in tries:
+        frames, out, text = _play(race, ev, rng)
+        if not HOUSE_NEVER_LOSES or house_ok(race, winner(frames, out)):
+            break
+    return frames, out, text
 
 
 class Race:
@@ -127,7 +185,7 @@ class Race:
             f"💵 Cược **{MIN_BET:,}–{MAX_TOTAL:,}** Vàng/người • Chủ trường đua hưởng **{HOST_CUT:.0%}** tiền thua\n\n" + "\n".join(lines)))
         e.add_field(name="💰 Quỹ cược", inline=True,
                     value=f"**{sum(self.pools()):,}** Vàng • **{len(self.bets)}** người")
-        e.set_footer(text="Chọn ngựa ở menu → nhập số tiền. Ngựa thắng: tiền x tỉ lệ ăn. Ngựa thua: mất cược.")
+        e.set_footer(text="Chọn ngựa ở menu → nhập số tiền. Ngựa thắng: tiền x tỉ lệ ăn. Ngựa thua: mất cược. Coi chừng sự kiện bất ngờ!")
         return e
 
     def lobby_image(self):
@@ -303,12 +361,13 @@ class HorseRaceCog(commands.Cog):
 
 async def _run_race(race, session):
     bot = race.bot
-    rng = random
-    frames = simulate(race.horses, rng)
+    frames, out, ev = plan_race(race)
     last = frames[-1]
-    order = sorted(range(len(last)), key=lambda i: -last[i])
-    win = order[0]
+    win = winner(frames, out)
+    wodds = race.odds[win] if win is not None else 0
+    order = sorted(range(len(last)), key=lambda i: (i in out, -last[i]))  # ngựa bị loại / chết xếp cuối
     pools = race.pools()
+    ev_text = f"**{ev[0]}**\n{ev[1]}" if ev else ""
 
     idxs = sorted({round(k * (len(frames) - 1) / RACE_FRAMES) for k in range(1, RACE_FRAMES + 1)})
     for n, fi in enumerate(idxs):
@@ -316,8 +375,10 @@ async def _run_race(race, session):
             return
         final = fi == len(frames) - 1
         img = await _draw(ei.race_image, race.horses, frames[fi], ranks=order if final else None, frame=n * 1.3,
-                          sub=f"quỹ {sum(pools):,}", footer="VỀ ĐÍCH!" if final else "Đang đua...")
-        e = discord.Embed(title="🏇 ĐUA NGỰA — ĐANG DIỄN RA" if not final else "🏆 KẾT QUẢ ĐUA NGỰA", color=0xe67e22)
+                          sub=f"quỹ {sum(pools):,}",
+                          footer=("VỀ ĐÍCH!" if win is not None else "KHÔNG AI VỀ ĐÍCH!") if final else "Đang đua...")
+        e = discord.Embed(title="🏇 ĐUA NGỰA — ĐANG DIỄN RA" if not final else "🏆 KẾT QUẢ ĐUA NGỰA", color=0xe67e22,
+                          description=ev_text if n * 2 >= len(idxs) else None)  # sự kiện nổ ra từ giữa cuộc đua
         await _show(race, e, img, "dua_ngua.png")
         if not final:
             await asyncio.sleep(3.0)
@@ -326,19 +387,19 @@ async def _run_race(race, session):
     if session.cancelled or race.refunded:
         return
     race.phase = "done"
-    w = race.horses[win]
+    w = race.horses[win] if win is not None else None
     winners, losers, lines = 0, 0, []
     for uid, b in race.bets.items():
         u = bot.get_profile(uid)
         stake = sum(b.values())
-        pay = int(b.get(win, 0) * race.odds[win])
+        pay = int(b.get(win, 0) * wodds)
         u["money"] += pay
         u["horse_games"] = u.get("horse_games", 0) + 1
         u["horse_profit"] = u.get("horse_profit", 0) + pay - stake
         if pay:
             winners += 1
             u["horse_wins"] = u.get("horse_wins", 0) + 1
-            bot.money_src[uid] = (f"Đua ngựa · thắng cược ngựa {w['name']} x{race.odds[win]:g}", time.time())
+            bot.money_src[uid] = (f"Đua ngựa · thắng cược ngựa {w['name']} x{wodds:g}", time.time())
             lines.append((pay - stake, f"💰 **{race.names[uid]}** cược {stake:,} → nhận **{pay:,}** (lãi {pay - stake:+,})"))
         else:
             losers += 1
@@ -352,17 +413,21 @@ async def _run_race(race, session):
     bot.save_local()
 
     lines.sort(key=lambda x: -x[0])
-    podium = "\n".join(f"{['🥇', '🥈', '🥉'][k]} **{race.horses[i]['name']}** (ngựa {i + 1})" for k, i in enumerate(order[:3]))
-    e = discord.Embed(title=f"🏆 NGỰA SỐ {win + 1} — {w['name'].upper()} CHIẾN THẮNG!", color=0x2ecc71, description=(
-        f"{podium}\n\n"
-        f"🎯 Tỉ lệ ăn **x{race.odds[win]:g}** • Quỹ cược **{sum(pools):,}** Vàng\n"
+    podium = "\n".join(f"{['🥇', '🥈', '🥉'][k]} **{race.horses[i]['name']}** (ngựa {i + 1})"
+                       for k, i in enumerate(order[:3]) if i not in out)
+    title = (f"🏆 NGỰA SỐ {win + 1} — {w['name'].upper()} CHIẾN THẮNG!" if w
+             else "☢️ KHÔNG AI VỀ ĐÍCH — NHÀ CÁI ĂN HẾT!")
+    e = discord.Embed(title=title, color=0x2ecc71 if w else 0xe74c3c, description=(
+        (f"{ev_text}\n\n" if ev else "")
+        + (f"{podium}\n\n" if podium else "")
+        + "🎯 " + (f"Tỉ lệ ăn **x{wodds:g}** • " if w else "") + f"Quỹ cược **{sum(pools):,}** Vàng\n"
         f"✅ **{winners}** người trúng • ❌ **{losers}** người mất cược\n"
         + (f"👑 Chủ trường đua {race.host.mention} hưởng **{HOST_CUT:.0%}** tiền thua: **+{cut:,}**\n" if cut else "")
         + "\n"
         + ("\n".join(t for _, t in lines[:10]) if lines else "😭 *Không ai chọn trúng — nhà cái ăn hết!*")))
     e.set_footer(text="!duangua để mở cuộc mới • !hoso xem ví")
     final_img = await _draw(ei.race_image, race.horses, last, ranks=order, sub=f"quỹ {sum(pools):,}",
-                            footer=f"Ngựa số {win + 1} - {w['name']} thắng! x{race.odds[win]:g}")
+                            footer=f"Ngựa số {win + 1} - {w['name']} thắng! x{wodds:g}" if w else "Không ai về đích!")
     await _show(race, e, final_img, "dua_ngua.png")
 
 
