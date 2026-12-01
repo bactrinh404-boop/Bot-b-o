@@ -35,7 +35,7 @@ M, B = 1_000_000, 1_000_000_000
 
 # kind: "order" = người mua nhập yêu cầu, Admin cấp • "target" = chọn người, bot tự áp dụng
 ITEMS = {
-    "gradient": dict(group="perm", name="Gradient", price=10 * B, kind="order", days=None,
+    "gradient": dict(group="perm", name="Gradient", price=12 * B, kind="order", days=None,
                      desc="Tên gradient 2 màu, dùng vĩnh viễn", ask="Hai màu (vd: #ff0066 #6600ff)"),
     "name": dict(group="perm", name="Custom Name", price=3_000_000_000, kind="order", days=None,
                  desc="Tên hiển thị tuỳ chỉnh, vĩnh viễn", ask="Tên bạn muốn dùng"),
