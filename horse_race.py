@@ -52,16 +52,16 @@ TRAITS = {
     "Thất thường": ("Lúc bay lúc lết", 1.0, 1.0, 0.50),
     "Cân bằng": ("Không điểm yếu", 1.0, 1.0, 0.25),
 }
-# (tiêu đề, mô tả có {ten}, kiểu, số ngựa dính, trọng số)
+# (tiêu đề, mô tả có {ten}, kiểu, số ngựa dính, trọng số, hiệu ứng hình trong extra_images._fx)
 # "out": ngựa bị loại / bỏ đua / chết giữa đường (6 = cả đàn chết, không ai thắng) • "boost": ngựa được tăng tốc → hầu như về nhất
 EVENTS = (
-    ("💉 CHƠI ĐÁ", "{ten} bị phát hiện chơi đá giữa đường đua → bị loại!", "out", 1, 3),
-    ("⛈️ BÃO SÉT", "Thời tiết cực đoan! Sét đánh ầm ầm, {ten} hoảng loạn bỏ đua.", "out", 2, 3),
-    ("🌪️ LỐC XOÁY", "Lốc xoáy quét qua đường đua, cuốn bay {ten}.", "out", 3, 2),
-    ("🔥 NẮNG NÓNG 45°C", "{ten} say nắng, gục ngay giữa đường.", "out", 2, 3),
-    ("🌫️ SƯƠNG MÙ DÀY ĐẶC", "{ten} lạc hướng, chạy tuốt ra khỏi đường đua.", "out", 1, 3),
-    ("🕵️ TRỌNG TÀI BỊ MUA CHUỘC", "{ten} được tiêm 'thuốc bổ' bí ẩn, vọt lên như tên lửa!", "boost", 1, 4),
-    ("☢️ BOM NGUYÊN TỬ", "Một quả bom nguyên tử rơi xuống đường đua! Cả đàn ({ten}) bốc hơi, không ai về đích.", "out", 6, 1),
+    ("💉 CHƠI ĐÁ", "{ten} bị phát hiện chơi đá giữa đường đua → bị loại!", "out", 1, 3, "doping"),
+    ("⛈️ BÃO SÉT", "Thời tiết cực đoan! Sét đánh ầm ầm, {ten} hoảng loạn bỏ đua.", "out", 2, 3, "storm"),
+    ("🌪️ LỐC XOÁY", "Lốc xoáy quét qua đường đua, cuốn bay {ten}.", "out", 3, 2, "tornado"),
+    ("🔥 NẮNG NÓNG 45°C", "{ten} say nắng, gục ngay giữa đường.", "out", 2, 3, "heat"),
+    ("🌫️ SƯƠNG MÙ DÀY ĐẶC", "{ten} lạc hướng, chạy tuốt ra khỏi đường đua.", "out", 1, 3, "fog"),
+    ("🕵️ TRỌNG TÀI BỊ MUA CHUỘC", "{ten} được tiêm 'thuốc bổ' bí ẩn, vọt lên như tên lửa!", "boost", 1, 4, "bribe"),
+    ("☢️ BOM NGUYÊN TỬ", "Một quả bom nguyên tử rơi xuống đường đua! Cả đàn ({ten}) bốc hơi, không ai về đích.", "out", 6, 1, "nuke"),
 )
 
 
@@ -121,13 +121,14 @@ def house_ok(race, win):
 
 
 def _play(race, ev, rng):
-    """Chạy lại cuộc đua với sự kiện ev → (frames, out, (tiêu đề, mô tả))."""
-    title, text, kind, k, _w = ev
+    """Chạy lại cuộc đua với sự kiện ev → (frames, out, (tiêu đề, mô tả, hiệu ứng, [ngựa dính]))."""
+    title, text, kind, k, _w, fx = ev
     ids = rng.sample(range(len(race.horses)), min(k, len(race.horses)))
-    out = {} if kind == "boost" else {i: rng.uniform(25, 75) for i in ids}
+    lo, hi = (28, 34) if k >= len(race.horses) else (30, 60)  # bom nổ: cả đàn chết gần như cùng lúc
+    out = {} if kind == "boost" else {i: rng.uniform(lo, hi) for i in ids}
     boost = {i: 1.7 for i in ids} if kind == "boost" else {}
     names = ", ".join(f"**{race.horses[i]['name']}**" for i in ids)
-    return simulate(race.horses, rng, out, boost), out, (title, text.format(ten=names))
+    return simulate(race.horses, rng, out, boost), out, (title, text.format(ten=names), fx, ids)
 
 
 def plan_race(race, rng=random):
@@ -370,15 +371,18 @@ async def _run_race(race, session):
     ev_text = f"**{ev[0]}**\n{ev[1]}" if ev else ""
 
     idxs = sorted({round(k * (len(frames) - 1) / RACE_FRAMES) for k in range(1, RACE_FRAMES + 1)})
+    fell = lambda fi: {i for i, s in out.items() if frames[fi][i] >= s or fi == len(frames) - 1}  # ngựa đã gục ở ảnh fi
+    start = next((n for n, fi in enumerate(idxs) if fell(fi)), (len(idxs) + 1) // 2)  # sự kiện nổ ra khi ngựa đầu tiên gục
     for n, fi in enumerate(idxs):
         if session.cancelled:
             return
         final = fi == len(frames) - 1
         img = await _draw(ei.race_image, race.horses, frames[fi], ranks=order if final else None, frame=n * 1.3,
                           sub=f"quỹ {sum(pools):,}",
-                          footer=("VỀ ĐÍCH!" if win is not None else "KHÔNG AI VỀ ĐÍCH!") if final else "Đang đua...")
+                          footer=("VỀ ĐÍCH!" if win is not None else "KHÔNG AI VỀ ĐÍCH!") if final else "Đang đua...",
+                          event=(ev[2], n - start, ev[3]) if ev and n >= start else None, out=fell(fi))
         e = discord.Embed(title="🏇 ĐUA NGỰA — ĐANG DIỄN RA" if not final else "🏆 KẾT QUẢ ĐUA NGỰA", color=0xe67e22,
-                          description=ev_text if n * 2 >= len(idxs) else None)  # sự kiện nổ ra từ giữa cuộc đua
+                          description=ev_text if ev and n >= start else None)
         await _show(race, e, img, "dua_ngua.png")
         if not final:
             await asyncio.sleep(3.0)
@@ -426,7 +430,7 @@ async def _run_race(race, session):
         + "\n"
         + ("\n".join(t for _, t in lines[:10]) if lines else "😭 *Không ai chọn trúng — nhà cái ăn hết!*")))
     e.set_footer(text="!duangua để mở cuộc mới • !hoso xem ví")
-    final_img = await _draw(ei.race_image, race.horses, last, ranks=order, sub=f"quỹ {sum(pools):,}",
+    final_img = await _draw(ei.race_image, race.horses, last, ranks=order, sub=f"quỹ {sum(pools):,}", out=out,
                             footer=f"Ngựa số {win + 1} - {w['name']} thắng! x{wodds:g}" if w else "Không ai về đích!")
     await _show(race, e, final_img, "dua_ngua.png")
 
