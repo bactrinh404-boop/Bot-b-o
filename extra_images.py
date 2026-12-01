@@ -2,9 +2,12 @@
 extra_images.py — Ảnh cho Đua Ngựa và Nhật ký tiền người chơi (Pillow, dùng chung font/hàm vẽ của game_images).
 
 • Không dùng emoji trong ảnh — ngựa, cờ đích, huy chương đều vẽ bằng hình.
+• Sự kiện đua ngựa (bão sét, lốc xoáy, nắng nóng, sương mù, mưa tiền, chơi đá, bom nguyên tử) vẽ thành lớp phủ trên đường đua;
+  mỗi ảnh chiếu một khung khác nhau nên khi bot sửa tin nhắn liên tục sẽ thành hoạt ảnh. Ngựa bị loại gục xuống màu xám.
 • Hàm đồng bộ → gọi bằng `await asyncio.to_thread(...)`.
 """
 import math
+import random
 
 from game_images import (HAS_PIL, RESAMPLE, Image, ImageDraw, T, coin, fit_font, get_font, gradient, mix, rounded,
                          shadow_text)
@@ -71,6 +74,113 @@ def _sprite(color, phase, run):
     return im
 
 
+def _fallen(spr):
+    """Ngựa gục: xám, lật ngửa chân chổng lên trời."""
+    return spr.convert("LA").convert("RGBA").transpose(getattr(Image, "Transpose", Image).FLIP_TOP_BOTTOM)
+
+
+def _syringe(o, x, y, a=235):
+    """Ống tiêm nằm ngang + vài viên 'đá' (tinh thể) bên cạnh."""
+    o.rectangle([x, y - 6, x + 40, y + 6], fill=(226, 236, 246, a), outline=(120, 140, 165, a), width=2)
+    o.rectangle([x + 8, y - 4, x + 30, y + 4], fill=(120, 230, 255, a))
+    o.rectangle([x - 16, y - 9, x - 12, y + 9], fill=(160, 175, 195, a))
+    o.line([(x - 12, y), (x, y)], fill=(160, 175, 195, a), width=3)
+    o.line([(x + 40, y), (x + 58, y)], fill=(210, 220, 235, a), width=2)
+    for dx, dy in ((68, -14), (76, 6), (62, 15)):
+        o.polygon([(x + dx, y + dy - 7), (x + dx + 5, y + dy), (x + dx, y + dy + 7), (x + dx - 5, y + dy)],
+                  fill=(196, 246, 255, a), outline=(255, 255, 255, a))
+
+
+def _fx(img, event, frame, box, pos, finish):
+    """Lớp phủ sự kiện lên đường đua. event = (loại, tuổi, [ngựa dính]); tuổi = số ảnh kể từ lúc sự kiện nổ ra."""
+    key, age, ids = event
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    rnd = random.Random(age * 977 + int(frame * 10))
+    work = img.copy()
+    o = ImageDraw.Draw(work, "RGBA")  # chế độ RGBA trên ảnh RGB → các nét vẽ trong suốt hoà vào nhau
+
+    def horse_x(i):
+        return int(TRACK_X0 + 24 + max(0.0, min(1.0, pos[i] / finish)) * (TRACK_X1 - TRACK_X0 - 30))
+
+    if key == "storm":
+        o.rectangle(box, fill=(8, 14, 36, 125))
+        for _ in range(110):
+            x, y = rnd.randint(x0, x1 + 20), rnd.randint(y0, y1)
+            o.line([(x, y), (x - 7, y + 18)], fill=(196, 220, 255, 140), width=1)
+        if age % 2 == 0:  # chớp xen kẽ từng ảnh
+            pts = [(rnd.randint(x0 + 120, x1 - 80), y0)]
+            while pts[-1][1] < y1:
+                pts.append((pts[-1][0] + rnd.randint(-24, 24), pts[-1][1] + rnd.randint(24, 42)))
+            o.line(pts, fill=(255, 245, 170, 90), width=16)
+            o.line(pts, fill=(255, 255, 235, 255), width=4)
+            o.rectangle(box, fill=(255, 255, 255, 55))
+    elif key == "tornado":
+        o.rectangle(box, fill=(30, 36, 48, 95))
+        cx = x0 + 110 + (age * 150) % (w - 220)  # vòi rồng trôi dọc đường đua
+        for k in range(16):
+            t = k / 15
+            sx = cx + math.sin(frame * 1.7 + k * 0.7) * (14 - 9 * t)
+            half, yy = 70 - 62 * t, y0 + 6 + t * (h - 12)
+            o.ellipse([sx - half, yy - 9, sx + half, yy + 9], fill=(188, 196, 208, 120), outline=(120, 130, 148, 190))
+        for _ in range(16):
+            a, r = rnd.random() * 6.28, rnd.randint(30, 95)
+            x, y = cx + math.cos(a) * r, y0 + rnd.randint(10, h - 10)
+            o.rectangle([x, y, x + 5, y + 3], fill=(96, 74, 52, 235))
+    elif key == "heat":
+        o.rectangle(box, fill=(255, 110, 20, 60))
+        sx, sy, r = x1 - 70, y0 + 46, 28
+        for k in range(14):
+            a = k * math.pi / 7 + frame * 0.5
+            o.line([(sx + math.cos(a) * (r + 6), sy + math.sin(a) * (r + 6)),
+                    (sx + math.cos(a) * (r + 18), sy + math.sin(a) * (r + 18))], fill=(255, 226, 120, 230), width=3)
+        o.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 220, 90, 255))
+        for k in range(6):  # hơi nóng bốc lên
+            yy = y0 + 80 + k * (h - 100) / 5
+            o.line([(x, yy + math.sin(x * 0.04 + frame * 2 + k) * 5) for x in range(x0, x1, 12)],
+                   fill=(255, 235, 170, 80), width=2)
+    elif key == "fog":
+        o.rectangle(box, fill=(222, 228, 238, 75))
+        for k in range(6):
+            bx, by = x0 - 220 + (age * 70 + k * 190) % (w + 220), y0 + 20 + k * (h - 40) / 5
+            o.ellipse([bx, by - 34, bx + 440, by + 34], fill=(236, 240, 246, 70))
+    elif key == "bribe":
+        for i in ids:  # hào quang + vệt tốc độ cho ngựa được 'bơm'
+            ly, hx = HEAD + i * LANE, horse_x(i)
+            o.ellipse([hx - 60, ly + 8, hx + 40, ly + LANE - 8], fill=(255, 215, 80, 70))
+            for j in range(4):
+                yy = ly + 24 + j * 9
+                o.line([(hx - 100 - j * 8, yy), (hx - 52, yy)], fill=(255, 225, 120, 150), width=2)
+        for _ in range(16):  # mưa tiền
+            x, y = rnd.randint(x0 + 10, x1 - 10), rnd.randint(y0 + 10, y1 - 10)
+            o.ellipse([x - 10, y - 10, x + 10, y + 10], fill=(241, 196, 15, 235), outline=(160, 118, 0, 255), width=2)
+            o.line([(x, y - 5), (x, y + 5)], fill=(160, 118, 0, 255), width=2)
+    elif key == "doping":
+        for i in ids:
+            ly, hx = HEAD + i * LANE, horse_x(i)
+            o.rectangle([x0, ly + 10, x1, ly + LANE - 10], outline=(231, 76, 60, 235 if age % 2 == 0 else 120), width=4)
+            _syringe(o, min(hx + 20, x1 - 100), ly + 38)
+    elif key == "nuke":
+        cx = x0 + w // 2
+        if age == 0:  # loé sáng
+            o.rectangle(box, fill=(255, 252, 235, 225))
+        else:
+            g = min(1.0, 0.45 + age * 0.3)  # nấm lớn dần theo từng ảnh
+            o.rectangle(box, fill=(255, 96, 16, 85))
+            base, r = y1 - 6, 90 + age * 110
+            o.ellipse([cx - r, base - r * 0.22, cx + r, base + r * 0.22], outline=(255, 226, 150, 210), width=5)
+            top = base - h * 0.6 * g
+            o.polygon([(cx - 34 * g, base), (cx - 14 * g, top + 30), (cx + 14 * g, top + 30), (cx + 34 * g, base)],
+                      fill=(96, 58, 36, 240))
+            for dx, dy, rx, ry, col in ((0, 0, 110, 56, (178, 64, 16, 245)), (-52, 22, 70, 38, (206, 86, 20, 245)),
+                                        (52, 22, 70, 38, (206, 86, 20, 245)), (0, -14, 78, 40, (248, 150, 34, 250)),
+                                        (0, -26, 40, 22, (255, 226, 120, 255))):
+                o.ellipse([cx + (dx - rx) * g, top + (dy - ry) * g, cx + (dx + rx) * g, top + (dy + ry) * g], fill=col)
+    res = img.copy()
+    res.paste(work.crop(box), (x0, y0))  # chỉ lấy phần trong khung → hiệu ứng không tràn ra ngoài đường đua
+    return res
+
+
 def _checker(d, x, y0, y1, size=6):
     for i, yy in enumerate(range(y0, y1, size)):
         for j in range(2):
@@ -84,12 +194,14 @@ def _pill(d, cx, cy, text, w, fill, ink, size=20):
 
 
 def race_image(horses, pos, odds=None, pools=None, ranks=None, finish=100.0, footer="", title="ĐUA NGỰA",
-               sub="", frame=0):
+               sub="", frame=0, event=None, out=()):
     """horses: [{name, color, trait}] • pos: vị trí từng ngựa (0..finish) • odds: tỉ lệ ăn (lobby)
-    pools: tổng vàng cược mỗi ngựa • ranks: [chỉ_số_ngựa theo hạng] (khi có kết quả)."""
+    pools: tổng vàng cược mỗi ngựa • ranks: [chỉ_số_ngựa theo hạng] (khi có kết quả)
+    event: (loại, tuổi, [ngựa dính]) — lớp phủ sự kiện • out: ngựa đã bị loại/chết (vẽ gục, màu xám)."""
     if not HAS_PIL:
         return None
     n = len(horses)
+    out = set(out)
     H = HEAD + n * LANE + FOOT
     img = gradient(RW, H, (11, 15, 27), (20, 26, 44))
     d = ImageDraw.Draw(img)
@@ -102,11 +214,11 @@ def race_image(horses, pos, odds=None, pools=None, ranks=None, finish=100.0, foo
     d.line([(28, HEAD - 8), (RW - 28, HEAD - 8)], fill=(40, 49, 72), width=1)
 
     rank_of = {h: r for r, h in enumerate(ranks or [], 1)}
-    lead = max(range(n), key=lambda i: pos[i]) if not ranks and max(pos) > 0 else None
+    lead = max((i for i in range(n) if i not in out), key=lambda i: pos[i], default=None) if not ranks and max(pos) > 0 else None
     tx0, tx1 = TRACK_X0, TRACK_X1
     for i, h in enumerate(horses):
         y0 = HEAD + i * LANE
-        win = rank_of.get(i) == 1
+        win = rank_of.get(i) == 1 and i not in out
         hot = win or i == lead
         c = h["color"]
         # thẻ làn
@@ -133,11 +245,17 @@ def race_image(horses, pos, odds=None, pools=None, ranks=None, finish=100.0, foo
         # ngựa
         frac = max(0.0, min(1.0, pos[i] / finish))
         hx = int(tx0 + 24 + frac * (tx1 - tx0 - 30))
-        spr = _sprite(c, (pos[i] * 0.55) + frame, bool(0 < frac < 1))
-        img.paste(spr, (hx - 52, y0 + LANE - 13 - 58), spr)
+        if i in out:
+            spr = _fallen(_sprite(c, 0, False))
+            img.paste(spr, (hx - 52, y0 + 1), spr)
+        else:
+            spr = _sprite(c, (pos[i] * 0.55) + frame, bool(0 < frac < 1))
+            img.paste(spr, (hx - 52, y0 + LANE - 13 - 58), spr)
         # cột phải
         rx = RW - 70
-        if ranks:
+        if i in out:
+            d.text((rx, y0 + 39), T("Bị loại"), font=get_font(16), fill=RED, anchor="mm")
+        elif ranks:
             r = rank_of.get(i, n)
             if r <= 3:
                 m = MEDAL[r]
@@ -151,6 +269,10 @@ def race_image(horses, pos, odds=None, pools=None, ranks=None, finish=100.0, foo
                 d.text((rx, y0 + 55), "%s" % _short(pools[i]), font=get_font(13, False), fill=MUTED, anchor="mm")
         else:
             d.text((rx, y0 + 39), "%d%%" % int(frac * 100), font=get_font(20), fill=GOLD if hot else MUTED, anchor="mm")
+
+    if event:
+        img = _fx(img, event, frame, (TRACK_X0 - 16, HEAD, TRACK_X1 + 40, HEAD + n * LANE), pos, finish)
+        d = ImageDraw.Draw(img)
 
     fy = HEAD + n * LANE + 12
     if footer:
