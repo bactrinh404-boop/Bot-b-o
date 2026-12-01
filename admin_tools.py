@@ -5,6 +5,7 @@ admin_tools.py — Công cụ quản trị: !log, !ban, !unban, !banlist, !tongh
   !ban @người|ID [thời gian] [lý do]    — Cấm người đó dùng bot (KHÔNG ban khỏi server). Thời gian: 30m, 2h, 7d, 1d12h, vv (vĩnh viễn)
   !unban @người|ID [lý do]              — Gỡ cấm dùng bot (chỉ admin)
   !banlist                              — Xem danh sách người đang bị cấm dùng bot (chỉ admin)
+  !capnhat [#kênh]                      — (Admin) Gửi thông báo cập nhật vào kênh chọn, bỏ trống = kênh đang gõ (sửa UPDATE_NOTES)
   !tonghoplenh                          — Tổng hợp toàn bộ lệnh + gửi kèm file tong_hop_lenh.txt (alias: !lenh, !allcmd)
 
 Ví dụ:
@@ -43,7 +44,7 @@ SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực
 CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
 
@@ -78,6 +79,7 @@ DESCRIPTIONS = {
     "cuahang": "Cửa hàng: Gradient, Custom Name/Role, cấm bot, mute (mỗi đơn có mã)",
     "check": "Xem các đơn đã mua + mã đơn (admin: gõ thêm \"xong\" để đánh dấu đã giao)",
     "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
+    "capnhat": "Gửi thông báo cập nhật (UPDATE_NOTES) vào kênh chọn: !capnhat [#kênh]",
     "mayman": "Cài cho 1 người: lần quay hũ tới chắc chắn Jackpot 777 (thêm \"huy\" để huỷ)",
 }
 
@@ -88,6 +90,19 @@ COG_TITLES = {
 }
 GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
+
+# Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
+UPDATE_NOTES = """🏇 **Đua ngựa — sự kiện bất ngờ**
+Giữa cuộc đua có thể nổ ra sự kiện ngẫu nhiên:
+• 💉 Ngựa chơi đá bị phát hiện → bị loại
+• ⛈️ Bão sét, 🌪️ lốc xoáy, 🔥 nắng nóng → ngựa hoảng loạn, say nắng, bỏ đua
+• 🌫️ Sương mù dày đặc → ngựa lạc đường
+• 🕵️ Trọng tài bị mua chuộc → ngựa khác bất ngờ về nhất
+• ☢️ Bom nguyên tử → cả đàn ngựa bay màu, không ai về đích, cược thua hết
+🐧 Tóm lại: nhà cái không bao giờ lỗ.
+
+🛒 **Cửa hàng**
+• Gradient vĩnh viễn tăng giá: 10 tỷ → **12 tỷ**"""
 
 PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
 _DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
@@ -474,6 +489,20 @@ class AdminTools(commands.Cog):
         embed = discord.Embed(title=f"🚫 DANH SÁCH CẤM DÙNG BOT ({len(active)})",
                               description="\n".join(lines)[:4000], color=0xe67e22)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    # ---------- !capnhat ----------
+    @commands.command(name="capnhat", help="Admin: gửi thông báo cập nhật: !capnhat [#kênh] (bỏ trống = kênh đang gõ)")
+    @admin_only()
+    async def capnhat_cmd(self, ctx, channel: Optional[discord.TextChannel] = None):
+        target = channel or ctx.channel
+        embed = discord.Embed(title="🆕 CẬP NHẬT MỚI", description=UPDATE_NOTES, color=0x2ecc71)
+        embed.set_footer(text=f"Admin: {ctx.author.name}")
+        try:
+            await target.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            return await ctx.send(f"❌ Bot không có quyền gửi tin vào {target.mention}.")
+        if target != ctx.channel:
+            await ctx.send(f"✅ Đã gửi thông báo cập nhật vào {target.mention}.")
 
     # ---------- !tonghoplenh ----------
     def _collect(self, is_admin: bool):
