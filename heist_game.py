@@ -1,561 +1,1452 @@
-"""
-admin_tools.py — Công cụ quản trị: !log, !ban, !unban, !banlist, !tonghoplenh
-
-  !log [@admin|ID] [số dòng]            — Xem nhật ký hoạt động của admin (chỉ admin). Từ 21 dòng trở lên sẽ gửi dạng file .txt
-  !ban @người|ID [thời gian] [lý do]    — Cấm người đó dùng bot (KHÔNG ban khỏi server). Thời gian: 30m, 2h, 7d, 1d12h, vv (vĩnh viễn)
-  !unban @người|ID [lý do]              — Gỡ cấm dùng bot (chỉ admin)
-  !banlist                              — Xem danh sách người đang bị cấm dùng bot (chỉ admin)
-  !capnhat [#kênh]                      — (Admin) Gửi thông báo cập nhật vào kênh chọn, bỏ trống = kênh đang gõ (sửa UPDATE_NOTES)
-  !tonghoplenh                          — Tổng hợp toàn bộ lệnh + gửi kèm file tong_hop_lenh.txt (alias: !lenh, !allcmd)
-
-Ví dụ:
-  !ban @An 30m spam lệnh
-  !ban 123456789012345678 7d gian lận vàng
-  !ban @An vv phá game          (vĩnh viễn)
-  !ban @An spam                 (không ghi thời gian -> vĩnh viễn)
-
-Cho các tính năng KHÔNG đi qua lệnh (vd: "hey bot béo", nút bấm, menu), trong main.py hãy gọi:
-    cog = bot.get_cog("AdminTools")
-    if cog and cog.is_banned(user.id): return
-"""
+import discord
+from discord.ext import commands
+from discord.ui import View, Select, Button
+import random
 import asyncio
-import io
 import json
 import os
 import re
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Optional
 
-import discord
-from discord.ext import commands, tasks
+from game_hub import IDLE_TIMEOUT, wait_or_cancel
+from game_images import HAS_PIL, heist_status_image, heist_result_image, text_file, to_file
 
-from extra_images import ledger_image
-from game_images import HAS_PIL, to_file
+HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng", "DRIVER": "Quái Xế",
+               "THIEF": "Siêu Trộm", "DISGUISE": "Ngụy Trang", "MEDIC": "Bác Sĩ", "BOSS": "Ông Trùm",
+               "SNIPER": "Xạ Thủ", "ENGINEER": "Kỹ Sư", "NEGOTIATOR": "Đàm Phán", "GHOST": "Bóng Ma",
+               "LOCKPICK": "Thợ Khóa", "SCOUT": "Trinh Sát", "CHEMIST": "Hóa Học", "MERC": "Đánh Thuê",
+               "ASSASSIN": "Sát Thủ", "FORGER": "Làm Giả", "DRONE": "Drone", "TACTICIAN": "Chiến Thuật",
+               "SHADOW": "Vua Bóng Tối", "KINGPIN": "Huyền Thoại", "KAITO": "Kaito Kid"}
 
-VN_TZ = timezone(timedelta(hours=7))
-LOG_FILE = "admin_log.jsonl"
-BAN_FILE = "banned_users.json"
-MAX_LOG = 3000
-MONEY_LOG_FILE = "player_money_log.jsonl"
-BIG_GAIN = 5_000_000       # chỉ ghi khi 1 người nhận thêm từ mức này trở lên
-MONEY_POLL = 5             # giây — quét ví người chơi
-SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực 10 phút
-CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
+# ==========================================
+# CẤU HÌNH ĐỘ KHÓ (đọc từ heist_config.json)
+# ==========================================
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "heist_config.json")
 
-# Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat"}
-# Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
-ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
-
-DESCRIPTIONS = {
-    "daichien": "Mở sảnh chờ Đại Chiến Thế Giới I (Ma Sói thời chiến)",
-    "quocgia": "Xem 9 quốc gia & lời tuyên chiến",
-    "nangcap": "Nâng cấp công nghệ quân sự",
-    "huongdan": "Cẩm nang hướng dẫn game",
-    "hoso": "Thẻ hồ sơ người chơi",
-    "bangxephang": "Bảng xếp hạng (đổi mục bằng menu)",
-    "diemdanh": "Điểm danh nhận vàng mỗi ngày",
-    "botbeo": "Chat với Bot Béo (AI)",
-    "cuopnganhang": "Sảnh chờ Cướp Ngân Hàng",
-    "nhanvatcuop": "Xem 8 nhân vật & địa điểm cướp",
-    "xidach": "Xì Dách đấu Nhà Cái",
-    "daovang": "Đào Vàng / dò mìn",
-    "huy": "Huỷ ván đang mở trong kênh",
-    "thongbao": "Gửi thông báo vào kênh thông báo",
-    "congvang": "Cộng vàng cho thành viên",
-    "kiemtra": "Xem nhanh thông tin 1 thành viên",
-    "xuatfile": "Gửi file dữ liệu JSON vào tin nhắn riêng",
-    "datlai": "Xoá/đặt lại hồ sơ 1 thành viên",
-    "log": "Xem nhật ký hoạt động admin",
-    "ban": "Cấm thành viên dùng bot (có thể đặt thời gian)",
-    "unban": "Gỡ cấm dùng bot",
-    "banlist": "Xem danh sách người bị cấm dùng bot",
-    "duangua": "Đua ngựa cá độ, sảnh mở 1 giờ, cược tối đa 100M (người thường 1 cuộc / 2 giờ)",
-    "lognguoichoi": "Xem ai vừa nhận từ 5 triệu Vàng trở lên và nhận từ hành động nào",
-    "soimo": "Admin soi mìn (được ghi vào nhật ký admin)",
-    "tonghoplenh": "Tổng hợp tất cả lệnh (kèm file .txt)",
-    "anbxh": "Kiểm tra việc ẩn người chơi khỏi bảng xếp hạng",
-    "cuahang": "Cửa hàng: Gradient, Custom Name/Role, cấm bot, mute (mỗi đơn có mã)",
-    "check": "Xem các đơn đã mua + mã đơn (admin: gõ thêm \"xong\" để đánh dấu đã giao)",
-    "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
-    "capnhat": "Gửi thông báo cập nhật (UPDATE_NOTES) vào kênh chọn: !capnhat [#kênh]",
-    "mayman": "Cài cho 1 người: lần quay hũ tới chắc chắn Jackpot 777 (thêm \"huy\" để huỷ)",
+# Giá trị mặc định: thiếu mục nào trong file JSON thì lấy ở đây
+DIFF_DEFAULT = {
+    "name": "🟡 Thường", "desc": "",
+    "alert_gain_mult": 1.25, "alert_relief_mult": 0.8, "damage_mult": 1.2, "heal_mult": 0.85,
+    "loot_mult": 1.1, "start_alert": 5, "alert_creep": 3,
+    "event_chance": 0.6, "bad_event_chance": 0.5,
+    "ambush_chance": 0.25, "ambush_from_stage": 3, "ambush_damage": [5, 11],
+    "max_hp_bonus": 0, "bail_fee": 40000, "stage_seconds": 20, "min_crew": 1,
+}
+# (thấp nhất, cao nhất) cho từng khóa số — chặn giá trị vô lý làm hỏng game
+DIFF_LIMITS = {
+    "alert_gain_mult": (0.1, 5), "alert_relief_mult": (0.0, 3), "damage_mult": (0.1, 6), "heal_mult": (0.0, 3),
+    "loot_mult": (0.1, 10), "start_alert": (0, 90), "alert_creep": (0, 30),
+    "event_chance": (0, 1), "bad_event_chance": (0, 1), "ambush_chance": (0, 1), "ambush_from_stage": (1, 5),
+    "max_hp_bonus": (-80, 200), "bail_fee": (0, 5_000_000), "stage_seconds": (8, 120), "min_crew": (1, 8),
 }
 
-COG_TITLES = {
-    "ProfileCog": "👤 Hồ sơ & Điểm danh",
-    "ChessMeme": "🐧 Chat Bot Béo",
-    "AdminTools": "🛠️ Tiện ích",
-}
-GENERAL = "🎮 Lệnh chung & Minigame"
-ADMIN_GROUP = "🔒 Quản trị (Admin)"
-
-# Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🏦 **Cướp Ngân Hàng — nhân vật & công cụ mới**
-🎭 **10 nhân vật mới** (tổng 22)
-• Miễn phí: 🔑 Thợ Khóa, 🔭 Trinh Sát
-• Mở khóa **vĩnh viễn** bằng Vàng (bấm 🔓 **Mở Khóa Nhân Vật** ở sảnh chờ):
-🧪 Nhà Hóa Học **50M** • 🪖 Lính Đánh Thuê **80M** • 🗡️ Sát Thủ **120M** • 📜 Thợ Làm Giả **180M** • 🛸 Phi Công Drone **250M** • 🧠 Chiến Thuật Gia **350M** • 🌑 Vua Bóng Tối **500M** • 👑 Huyền Thoại Tội Phạm **800M**
-🎭 **Bậc Thầy Ngụy Trang** được **buff cực mạnh** (bị động giảm 45% Báo động, 40% sát thương, +40% tiền; skill miễn sát thương, +60 HP, +3 triệu Vàng) — nay mở khóa với giá **1 tỷ**
-
-🎒 **15 công cụ** (thêm 10 loại mới)
-• 🔥 **FLASH SELL: giảm 87,5% toàn bộ công cụ trong 67 năm** (nhân vật không giảm)
-• Giá sau giảm: từ **625k** đến **25M** (món xịn nhất)
-
-🏛️ Fort Knox: phần thưởng cơ bản **4,2M → 5M**
-
-📖 Gõ `!nhanvatcuop` để xem danh sách nhân vật.
-
-🎰 **Quay hũ**
-• Tăng nhẹ tỉ lệ trúng: bộ ba **7,46% → 7,65%**
-• Jackpot 777 dễ ra hơn gấp ~2,4 lần (≈ 1/15.600 lượt)"""
-
-PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
-_DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
+CFG = {"lobby_timeout_seconds": IDLE_TIMEOUT, "afk_stages_to_cancel": 2, "default_difficulty": "normal",
+       "difficulties": {"normal": dict(DIFF_DEFAULT)}}
 
 
-def parse_duration(token: str) -> Optional[timedelta]:
-    """'30m' / '2h' / '7d' / '1d12h30m' -> timedelta. Trả None nếu không phải thời gian."""
-    token = token.strip().lower()
-    if not token:
-        return None
-    m = _DUR_RE.match(token)
-    if not m or not any(m.groups()):
-        return None
-    d, h, mi = (int(x) if x else 0 for x in m.groups())
-    td = timedelta(days=d, hours=h, minutes=mi)
-    return td if td.total_seconds() > 0 else None
-
-
-def fmt_duration(td: timedelta) -> str:
-    secs = int(td.total_seconds())
-    d, rem = divmod(secs, 86400)
-    h, rem = divmod(rem, 3600)
-    m = rem // 60
-    parts = []
-    if d:
-        parts.append(f"{d} ngày")
-    if h:
-        parts.append(f"{h} giờ")
-    if m:
-        parts.append(f"{m} phút")
-    return " ".join(parts) or "dưới 1 phút"
-
-
-def admin_only():
-    async def predicate(ctx):
-        return ctx.author.id in ctx.bot.admin_ids
-    return commands.check(predicate)
-
-
-class BotBanned(commands.CheckFailure):
-    """Người dùng đang bị cấm dùng bot."""
-    def __init__(self, entry: dict):
-        self.entry = entry
-        super().__init__("Bạn đang bị cấm dùng bot.")
-
-
-class AdminTools(commands.Cog):
-    def __init__(self, bot):
-        self.bot = bot
-        self.logs: list[dict] = []
-        self.bans: dict[str, dict] = {}   # {user_id(str): {"until": iso|None, "reason", "by", "at"}}
-        self._load()
-        self._load_bans()
-        self.mlogs: list[dict] = []
-        self._snap: dict[str, int] = {}
-        self._last_cmd: dict[int, tuple] = {}
-        self._load_money_log()
-        if not hasattr(bot, "money_src"):
-            bot.money_src = {}
-
-    async def cog_load(self):
-        self._snap = {uid: u.get("money", 0) for uid, u in self.bot.db.items() if isinstance(u, dict)}
-        self.watch_money.start()
-
-    async def cog_unload(self):
-        self.watch_money.cancel()
-
-    # ---------- NHẬT KÝ TIỀN NGƯỜI CHƠI (chỉ ghi khoản nhận >= BIG_GAIN) ----------
-    def _load_money_log(self):
-        if not os.path.exists(MONEY_LOG_FILE):
-            return
-        try:
-            with open(MONEY_LOG_FILE, "r", encoding="utf-8") as f:
-                self.mlogs = [json.loads(l) for l in f if l.strip()][-MAX_LOG:]
-        except Exception as e:
-            print(f"⚠️ Lỗi đọc {MONEY_LOG_FILE}: {e}")
-
-    def _money_source(self, uid: int) -> str:
-        src = self.bot.money_src.pop(uid, None)
-        if src and time.time() - src[1] < SRC_FRESH:
-            return src[0]
-        cmd = self._last_cmd.get(uid)
-        if cmd and time.time() - cmd[1] < CMD_FRESH:
-            return f"Lệnh !{cmd[0]} (game chưa gắn nhãn nguồn)"
-        return "Không rõ nguồn (cộng trực tiếp / game chưa gắn nhãn)"
-
-    @tasks.loop(seconds=MONEY_POLL)
-    async def watch_money(self):
-        gains = []
-        for uid, u in list(self.bot.db.items()):
-            if not isinstance(u, dict):
-                continue
-            m = u.get("money", 0)
-            prev = self._snap.get(uid)
-            self._snap[uid] = m
-            if prev is not None and m - prev >= BIG_GAIN:
-                gains.append((uid, u, m - prev, m))
-        if len(gains) > 5:  # nhiều người nhảy tiền cùng lúc = nạp lại dữ liệu backup, không phải gian lận
-            return
-        for uid, u, delta, m in gains:
-            entry = {"t": datetime.now(VN_TZ).isoformat(timespec="seconds"), "id": int(uid), "name": u.get("name", "?"),
-                     "amount": delta, "src": self._money_source(int(uid)), "bal": m}
-            self.mlogs = (self.mlogs + [entry])[-MAX_LOG:]
+def _clean_diff(raw):
+    d = dict(DIFF_DEFAULT)
+    for k, v in (raw or {}).items():
+        if k in ("name", "desc"):
+            d[k] = str(v)
+        elif k == "ambush_damage":
             try:
-                with open(MONEY_LOG_FILE, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            except Exception as e:
-                print(f"⚠️ Lỗi ghi {MONEY_LOG_FILE}: {e}")
+                lo, hi = int(v[0]), int(v[1])
+                d[k] = [max(0, min(lo, hi)), max(0, max(lo, hi))]
+            except (TypeError, ValueError, IndexError):
+                pass
+        elif k in DIFF_LIMITS and isinstance(v, (int, float)) and not isinstance(v, bool):
+            lo, hi = DIFF_LIMITS[k]
+            d[k] = max(lo, min(hi, v))
+    for k in ("start_alert", "alert_creep", "ambush_from_stage", "max_hp_bonus", "bail_fee", "stage_seconds", "min_crew"):
+        d[k] = int(d[k])
+    return d
 
-    @watch_money.before_loop
-    async def _wait_ready(self):
-        await self.bot.wait_until_ready()
 
-    @commands.Cog.listener()
-    async def on_command(self, ctx):
-        if ctx.command is None:
-            return
-        self._last_cmd[ctx.author.id] = (ctx.command.qualified_name, time.time())
-        if ctx.command.qualified_name == "congvang" and ctx.author.id in self.bot.admin_ids:
-            ids = {m.id for m in ctx.message.mentions} | {int(x) for x in re.findall(r"\d{15,20}", ctx.message.content)}
-            for i in ids:
-                self.bot.money_src[i] = (f"Admin {ctx.author.name} cộng vàng (!congvang)", time.time())
+def load_config():
+    """Nạp heist_config.json → (ok, thông báo). Lỗi thì GIỮ cấu hình đang chạy."""
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as f:
+            raw = json.load(f)
+        diffs = {str(code): _clean_diff(d) for code, d in (raw.get("difficulties") or {}).items()}
+        if not diffs:
+            return False, "File không có mục `difficulties`."
+        default = raw.get("default_difficulty", "normal")
+        if default not in diffs:
+            default = next(iter(diffs))
+        CFG["difficulties"] = diffs
+        CFG["default_difficulty"] = default
+        CFG["lobby_timeout_seconds"] = int(max(30, min(1800, raw.get("lobby_timeout_seconds", IDLE_TIMEOUT))))
+        CFG["afk_stages_to_cancel"] = int(max(1, min(5, raw.get("afk_stages_to_cancel", 2))))
+        return True, f"Đã nạp {len(diffs)} độ khó: {', '.join(diffs)}"
+    except FileNotFoundError:
+        return False, "Không thấy heist_config.json — đang dùng cấu hình mặc định."
+    except (json.JSONDecodeError, OSError, AttributeError, TypeError, ValueError) as e:
+        return False, f"File cấu hình bị lỗi ({e}) — giữ cấu hình cũ."
 
-    @commands.command(name="lognguoichoi", aliases=["logtien", "lognc"], help="Xem nhật ký nhận tiền lớn của người chơi")
-    @admin_only()
-    async def lognguoichoi(self, ctx, *args: str):
-        target_id, limit = None, 10
-        for a in args:
-            if a.isdigit() and len(a) <= 3:
-                limit = int(a)
-            elif (m := re.search(r"\d{15,20}", a)):
-                target_id = int(m.group())
-        limit = max(1, min(limit, 200))
-        rows = [e for e in self.mlogs if target_id is None or e["id"] == target_id][-limit:][::-1]
-        who = f"<@{target_id}>" if target_id else "tất cả người chơi"
-        if not rows:
-            return await ctx.send(f"📭 Chưa ai nhận từ **{BIG_GAIN:,} Vàng** trở lên ({who}).",
-                                  allowed_mentions=discord.AllowedMentions.none())
 
-        def fmt(e):
-            return (datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M"), e["name"], e["amount"], e["src"], e["bal"])
-        kw = {"allowed_mentions": discord.AllowedMentions.none()}
-        if len(rows) > 10:
-            text = "\n".join(f"[{t}] {n} ({e['id']}) +{a:,} • {s} • số dư {b:,}" for e, (t, n, a, s, b) in ((e, fmt(e)) for e in rows))
-            kw["file"] = discord.File(io.BytesIO(text.encode("utf-8")), filename="log_nguoi_choi.txt")
-        embed = discord.Embed(title="💰 NHẬT KÝ NHẬN TIỀN LỚN", color=0x2ecc71,
-                              description=f"Chỉ ghi khoản nhận từ **{BIG_GAIN:,} Vàng** • {who} • {len(rows)} dòng gần nhất")
-        img = await asyncio.to_thread(ledger_image, [fmt(e) for e in rows[:10]], "NHẬT KÝ TIỀN NGƯỜI CHƠI",
-                                      f"từ {BIG_GAIN // 1_000_000}M Vàng") if HAS_PIL else None
-        if img is not None:
-            embed.set_image(url="attachment://log_tien.png")
-            kw["files"] = [to_file(img, "log_tien.png")] + ([kw.pop("file")] if "file" in kw else [])
+def get_diff(code):
+    return CFG["difficulties"].get(code) or CFG["difficulties"][CFG["default_difficulty"]]
+
+
+def diff_codes():
+    return list(CFG["difficulties"].keys())
+
+
+load_config()
+
+# ==========================================
+# DỮ LIỆU PHI VỤ CƯỚP NGÂN HÀNG NÂNG CẤP
+# ==========================================
+
+HEIST_TARGETS = {
+    "bank": {
+        "name": "🏦 Ngân Hàng Trung Ương Quốc Gia",
+        "stars": "⭐⭐ (Trung Bình)",
+        "base_loot": 1200000,
+        "alert_mult": 1.05,
+        "dmg_mult": 1.05,
+        "desc": "Hệ thống laser tiêu chuẩn & két sắt thủy lực. Thích hợp để khởi động băng cướp."
+    },
+    "museum": {
+        "name": "💎 Bảo Tàng Kim Cương Hoàng Gia",
+        "stars": "⭐⭐⭐ (Khó)",
+        "base_loot": 1800000,
+        "alert_mult": 1.25,
+        "dmg_mult": 0.95,
+        "desc": "Cảm biến nhiệt dày đặc! Báo động tăng nhanh nhưng kho báu cực kỳ giá trị."
+    },
+    "casino": {
+        "name": "🎰 Siêu Sòng Bạc Tỷ Phú Macau",
+        "stars": "⭐⭐⭐⭐ (Rất Khó)",
+        "base_loot": 2500000,
+        "alert_mult": 1.2,
+        "dmg_mult": 1.3,
+        "desc": "Vệ sĩ vũ trang hạng nặng tuần tra khắp sảnh VIP và hầm tiền."
+    },
+    "train": {
+        "name": "🚂 Chuyến Tàu Chở Vàng Xuyên Lục Địa",
+        "stars": "⭐⭐⭐⭐ (Rất Khó)",
+        "base_loot": 3000000,
+        "alert_mult": 1.3,
+        "dmg_mult": 1.25,
+        "desc": "Đột kích trên đường ray tốc độ cao! Yêu cầu chất nổ và tay lái thượng hạng."
+    },
+    "fortknox": {
+        "name": "🏛️ Kho Dự Trữ Vàng Liên Bang (Fort Knox)",
+        "stars": "⭐⭐⭐⭐⭐ (Cực Hạn)",
+        "base_loot": 5000000,
+        "alert_mult": 1.4,
+        "dmg_mult": 1.45,
+        "desc": "Pháo đài bất khả xâm phạm được đặc nhiệm SWAT canh giữ 24/7. Phần thưởng khổng lồ!"
+    },
+    "swissvault": {
+        "name": "🌐 Ngân Hàng Ngầm Thụy Sĩ — Hầm Đen",
+        "stars": "⭐⭐⭐⭐⭐⭐ (Huyền Thoại)",
+        "base_loot": 7500000,
+        "alert_mult": 1.55,
+        "dmg_mult": 1.65,
+        "min_crew": 3,
+        "desc": "Hầm đen của giới tỷ phú: AI giám sát, cửa sinh trắc học, lính đánh thuê tuần tra. Cần tối thiểu 3 thành viên — thưởng cực lớn!"
+    },
+    "orbital": {
+        "name": "🛰️ Ngân Hàng Quỹ Đạo — Hầm Thiên Hà",
+        "stars": "⭐⭐⭐⭐⭐⭐⭐ (Thần Thoại)",
+        "base_loot": 11000000,
+        "alert_mult": 1.7,
+        "dmg_mult": 1.8,
+        "min_crew": 4,
+        "desc": "Hầm vàng trên trạm vũ trụ: laser vệ tinh, drone tự động, biệt đội đặc nhiệm quỹ đạo. Cần tối thiểu 4 thành viên — phần thưởng cao nhất game!"
+    }
+}
+
+HEIST_ROLES = {
+    "KAITO": {
+        "name": "🃏 Kaito Kid", "emoji": "🃏", "price": 1_000_000_000,
+        "passive": "Giảm 45% mức tăng Báo động, 40% sát thương, +40% tiền vơ vét; chặng 1-2 giảm thêm 20% Báo động.",
+        "skill_name": "⚡ Màn Ảo Thuật Thế Kỷ",
+        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động, miễn sát thương chặng này, **-60% Báo động**, **+60 HP** và **+3,000,000 Vàng**!",
+        "code": "KAITO", "pas": {"alert": 0.55, "dmg": 0.60, "loot": 0.40}
+    },
+    "HACKER": {
+        "name": "💻 Hacker Siêu Hạng",
+        "emoji": "💻",
+        "passive": "Giảm 25% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Vô Hiệu Hóa Camera",
+        "skill_desc": "Xóa ngay -30% Báo động hiện tại và mở khóa cửa từ an toàn!",
+        "code": "HACKER"
+    },
+    "DEMO": {
+        "name": "🧨 Chuyên Gia Chất Nổ",
+        "emoji": "🧨",
+        "passive": "Tăng +25% tiền vơ vét khi phá két sắt & mở lối tắt.",
+        "skill_name": "⚡ Thuốc Nổ C4 Siêu Thanh",
+        "skill_desc": "Phá tung két phụ thu về ngay +350,000 Vàng tiền mặt (+15% Báo động).",
+        "code": "DEMO"
+    },
+    "GUNNER": {
+        "name": "🔫 Tay Súng Hạng Nặng",
+        "emoji": "🔫",
+        "passive": "Giảm 30% sát thương HP cho cả đội khi đụng độ cảnh sát/SWAT.",
+        "skill_name": "⚡ Hỏa Lực Áp Đảo",
+        "skill_desc": "Miễn nhiễm sát thương cho cả đội trong chặng này và hồi +15 HP!",
+        "code": "GUNNER"
+    },
+    "DRIVER": {
+        "name": "🏎️ Quái Xế Tẩu Thoát",
+        "emoji": "🏎️",
+        "passive": "Giảm mạnh thiệt hại ở chặng truy đuổi và tăng +15% tốc độ rút lui.",
+        "skill_name": "⚡ Drift Xuyên Màn Đêm",
+        "skill_desc": "Cắt đuôi trực thăng cảnh sát: giảm -25% Báo động và hồi +10 HP!",
+        "code": "DRIVER"
+    },
+    "THIEF": {
+        "name": "🥷 Siêu Trộm Bóng Đêm",
+        "emoji": "🥷",
+        "passive": "Tự động cuỗm thêm +20% giá trị hiện vật quý hiếm mỗi chặng.",
+        "skill_name": "⚡ Bàn Tay Ma Thuật",
+        "skill_desc": "Trộm báu vật bí mật trị giá +450,000 Vàng với 0% tiếng động (0% Báo động)!",
+        "code": "THIEF"
+    },
+    "DISGUISE": {
+        "name": "🎭 Bậc Thầy Ngụy Trang",
+        "emoji": "🎭",
+        "passive": "Đánh lừa bảo vệ vòng ngoài, giảm 20% rủi ro chạm trán.",
+        "skill_name": "⚡ Giả Dạng Thanh Tra",
+        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động (0% tăng) chặng này!",
+        "code": "DISGUISE"
+    },
+    "MEDIC": {
+        "name": "🩺 Bác Sĩ Chiến Trường",
+        "emoji": "🩺",
+        "passive": "Tự động sơ cứu hồi +8 HP cho cả đội sau mỗi chặng.",
+        "skill_name": "⚡ Tiêm Adrenaline",
+        "skill_desc": "Hồi ngay +35 HP cho cả băng cướp và ổn định tinh thần!",
+        "code": "MEDIC"
+    },
+    "BOSS": {
+        "name": "🎩 Ông Trùm Chỉ Huy",
+        "emoji": "🎩",
+        "passive": "Toàn đội nhận thêm +15% tổng tiền thưởng khi tẩu thoát thành công.",
+        "skill_name": "⚡ Kế Hoạch Dự Phòng B",
+        "skill_desc": "Xoay chuyển cục diện: hồi +20 HP, giảm -20% Báo động & cộng +250,000 Vàng!",
+        "code": "BOSS"
+    },
+    "SNIPER": {
+        "name": "🎯 Xạ Thủ Bắn Tỉa",
+        "emoji": "🎯",
+        "passive": "Giảm 15% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Bắn Tỉa Đèn Pha",
+        "skill_desc": "Hạ gục đèn pha & lính canh: **-15% Báo động** và **+12 HP**!",
+        "code": "SNIPER", "pas": {"dmg": 0.85}, "fx": {"alert": -15, "hp": 12}
+    },
+    "ENGINEER": {
+        "name": "🔧 Kỹ Sư Điện Tử",
+        "emoji": "🔧",
+        "passive": "Giảm 10% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Quá Tải Lưới Điện",
+        "skill_desc": "Cắt điện cả khu: **-35% Báo động** và lấy thêm **+120,000 Vàng** từ két điện tử!",
+        "code": "ENGINEER", "pas": {"alert": 0.90}, "fx": {"alert": -35, "loot": 120000}
+    },
+    "NEGOTIATOR": {
+        "name": "🗣️ Kẻ Đàm Phán",
+        "emoji": "🗣️",
+        "passive": "Tăng +10% tiền vơ vét được mỗi chặng nhờ thương lượng.",
+        "skill_name": "⚡ Đổi Chác Con Tin",
+        "skill_desc": "Câu giờ với cảnh sát: **-20% Báo động**, **+10 HP** và **+200,000 Vàng**!",
+        "code": "NEGOTIATOR", "pas": {"loot": 0.10}, "fx": {"alert": -20, "hp": 10, "loot": 200000}
+    },
+    "GHOST": {
+        "name": "🕶️ Bóng Ma Hầm Tối",
+        "emoji": "🕶️",
+        "passive": "Giảm 5% mức tăng Báo động và 5% sát thương cho cả đội.",
+        "skill_name": "⚡ Lẻn Vào Hầm Cấm",
+        "skill_desc": "Cuỗm kho báu cấm **+500,000 Vàng** nhưng kinh động bảo vệ (**+10% Báo động**)!",
+        "code": "GHOST", "pas": {"alert": 0.95, "dmg": 0.95}, "fx": {"loot": 500000, "alert": 10}
+    },
+    # --- Nhân vật mới: có "price" = phải mở khóa vĩnh viễn bằng Vàng (nút 🔓 ở sảnh); không có = miễn phí ---
+    "LOCKPICK": {
+        "name": "🔑 Thợ Khóa Thiên Tài", "emoji": "🔑",
+        "passive": "Giảm 5% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Mở Khóa Trong 3 Giây",
+        "skill_desc": "Mở két phụ êm ru: **-15% Báo động** và **+150,000 Vàng**!",
+        "code": "LOCKPICK", "pas": {"alert": 0.95}, "fx": {"alert": -15, "loot": 150000}
+    },
+    "SCOUT": {
+        "name": "🔭 Trinh Sát Viên", "emoji": "🔭",
+        "passive": "Giảm 7% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Dò Đường An Toàn",
+        "skill_desc": "Vạch lối tránh camera: **-20% Báo động** và **+8 HP**!",
+        "code": "SCOUT", "pas": {"dmg": 0.93}, "fx": {"alert": -20, "hp": 8}
+    },
+    "CHEMIST": {
+        "name": "🧪 Nhà Hóa Học Điên", "emoji": "🧪", "price": 50_000_000,
+        "passive": "Tăng +12% tiền vơ vét được mỗi chặng.",
+        "skill_name": "⚡ Bom Khí Gây Mê",
+        "skill_desc": "Hạ gục lính canh: **+25 HP** và **+300,000 Vàng**!",
+        "code": "CHEMIST", "pas": {"loot": 0.12}, "fx": {"hp": 25, "loot": 300000}
+    },
+    "MERC": {
+        "name": "🪖 Lính Đánh Thuê", "emoji": "🪖", "price": 80_000_000,
+        "passive": "Giảm 20% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Lá Chắn Sống",
+        "skill_desc": "Che chắn đồng đội: **+20 HP**, **-10% Báo động** và **+250,000 Vàng**!",
+        "code": "MERC", "pas": {"dmg": 0.80}, "fx": {"hp": 20, "alert": -10, "loot": 250000}
+    },
+    "ASSASSIN": {
+        "name": "🗡️ Sát Thủ Im Lặng", "emoji": "🗡️", "price": 120_000_000,
+        "passive": "Giảm 12% mức tăng Báo động và 8% sát thương cho cả đội.",
+        "skill_name": "⚡ Nhát Dao Câm Lặng",
+        "skill_desc": "Xử lý đội tuần tra không tiếng động: **-30% Báo động** và **+400,000 Vàng**!",
+        "code": "ASSASSIN", "pas": {"alert": 0.88, "dmg": 0.92}, "fx": {"alert": -30, "loot": 400000}
+    },
+    "FORGER": {
+        "name": "📜 Thợ Làm Giả Hoàn Hảo", "emoji": "📜", "price": 180_000_000,
+        "passive": "Tăng +15% tiền vơ vét và giảm 7% mức tăng Báo động cho cả đội.",
+        "skill_name": "⚡ Hộ Chiếu Ngoại Giao",
+        "skill_desc": "Qua mặt mọi chốt kiểm soát: **-25% Báo động** và **+600,000 Vàng**!",
+        "code": "FORGER", "pas": {"loot": 0.15, "alert": 0.93}, "fx": {"alert": -25, "loot": 600000}
+    },
+    "DRONE": {
+        "name": "🛸 Phi Công Drone", "emoji": "🛸", "price": 250_000_000,
+        "passive": "Giảm 15% mức tăng Báo động cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Bầy Drone Gây Nhiễu",
+        "skill_desc": "Làm mù camera cả khu: **-35% Báo động**, **+15 HP** và **+500,000 Vàng**!",
+        "code": "DRONE", "pas": {"alert": 0.85}, "fx": {"alert": -35, "hp": 15, "loot": 500000}
+    },
+    "TACTICIAN": {
+        "name": "🧠 Chiến Thuật Gia", "emoji": "🧠", "price": 350_000_000,
+        "passive": "Giảm 15% mức tăng Báo động, giảm 15% sát thương, +10% tiền vơ vét.",
+        "skill_name": "⚡ Kế Hoạch Hoàn Hảo",
+        "skill_desc": "Mọi thứ đi đúng kịch bản: **-35% Báo động**, **+20 HP** và **+600,000 Vàng**!",
+        "code": "TACTICIAN", "pas": {"alert": 0.85, "dmg": 0.85, "loot": 0.10}, "fx": {"alert": -35, "hp": 20, "loot": 600000}
+    },
+    "SHADOW": {
+        "name": "🌑 Vua Bóng Tối", "emoji": "🌑", "price": 500_000_000,
+        "passive": "Giảm 22% mức tăng Báo động, giảm 15% sát thương, +15% tiền vơ vét.",
+        "skill_name": "⚡ Màn Đêm Nuốt Chửng",
+        "skill_desc": "Cả đội biến mất khỏi radar: **-45% Báo động**, **+25 HP** và **+1,000,000 Vàng**!",
+        "code": "SHADOW", "pas": {"alert": 0.78, "dmg": 0.85, "loot": 0.15}, "fx": {"alert": -45, "hp": 25, "loot": 1000000}
+    },
+    "KINGPIN": {
+        "name": "👑 Huyền Thoại Tội Phạm", "emoji": "👑", "price": 800_000_000,
+        "passive": "Giảm 30% mức tăng Báo động, giảm 25% sát thương, +25% tiền vơ vét.",
+        "skill_name": "⚡ Đế Chế Ngầm",
+        "skill_desc": "Gọi viện binh từ thế giới ngầm: **-60% Báo động**, **+40 HP** và **+2,000,000 Vàng**!",
+        "code": "KINGPIN", "pas": {"alert": 0.70, "dmg": 0.75, "loot": 0.25}, "fx": {"alert": -60, "hp": 40, "loot": 2000000}
+    }
+}
+
+
+def gold_short(n):
+    return f"{n // 1_000_000_000} tỷ" if n % 1_000_000_000 == 0 else f"{n // 1_000_000}M"
+
+
+def role_usable(profile, code):
+    """Nhân vật không có `price` ai cũng dùng được; có `price` thì phải nằm trong profile['heist_roles']."""
+    return not HEIST_ROLES[code].get("price") or code in (profile or {}).get("heist_roles", [])
+
+
+# Công cụ: "fx" khai báo hiệu ứng (mỗi loại chỉ tính 1 lần cho cả đội, dù nhiều người mang):
+#   start_alert (cộng vào Báo động đầu), max_hp (cộng), loot_pct (cộng % quỹ đầu), alert/dmg (nhân hệ số),
+#   stage_hp (HP mỗi chặng), last_loot / last_alert (chỉ chặng 5)
+HEIST_GEAR = {
+    "NONE": {"name": "🚫 Không mang trang bị", "cost": 0, "desc": "Đi tay không, tiết kiệm chi phí."},
+    "JAMMER": {"name": "📡 Thiết Bị Phá Sóng", "cost": 5_000_000,
+               "desc": "Giảm -15% mức Báo động khởi đầu của phi vụ.", "fx": {"start_alert": -15}},
+    "KEVLAR": {"name": "🦺 Áo Giáp Kevlar", "cost": 8_000_000,
+               "desc": "Tăng +25 HP tối đa cho cả băng cướp.", "fx": {"max_hp": 25}},
+    "MEDKIT": {"name": "🧰 Hộp Cứu Thương Dã Chiến", "cost": 10_000_000,
+               "desc": "Hồi +5 HP cho cả đội sau mỗi chặng.", "fx": {"stage_hp": 5}},
+    "DRILL": {"name": "💎 Máy Khoan Kim Cương", "cost": 12_000_000,
+              "desc": "Tăng +25% tổng tiền cướp được từ két sắt.", "fx": {"loot_pct": 0.25}},
+    "EMP": {"name": "⚡ Bom Xung Điện EMP", "cost": 15_000_000,
+            "desc": "Giảm 10% mức tăng Báo động cho cả đội ở mọi chặng.", "fx": {"alert": 0.90}},
+    "SMOKE": {"name": "💨 Lựu Đạn Khói", "cost": 18_000_000,
+              "desc": "Giảm 10% sát thương HP cho cả đội ở mọi chặng.", "fx": {"dmg": 0.90}},
+    "CHOPPER": {"name": "🚁 Trực Thăng Đón Nóc Nhà", "cost": 20_000_000,
+                "desc": "Thưởng thêm +350,000 Vàng & giảm 15% Báo động chặng cuối!",
+                "fx": {"last_loot": 350000, "last_alert": -15}},
+    "NVG": {"name": "🥽 Kính Nhìn Đêm", "cost": 25_000_000,
+            "desc": "Giảm -10% Báo động khởi đầu và 5% mức tăng Báo động.", "fx": {"start_alert": -10, "alert": 0.95}},
+    "EXO": {"name": "🦾 Bộ Giáp Cơ Khí", "cost": 40_000_000,
+            "desc": "Tăng +45 HP tối đa và giảm 8% sát thương cho cả đội.", "fx": {"max_hp": 45, "dmg": 0.92}},
+    "THERMITE": {"name": "🔥 Thuốc Nổ Nhiệt Nhôm", "cost": 45_000_000,
+                 "desc": "Tăng +40% tổng tiền cướp được từ két sắt.", "fx": {"loot_pct": 0.40}},
+    "CLOAK": {"name": "👻 Áo Choàng Tàng Hình", "cost": 60_000_000,
+              "desc": "Giảm -25% Báo động khởi đầu và 12% mức tăng Báo động.", "fx": {"start_alert": -25, "alert": 0.88}},
+    "ARMORVAN": {"name": "🚚 Xe Bọc Thép Chở Vàng", "cost": 80_000_000,
+                 "desc": "Tăng +20% tiền két sắt và thêm +500,000 Vàng ở chặng cuối.",
+                 "fx": {"loot_pct": 0.20, "last_loot": 500000}},
+    "SATLINK": {"name": "🛰️ Liên Kết Vệ Tinh", "cost": 120_000_000,
+                "desc": "Giảm -20% Báo động khởi đầu và 15% mức tăng Báo động.", "fx": {"start_alert": -20, "alert": 0.85}},
+    "JET": {"name": "🚀 Phi Cơ Tẩu Thoát Riêng", "cost": 200_000_000,
+            "desc": "Thưởng thêm +1,200,000 Vàng & giảm 30% Báo động chặng cuối!",
+            "fx": {"last_loot": 1200000, "last_alert": -30}},
+}
+
+# ⚡ FLASH SELL: công cụ giảm 87,5% (món xịn nhất còn 25M) trong 67 năm (đến 02/12/2093). Nhân vật không giảm. Đổi GEAR_SALE_PCT = 0 để tắt.
+GEAR_SALE_PCT = 87.5
+GEAR_SALE_UNTIL = time.mktime((2093, 12, 2, 0, 0, 0, 0, 0, -1))
+if GEAR_SALE_PCT and time.time() < GEAR_SALE_UNTIL:
+    for _g in HEIST_GEAR.values():
+        _g["list_cost"] = _g["cost"]
+        _g["cost"] = round(_g["cost"] * (100 - GEAR_SALE_PCT) / 100)
+
+HEIST_STAGES = [
+    ("CHẶNG 1: XÂM NHẬP VÒNG NGOÀI", "Đội hình tiếp cận mục tiêu dưới màn đêm. Camera hồng ngoại và lính gác đang tuần tra dày đặc!"),
+    ("CHẶNG 2: BẺ KHÓA HỆ THỐNG AN NINH", "Cánh cửa thép dày 2 mét cùng lưới laser dày đặc chắn ngay trước hành lang dẫn vào hầm ngầm!"),
+    ("CHẶNG 3: PHÁ KÉT SẮT & VƠ VÉT TÀI SẢN", "Cửa két trung tâm đã hé mở! Hàng tấn vàng thỏi, tiền mặt và kim cương đang nằm trước mắt!"),
+    ("CHẶNG 4: BÁO ĐỘNG ĐỎ & VÒNG VÂY SWAT", "Còi báo động hú vang trời! Đặc nhiệm SWAT đang đổ bộ phong tỏa mọi lối ra!"),
+    ("CHẶNG 5: CUỘC RƯỢT ĐUỔI TẨU THOÁT", "Xe tẩu thoát gầm rú lao ra đại lộ trong tiếng còi hụ của hàng chục xe cảnh sát truy đuổi!")
+]
+
+MID_EVENTS = [
+    ("💎 Phát hiện ngăn kéo bí mật!", "Băng cướp tìm thấy hộp trang sức cổ: **+250,000 Vàng**!", 250000, 0, 0),
+    ("⚡ Mất điện toàn khu vực!", "Hệ thống đèn và camera tắt phụt trong 30 giây: **-12% Báo động**!", 0, -12, 0),
+    ("🚨 Cảnh sát trưởng kiểm tra đột xuất!", "Bị phát hiện bất ngờ: **+12% Báo động** và **-8 HP**!", 0, 12, -8),
+    ("🚁 Trực thăng rọi đèn pha!", "Cả đội phải ẩn nấp gấp: **+10% Báo động**!", 0, 10, 0),
+    ("🧰 Tìm thấy tủ y tế dự phòng!", "Băng cướp tranh thủ băng bó vết thương: **+12 HP**!", 0, 0, 12),
+    ("🐕 Chó nghiệp vụ đánh hơi!", "Đàn chó nghiệp vụ lần theo dấu vết: **+8% Báo động** và **-5 HP**!", 0, 8, -5),
+    ("🔒 Cửa thép tự khóa!", "Hệ thống dự phòng kích hoạt, phải vòng đường khác: **+15% Báo động**!", 0, 15, 0)
+]
+
+def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, rng=random):
+    """Tính kết quả 1 chặng. Cập nhật state {hp,max_hp,alert,loot}, trả về danh sách dòng nhật ký."""
+    stage_logs = []
+    loot_gain = 0
+    alert_delta = 0
+    hp_delta = 0
+    lock_alert = False
+    immune_dmg = False
+
+    # Hiệu ứng bị động đội hình
+    alert_reduction = 0.75 if "HACKER" in roles_present else 1.0
+    if ("DISGUISE" in roles_present or "KAITO" in roles_present) and idx <= 2:
+        alert_reduction *= 0.80
+    dmg_reduction = 0.70 if "GUNNER" in roles_present else 1.0
+    if "DRIVER" in roles_present and idx == 5:
+        dmg_reduction *= 0.75
+    for rc in roles_present:  # bị động khai báo trong HEIST_ROLES[rc]["pas"]
+        pas = HEIST_ROLES[rc].get("pas", {})
+        alert_reduction *= pas.get("alert", 1.0)
+        dmg_reduction *= pas.get("dmg", 1.0)
+    loot_pct = sum(HEIST_ROLES[rc].get("pas", {}).get("loot", 0) for rc in roles_present)
+    for gc in sorted(set(gears_used)):
+        gf = HEIST_GEAR[gc].get("fx", {})
+        alert_reduction *= gf.get("alert", 1.0)
+        dmg_reduction *= gf.get("dmg", 1.0)
+
+    for p in players.values():
+        ch = p["choice"]
+        r = HEIST_ROLES[p["role"]]
+        rcode = p["role"]
+
+        if ch == "SKILL" and not p["skill_used"]:
+            p["skill_used"] = True
+            if rcode == "HACKER":
+                alert_delta -= 30
+                loot_gain += 100000
+                stage_logs.append(f"💻 **{p['name']}** tung **Vô Hiệu Hóa Camera**: Tắt toàn bộ mắt thần (**-30% Báo động**, **+100,000 Vàng**)!")
+            elif rcode == "DEMO":
+                loot_gain += 350000
+                alert_delta += 15
+                stage_logs.append(f"🧨 **{p['name']}** kích nổ **C4 Siêu Thanh**: Thổi tung két phụ (**+350,000 Vàng**, **+15% Báo động**)!")
+            elif rcode == "GUNNER":
+                immune_dmg = True
+                hp_delta += 15
+                stage_logs.append(f"🔫 **{p['name']}** xả **Hỏa Lực Áp Đảo**: Đẩy lùi đặc nhiệm SWAT (Miễn sát thương chặng này & **+15 HP**)!")
+            elif rcode == "DRIVER":
+                alert_delta -= 25
+                hp_delta += 10
+                stage_logs.append(f"🏎️ **{p['name']}** biểu diễn **Drift Xuyên Màn Đêm**: Cắt đuôi trực thăng (**-25% Báo động**, **+10 HP**)!")
+            elif rcode == "THIEF":
+                loot_gain += 450000
+                stage_logs.append(f"🥷 **{p['name']}** thi triển **Bàn Tay Ma Thuật**: Cuỗm trộm kim cương không gây tiếng động (**+450,000 Vàng**, **0% Báo động**)!")
+            elif rcode == "DISGUISE":
+                lock_alert = True
+                stage_logs.append(f"🎭 **{p['name']}** kích hoạt **Giả Dạng Thanh Tra**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động chặng này)!")
+            elif rcode == "KAITO":
+                lock_alert = True
+                immune_dmg = True
+                alert_delta -= 60
+                hp_delta += 60
+                loot_gain += 3000000
+                stage_logs.append(f"🃏 **{p['name']}** tung **Màn Ảo Thuật Thế Kỷ**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động, miễn sát thương, **-60% Báo động**, **+60 HP**, **+3,000,000 Vàng**)!")
+            elif rcode == "MEDIC":
+                hp_delta += 35
+                stage_logs.append(f"🩺 **{p['name']}** tiêm **Adrenaline**: Hồi phục thần tốc **+35 HP** cho toàn đội!")
+            elif rcode == "BOSS":
+                hp_delta += 20
+                alert_delta -= 20
+                loot_gain += 250000
+                stage_logs.append(f"🎩 **{p['name']}** triển khai **Kế Hoạch Dự Phòng B**: **+20 HP**, **-20% Báo động** & **+250,000 Vàng**!")
+            else:  # vai trò mới: hiệu ứng nằm trong HEIST_ROLES[...]["fx"]
+                fx = r["fx"]
+                alert_delta += fx.get("alert", 0)
+                hp_delta += fx.get("hp", 0)
+                loot_gain += fx.get("loot", 0)
+                stage_logs.append(f"{r['emoji']} **{p['name']}** tung **{r['skill_name']}**: {r['skill_desc']}")
+
+        elif ch == "STEALTH":
+            g = rng.randint(90000, 160000)
+            a = rng.randint(4, 9)
+            loot_gain += g
+            alert_delta += a
+            stage_logs.append(f"🥷 **{p['name']}** ({r['emoji']}) xử lý lén lút: **+{g:,} Vàng**, **+{a}% Báo động**.")
+
+        elif ch == "RUSH":
+            g = rng.randint(200000, 340000)
+            a = rng.randint(12, 18)
+            d = rng.randint(4, 10) if idx >= 3 else rng.randint(0, 5)
+            loot_gain += g
+            alert_delta += a
+            hp_delta -= d
+            stage_logs.append(f"💥 **{p['name']}** ({r['emoji']}) vơ vét thần tốc: **+{g:,} Vàng**, **+{a}% Báo động**, **-{d} HP**.")
+
+        else:  # SUPPORT
+            h = rng.randint(8, 14)
+            a = rng.randint(6, 11)
+            hp_delta += h
+            alert_delta -= a
+            stage_logs.append(f"🛡️ **{p['name']}** ({r['emoji']}) yểm trợ đội hình: **+{h} HP**, **-{a}% Báo động**.")
+
+    # Bị động tăng tiền & hồi máu
+    if "DEMO" in roles_present and idx == 3:
+        bonus_demo = int(loot_gain * 0.25)
+        loot_gain += bonus_demo
+        stage_logs.append(f"🧨 *Bị động Chất Nổ:* Phá két siêu tốc cộng thêm **+{bonus_demo:,} Vàng**!")
+    if "THIEF" in roles_present:
+        bonus_thief = int(loot_gain * 0.20)
+        loot_gain += bonus_thief
+        stage_logs.append(f"🥷 *Bị động Siêu Trộm:* Vơ vét thêm cổ vật trị giá **+{bonus_thief:,} Vàng**!")
+    if loot_pct and loot_gain > 0:
+        bonus_loot = int(loot_gain * loot_pct)
+        loot_gain += bonus_loot
+        stage_logs.append(f"🗣️ *Bị động Đàm Phán:* Mặc cả thêm **+{bonus_loot:,} Vàng**!")
+    if "MEDIC" in roles_present:
+        hp_delta += 8
+        stage_logs.append("🩺 *Bị động Bác Sĩ:* Sơ cứu cuối chặng hồi **+8 HP**!")
+    for gc in sorted(set(gears_used)):
+        gf = HEIST_GEAR[gc].get("fx", {})
+        gl = gf.get("last_loot", 0) if idx == 5 else 0
+        ga = gf.get("last_alert", 0) if idx == 5 else 0
+        gh = gf.get("stage_hp", 0)
+        if gl or ga or gh:
+            loot_gain += gl
+            alert_delta += ga
+            hp_delta += gh
+            bits = ([f"**+{gl:,} Vàng**"] if gl else []) + ([f"**{ga:+d}% Báo động**"] if ga else []) + ([f"**+{gh} HP**"] if gh else [])
+            stage_logs.append(f"🎒 *Trang bị {HEIST_GEAR[gc]['name']}:* " + ", ".join(bits) + "!")
+
+    # Áp dụng độ khó địa điểm + độ khó phi vụ
+    if alert_delta > 0:
+        alert_delta = int(alert_delta * target["alert_mult"] * alert_reduction * diff["alert_gain_mult"])
+    elif alert_delta < 0:
+        alert_delta = int(alert_delta * diff["alert_relief_mult"])
+
+    creep = 0 if lock_alert else int(diff["alert_creep"] * idx * target["alert_mult"])
+    if creep:
+        alert_delta += creep
+        stage_logs.append(f"📈 *Cảnh sát siết chặt vòng vây:* **+{creep}% Báo động**.")
+    if lock_alert and alert_delta > 0:
+        alert_delta = 0
+
+    if hp_delta < 0:
+        hp_delta = 0 if immune_dmg else -int(abs(hp_delta) * target["dmg_mult"] * dmg_reduction * diff["damage_mult"])
+    elif hp_delta > 0:
+        hp_delta = int(hp_delta * diff["heal_mult"])
+
+    # Sự kiện ngẫu nhiên giữa chặng
+    if rng.random() < diff["event_chance"]:
+        bad = [e for e in MID_EVENTS if e[3] > 0 or e[4] < 0]
+        good = [e for e in MID_EVENTS if not (e[3] > 0 or e[4] < 0)]
+        ev_title, ev_desc, ev_gold, ev_al, ev_hp = rng.choice(bad if rng.random() < diff["bad_event_chance"] else good)
+        loot_gain += ev_gold
+        if not (lock_alert and ev_al > 0):
+            alert_delta += ev_al
+        if not (immune_dmg and ev_hp < 0):
+            hp_delta += ev_hp
+        stage_logs.append(f"\n🎲 **SỰ KIỆN BẤT NGỜ — {ev_title}** {ev_desc}")
+
+    # SWAT phục kích (chỉ có ở độ khó cao)
+    if idx >= diff["ambush_from_stage"] and rng.random() < diff["ambush_chance"]:
+        lo, hi = diff["ambush_damage"]
+        if immune_dmg:
+            stage_logs.append("🚁 **SWAT phục kích!** Nhưng Hỏa Lực Áp Đảo đã chặn đứng toàn bộ loạt đạn.")
         else:
-            embed.description += "\n\n" + "\n".join(f"`{fmt(e)[0]}` **{e['name']}** +{e['amount']:,} • {discord.utils.escape_markdown(e['src'])}" for e in rows[:15])
-        await ctx.send(embed=embed, **kw)
+            dmg = int(rng.randint(lo, hi) * target["dmg_mult"] * dmg_reduction)
+            hp_delta -= dmg
+            stage_logs.append(f"🚁 **SWAT phục kích từ nóc nhà!** Cả đội mất **-{dmg} HP**.")
 
-    # ---------- LƯU / ĐỌC NHẬT KÝ ----------
-    def _load(self):
-        if not os.path.exists(LOG_FILE):
-            return
+    state["loot"] = max(0, state["loot"] + loot_gain)
+    state["alert"] = max(0, min(100, state["alert"] + alert_delta))
+    state["hp"] = max(0, min(state["max_hp"], state["hp"] + hp_delta))
+    return stage_logs
+
+
+async def abort_heist(bot, channel, players, reason):
+    """Huỷ phi vụ giữa chừng: hoàn tiền trang bị, trả lại lượt chơi, báo kênh."""
+    refunds = []
+    for pid, p in players.items():
+        if p["is_ai"]:
+            continue
+        u = bot.get_profile(pid)
+        paid = p.get("gear_paid", 0)
+        u["money"] += paid
+        u["heist_games"] = max(0, u.get("heist_games", 1) - 1)
+        if paid:
+            refunds.append(f"{p['user'].name} (+{paid:,})")
+    bot.save_local()
+    why = {
+        "afk": "⌛ **Phi vụ bị huỷ vì cả băng im lặng quá lâu — không ai ra lệnh.**",
+        "host": "🛑 **Phi vụ đã bị huỷ theo lệnh `!huy`.**",
+    }.get(reason, "🛑 **Phi vụ đã bị huỷ.**")
+    extra = ("\n💸 Hoàn tiền trang bị: " + ", ".join(refunds)) if refunds else ""
+    await channel.send(why + extra)
+
+
+async def _render_status(target, idx, hp, max_hp, alert, loot, players):
+    """Ảnh trạng thái phi vụ (None nếu thiếu Pillow / lỗi → dùng thanh chữ)."""
+    if not HAS_PIL:
+        return None
+    try:
+        crew = [(HEIST_SHORT.get(p["role"], p["role"]), p["role"]) for p in players.values()]
+        img = await asyncio.to_thread(heist_status_image, target["name"], idx, len(HEIST_STAGES), hp, max_hp, alert, loot, crew)
+        return to_file(img, "heist_status.png")
+    except Exception as e:
+        print(f"⚠️ Lỗi vẽ ảnh phi vụ: {e}")
+        return None
+
+
+async def _render_result(success, target, loot, rows, reason=""):
+    if not HAS_PIL:
+        return None
+    try:
+        img = await asyncio.to_thread(heist_result_image, success, target["name"], loot, rows, reason)
+        return to_file(img, "heist_result.png")
+    except Exception as e:
+        print(f"⚠️ Lỗi vẽ ảnh kết quả: {e}")
+        return None
+
+
+def build_heist_bars(hp, max_hp, alert, loot):
+    hp_ratio = max(0.0, min(1.0, hp / max(1, max_hp)))
+    hp_blocks = round(hp_ratio * 10)
+    hp_bar = "🟩" * hp_blocks + "⬛" * (10 - hp_blocks)
+
+    al_ratio = max(0.0, min(1.0, alert / 100.0))
+    al_blocks = round(al_ratio * 10)
+    al_bar = "🟥" * al_blocks + "⬜" * (10 - al_blocks)
+
+    return (
+        f"❤️ **Sinh lực đội:** `{hp}/{max_hp} HP` {hp_bar}\n"
+        f"🚨 **Mức Báo động:** `{alert}%/100%` {al_bar}\n"
+        f"💰 **Chiến lợi phẩm:** `{loot:,} Vàng`"
+    )
+
+# ==========================================
+# CÁC MENU TƯƠNG TÁC SẢNH CHỜ
+# ==========================================
+class TargetSelect(Select):
+    def __init__(self, lobby):
+        self.lobby = lobby
+        options = []
+        for code, info in HEIST_TARGETS.items():
+            options.append(
+                discord.SelectOption(
+                    label=f"{info['name']} ({info['stars']})",
+                    value=code,
+                    description=f"Quỹ cơ bản: {info['base_loot']:,} Vàng"
+                )
+            )
+        super().__init__(placeholder="🎯 Chủ phòng: Chọn mục tiêu đột nhập...", min_values=1, max_values=1, options=options, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        if self.lobby.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        if interaction.user.id != self.lobby.host.id:
+            return await interaction.response.send_message("⛔ Chỉ Ông Trùm lập phòng mới được chọn mục tiêu!", ephemeral=True)
+        self.lobby.target_code = self.values[0]
+        t = HEIST_TARGETS[self.lobby.target_code]
+        await interaction.response.send_message(f"🎯 Đã đổi mục tiêu sang **{t['name']}** (Quỹ cơ bản: **{t['base_loot']:,} Vàng**)!", ephemeral=True)
+        await self.lobby.refresh_lobby(interaction)
+
+class RoleSelect(Select):
+    def __init__(self, lobby):
+        self.lobby = lobby
+        options = [
+            discord.SelectOption(label="🎲 Vai trò Ngẫu nhiên", value="RANDOM", description="Hệ thống tự phân bổ vai trò chuyên môn")
+        ]
+        for code, info in HEIST_ROLES.items():
+            options.append(
+                discord.SelectOption(
+                    label=info["name"],
+                    value=code,
+                    description=((f"💎 {gold_short(info['price'])} • " if info.get("price") else "") + info["passive"])[:100]
+                )
+            )
+        super().__init__(placeholder="🎭 Chọn chuyên môn của bạn trong băng cướp...", min_values=1, max_values=1, options=options, row=1)
+
+    async def callback(self, interaction: discord.Interaction):
+        if self.lobby.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        uid = interaction.user.id
+        if uid not in self.lobby.players:
+            return await interaction.response.send_message("⚠️ Hãy bấm **🎭 Tham gia băng** trước khi chọn vai trò!", ephemeral=True)
+
+        choice = self.values[0]
+        if choice == "RANDOM":
+            self.lobby.players[uid]["preferred_role"] = None
+            await interaction.response.send_message("🎲 Bạn đã chọn nhận vai trò **Ngẫu nhiên**.", ephemeral=True)
+        elif not role_usable(self.lobby.bot.get_profile(uid), choice):
+            r = HEIST_ROLES[choice]
+            return await interaction.response.send_message(
+                f"🔒 **{r['name']}** cần mở khóa vĩnh viễn: **{r['price']:,} Vàng**. Bấm nút **🔓 Mở Khóa Nhân Vật** bên dưới!", ephemeral=True)
+        else:
+            for pid, pdata in self.lobby.players.items():
+                if pid != uid and pdata.get("preferred_role") == choice:
+                    return await interaction.response.send_message(f"❌ Vai trò **{HEIST_ROLES[choice]['name']}** đã có đồng đội khác chọn rồi!", ephemeral=True)
+            self.lobby.players[uid]["preferred_role"] = choice
+            r = HEIST_ROLES[choice]
+            await interaction.response.send_message(
+                f"✅ Bạn đã đăng ký vai trò **{r['name']}**!\n"
+                f"• **Bị động:** {r['passive']}\n"
+                f"• **Tuyệt chiêu:** {r['skill_name']} — *{r['skill_desc']}*",
+                ephemeral=True
+            )
+        await self.lobby.refresh_lobby(interaction)
+
+class GearSelect(Select):
+    def __init__(self, lobby):
+        self.lobby = lobby
+        options = []
+        for code, info in HEIST_GEAR.items():
+            cost_txt = "Miễn phí" if info["cost"] == 0 else f"Giá: {info['cost']:,} Vàng" + (f" 🔥-{GEAR_SALE_PCT:g}%" if info.get("list_cost") else "")
+            options.append(
+                discord.SelectOption(
+                    label=f"{info['name']} ({cost_txt})",
+                    value=code,
+                    description=info["desc"][:95]
+                )
+            )
+        super().__init__(placeholder="🎒 Chọn trang bị hỗ trợ mang theo (tùy chọn)...", min_values=1, max_values=1, options=options, row=2)
+
+    async def callback(self, interaction: discord.Interaction):
+        if self.lobby.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        uid = interaction.user.id
+        if uid not in self.lobby.players:
+            return await interaction.response.send_message("⚠️ Hãy bấm **🎭 Tham gia băng** trước!", ephemeral=True)
+
+        code = self.values[0]
+        gear = HEIST_GEAR[code]
+        u = self.lobby.bot.get_profile(uid)
+        if u["money"] < gear["cost"]:
+            return await interaction.response.send_message(f"❌ Bạn không đủ **{gear['cost']:,} Vàng** để mua trang bị này (Hiện có: {u['money']:,} Vàng)!", ephemeral=True)
+
+        self.lobby.players[uid]["gear"] = code
+        await interaction.response.send_message(
+            f"🎒 Bạn đã trang bị **{gear['name']}** (Tiền sẽ trừ khi phi vụ chính thức bắt đầu).",
+            ephemeral=True
+        )
+        await self.lobby.refresh_lobby(interaction)
+
+class UnlockSelect(Select):
+    def __init__(self, bot, codes):
+        self.bot = bot
+        options = [discord.SelectOption(label=HEIST_ROLES[c]["name"][:100], value=c,
+                                        description=f"{HEIST_ROLES[c]['price']:,} Vàng • {HEIST_ROLES[c]['skill_name']}"[:100])
+                   for c in codes]
+        super().__init__(placeholder="🔓 Chọn nhân vật muốn mở khóa vĩnh viễn...", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        code = self.values[0]
+        r = HEIST_ROLES[code]
+        u = self.bot.get_profile(interaction.user.id)
+        owned = u.setdefault("heist_roles", [])
+        if code in owned:
+            return await interaction.response.send_message("✅ Bạn đã sở hữu nhân vật này rồi!", ephemeral=True)
+        if u["money"] < r["price"]:
+            return await interaction.response.send_message(
+                f"❌ Cần **{r['price']:,} Vàng** để mở khóa **{r['name']}** (Hiện có: {u['money']:,}).", ephemeral=True)
+        u["money"] -= r["price"]  # không có await giữa kiểm tra và trừ tiền → không bị mua 2 lần
+        owned.append(code)
+        self.bot.save_local()
+        await interaction.response.edit_message(
+            content=f"🔓 Đã mở khóa vĩnh viễn **{r['name']}**! Còn lại **{u['money']:,} Vàng**. Chọn ở menu 🎭 trong sảnh nhé.", view=None)
+
+
+class HeistLobbyView(View):
+    def __init__(self, bot, host, channel_id):
+        super().__init__(timeout=CFG["lobby_timeout_seconds"])  # tính theo thời gian KHÔNG AI bấm → 5 phút
+        self.bot = bot
+        self.host = host
+        self.channel_id = channel_id
+        self.target_code = "bank"
+        self.diff_code = CFG["default_difficulty"]
+        self.players = {}
+        self.ai_counter = 0
+        self.started = False
+        self.message = None
+
+        self.add_item(TargetSelect(self))
+        self.add_item(RoleSelect(self))
+        self.add_item(GearSelect(self))
+        self.diff_btn.label = f"Độ khó: {get_diff(self.diff_code)['name']}"
+
+    def build_embed(self):
+        t = HEIST_TARGETS[self.target_code]
+        d = get_diff(self.diff_code)
+        lines = []
+        for pid, p in self.players.items():
+            name_tag = f"🤖 **Đồng phạm AI #{abs(pid)}**" if p["is_ai"] else p["user"].mention
+            r_code = p.get("preferred_role")
+            r_txt = HEIST_ROLES[r_code]["name"] if r_code else "🎲 *Ngẫu nhiên*"
+            g_code = p.get("gear", "NONE")
+            g_txt = f" | {HEIST_GEAR[g_code]['name']}" if g_code != "NONE" else ""
+            lines.append(f"• {name_tag} — **{r_txt}**{g_txt}")
+
+        need = f" • cần tối thiểu **{d['min_crew']}** thành viên" if d["min_crew"] > 1 else ""
+        desc = (
+            f"🎯 **Mục tiêu:** **{t['name']}** ({t['stars']})\n"
+            f"💰 **Quỹ két sắt ước tính:** `{t['base_loot']:,} Vàng`\n"
+            f"📜 *{t['desc']}*\n"
+            f"🎚️ **Độ khó:** **{d['name']}** — thưởng x{d['loot_mult']:g}{need}\n"
+            f"*{d['desc']}*\n\n"
+            f"👑 **Chủ mưu:** {self.host.mention}\n"
+            f"👥 **Thành viên băng cướp ({len(self.players)}/8):**\n"
+            + ("\n".join(lines) if lines else "*Chưa có ai tham gia... Bấm nút **Tham gia băng** bên dưới!*")
+        )
+        embed = discord.Embed(title="🏦 SẢNH CHỜ: PHI VỤ CƯỚP NGÂN HÀNG THẾ KỶ", description=desc, color=0xe74c3c)
+        embed.set_footer(text="1–8 người (thêm Bot AI nếu thiếu) • Chủ mưu bấm [Độ khó] để đổi • 5 phút không ai bấm sảnh tự đóng • !huy để huỷ")
+        return embed
+
+    async def refresh_lobby(self, interaction):
+        self.diff_btn.label = f"Độ khó: {get_diff(self.diff_code)['name']}"
         try:
-            with open(LOG_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        self.logs.append(json.loads(line))
-            self.logs = self.logs[-MAX_LOG:]
-        except Exception as e:
-            print(f"⚠️ Lỗi đọc {LOG_FILE}: {e}")
-
-    def add_log(self, admin, action: str, detail: str = "", channel_id: Optional[int] = None):
-        """Ghi 1 dòng nhật ký. main.py cũng gọi hàm này (tính năng /ID_KENH)."""
-        entry = {
-            "t": datetime.now(VN_TZ).isoformat(timespec="seconds"),
-            "id": admin.id,
-            "name": getattr(admin, "name", str(admin.id)),
-            "action": action,
-            "detail": detail[:300],
-            "ch": channel_id,
-        }
-        self.logs.append(entry)
-        try:
-            if len(self.logs) > MAX_LOG:
-                self.logs = self.logs[-MAX_LOG:]
-                with open(LOG_FILE, "w", encoding="utf-8") as f:
-                    f.write("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self.logs))
-            else:
-                with open(LOG_FILE, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except Exception as e:
-            print(f"⚠️ Lỗi ghi {LOG_FILE}: {e}")
-
-    @commands.Cog.listener()
-    async def on_command_completion(self, ctx):
-        if ctx.command is None or ctx.author.id not in self.bot.admin_ids:
-            return
-        name = ctx.command.qualified_name
-        if name in AUTO_LOG:
-            self.add_log(ctx.author, name, ctx.message.content[:300], ctx.channel.id)
-
-    @staticmethod
-    def _fmt(e: dict) -> str:
-        try:
-            t = datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M")
+            await interaction.message.edit(embed=self.build_embed(), view=self)
         except Exception:
-            t = "??/?? ??:??"
-        ch = f" (kênh {e['ch']})" if e.get("ch") else ""
-        return f"[{t}] {e['name']} ({e['id']}) • {e['action']}: {e['detail']}{ch}"
+            pass
 
-    # ---------- LƯU / ĐỌC DANH SÁCH BAN ----------
-    def _load_bans(self):
-        if not os.path.exists(BAN_FILE):
-            return
-        try:
-            with open(BAN_FILE, "r", encoding="utf-8") as f:
-                self.bans = json.load(f)
-        except Exception as e:
-            print(f"⚠️ Lỗi đọc {BAN_FILE}: {e}")
-            self.bans = {}
+    async def interaction_check(self, interaction):
+        return True  # hết hạn tính lại sau mỗi lượt bấm (cơ chế timeout của discord.py)
 
-    def _save_bans(self):
-        try:
-            with open(BAN_FILE, "w", encoding="utf-8") as f:
-                json.dump(self.bans, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"⚠️ Lỗi ghi {BAN_FILE}: {e}")
-
-    def get_ban(self, user_id: int) -> Optional[dict]:
-        """Trả về thông tin ban nếu còn hiệu lực; tự xoá nếu đã hết hạn."""
-        entry = self.bans.get(str(user_id))
-        if not entry:
-            return None
-        until = entry.get("until")
-        if until:
+    async def cancel_cb(self, reason):
+        """Hub gọi khi !huy lúc còn ở sảnh chờ."""
+        if self.started:
+            return  # đã chạy → vòng lặp phi vụ tự nhận tín hiệu huỷ
+        self.started = True
+        self.stop()
+        self.bot.active_games.discard(self.channel_id)
+        self.bot.hub.unregister(f"ch{self.channel_id}")
+        if self.message:
             try:
-                if datetime.fromisoformat(until) <= datetime.now(timezone.utc):
-                    del self.bans[str(user_id)]
-                    self._save_bans()
-                    return None
+                await self.message.edit(content="🛑 **Sảnh chờ Cướp Ngân Hàng đã bị huỷ.**", embed=None, view=None)
             except Exception:
                 pass
-        return entry
 
-    def is_banned(self, user_id: int) -> bool:
-        """Dùng trong main.py cho các tính năng không đi qua lệnh (hey bot béo, nút bấm...)."""
-        if user_id in getattr(self.bot, "admin_ids", ()):
-            return False
-        return self.get_ban(user_id) is not None
+    @discord.ui.button(label="Độ khó", style=discord.ButtonStyle.secondary, emoji="🎚️", row=4)
+    async def diff_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        if interaction.user.id != self.host.id:
+            return await interaction.response.send_message("⛔ Chỉ Ông Trùm lập phòng mới được đổi độ khó!", ephemeral=True)
+        codes = diff_codes()
+        i = codes.index(self.diff_code) if self.diff_code in codes else -1
+        self.diff_code = codes[(i + 1) % len(codes)]
+        d = get_diff(self.diff_code)
+        button.label = f"Độ khó: {d['name']}"
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
-    @staticmethod
-    def _until_text(entry: dict) -> str:
-        if not entry.get("until"):
-            return "**vĩnh viễn**"
-        dt = datetime.fromisoformat(entry["until"])
-        return f"đến {discord.utils.format_dt(dt, 'f')} ({discord.utils.format_dt(dt, 'R')})"
+    @discord.ui.button(label="Tham gia băng", style=discord.ButtonStyle.success, emoji="🎭", row=3)
+    async def join_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        user = interaction.user
+        if user.id in self.players:
+            return await interaction.response.send_message("⚠️ Bạn đã có tên trong băng cướp rồi!", ephemeral=True)
+        if len(self.players) >= 8:
+            return await interaction.response.send_message("❌ Băng cướp đã đủ 8 thành viên!", ephemeral=True)
 
-    # ---------- CHẶN LỆNH CỦA NGƯỜI BỊ BAN (áp dụng cho MỌI lệnh) ----------
-    async def bot_check(self, ctx):
-        if ctx.author.id in self.bot.admin_ids:
-            return True
-        entry = self.get_ban(ctx.author.id)
-        if entry:
-            raise BotBanned(entry)
-        return True
-
-    @commands.Cog.listener()
-    async def on_command_error(self, ctx, error):
-        if isinstance(error, BotBanned):
-            e = error.entry
-            await ctx.send(
-                f"🚫 {ctx.author.mention} bạn đang bị cấm dùng bot ({self._until_text(e)}).\n"
-                f"📝 Lý do: {e.get('reason', 'Không có lý do')}",
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-
-    # ---------- !log ----------
-    @commands.command(name="log", help="Xem nhật ký hoạt động của admin")
-    @admin_only()
-    async def log_cmd(self, ctx, *args: str):
-        target_id = None
-        limit = 15
-        for a in args:
-            if a.isdigit() and len(a) <= 3:
-                limit = int(a)
-            else:
-                m = re.search(r"\d{15,20}", a)
-                if m:
-                    target_id = int(m.group())
-        limit = max(1, min(limit, 200))
-
-        rows = [e for e in self.logs if target_id is None or e["id"] == target_id]
-        rows = rows[-limit:]
-        if not rows:
-            return await ctx.send("📭 Chưa có hoạt động nào được ghi lại.")
-
-        who = f"<@{target_id}>" if target_id else "tất cả admin"
-        if limit > 20 or len(rows) > 20:
-            text = "\n".join(self._fmt(e) for e in reversed(rows))
-            file = discord.File(io.BytesIO(text.encode("utf-8")), filename="admin_log.txt")
-            return await ctx.send(f"📜 Nhật ký của {who} ({len(rows)} dòng gần nhất):", file=file,
-                                  allowed_mentions=discord.AllowedMentions.none())
-
-        lines = []
-        for e in reversed(rows):
-            try:
-                t = datetime.fromisoformat(e["t"]).strftime("%d/%m %H:%M")
-            except Exception:
-                t = "??"
-            detail = discord.utils.escape_markdown(e["detail"])[:120]
-            lines.append(f"`{t}` **{e['name']}** • `{e['action']}` {detail}")
-        embed = discord.Embed(title="📜 NHẬT KÝ HOẠT ĐỘNG ADMIN", description="\n".join(lines)[:4000], color=0x95a5a6)
-        embed.set_footer(text="!log [@admin|ID] [số dòng] — từ 21 dòng sẽ gửi dạng file")
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-
-    # ---------- !ban ----------
-    @commands.command(name="ban", help="Cấm thành viên dùng bot: !ban @người|ID [30m|2h|7d|vv] [lý do]")
-    @admin_only()
-    async def ban_cmd(self, ctx, target: discord.User, *, rest: str = ""):
-        async def fail(msg):
-            self.add_log(ctx.author, "ban (THẤT BẠI)", f"{target} ({target.id}): {msg}", ctx.channel.id)
-            await ctx.send(f"❌ {msg}")
-
-        if target.id == ctx.author.id:
-            return await fail("Bạn không thể tự ban chính mình.")
-        if target.id == self.bot.user.id:
-            return await fail("Không thể ban bot.")
-        if target.id in self.bot.admin_ids:
-            return await fail("Không thể ban một admin của bot.")
-
-        # Tách [thời gian] [lý do]
-        rest = rest.strip()
-        first, _, remainder = rest.partition(" ")
-        duration: Optional[timedelta] = None
-        if first.lower() in PERMA_WORDS:
-            reason = remainder.strip()
-        else:
-            duration = parse_duration(first)
-            reason = remainder.strip() if duration else rest
-        reason = reason or "Không có lý do"
-
-        now = datetime.now(timezone.utc)
-        until = (now + duration) if duration else None
-        self.bans[str(target.id)] = {
-            "until": until.isoformat() if until else None,
-            "reason": reason[:500],
-            "by": ctx.author.id,
-            "at": now.isoformat(),
-            "name": str(target),
+        self.players[user.id] = {
+            "user": user,
+            "name": user.name,
+            "is_ai": False,
+            "preferred_role": None,
+            "role": None,
+            "gear": "NONE",
+            "skill_used": False,
+            "choice": None,
+            "betray": False
         }
-        self._save_bans()
+        await interaction.response.send_message(f"🕶️ **{user.name}** đã gia nhập băng cướp! Hãy chọn chuyên môn và trang bị ở menu trên.", ephemeral=True)
+        await self.refresh_lobby(interaction)
 
-        dur_text = fmt_duration(duration) if duration else "Vĩnh viễn"
-        self.add_log(ctx.author, "ban", f"{target} ({target.id}) • {dur_text} • Lý do: {reason}", ctx.channel.id)
+    @discord.ui.button(label="+ Bot AI", style=discord.ButtonStyle.secondary, emoji="🤖", row=3)
+    async def add_ai_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        if interaction.user.id != self.host.id:
+            return await interaction.response.send_message("⛔ Chỉ chủ mưu mới được gọi thêm đồng phạm AI!", ephemeral=True)
+        if len(self.players) >= 8:
+            return await interaction.response.send_message("❌ Băng cướp đã đủ 8 người!", ephemeral=True)
 
-        embed = discord.Embed(title="🔨 ĐÃ CẤM DÙNG BOT", color=0xe74c3c)
-        embed.add_field(name="Người bị cấm", value=f"{target} (`{target.id}`)", inline=False)
-        embed.add_field(name="Thời gian", value=dur_text if not until else f"{dur_text} — hết hạn {discord.utils.format_dt(until, 'R')}", inline=False)
-        embed.add_field(name="Lý do", value=reason[:1000], inline=False)
-        embed.set_footer(text=f"Thực hiện bởi {ctx.author.name} • Người này vẫn ở trong server, chỉ không dùng được bot")
-        await ctx.send(embed=embed)
+        self.ai_counter += 1
+        ai_id = -self.ai_counter
+        self.players[ai_id] = {
+            "user": None,
+            "name": f"Đồng phạm AI #{self.ai_counter}",
+            "is_ai": True,
+            "preferred_role": None,
+            "role": None,
+            "gear": "NONE",
+            "skill_used": False,
+            "choice": None,
+            "betray": False
+        }
+        await interaction.response.send_message(f"🤖 Đã tuyển **Đồng phạm AI #{self.ai_counter}** vào đội hình!", ephemeral=True)
+        await self.refresh_lobby(interaction)
 
-    # ---------- !unban ----------
-    @commands.command(name="unban", help="Gỡ cấm dùng bot (dùng @ hoặc ID)")
-    @admin_only()
-    async def unban_cmd(self, ctx, target: discord.User, *, reason: str = "Không có lý do"):
-        if self.get_ban(target.id) is None:
-            self.add_log(ctx.author, "unban (THẤT BẠI)", f"{target} ({target.id}): không bị cấm", ctx.channel.id)
-            return await ctx.send("❌ Người này hiện không bị cấm dùng bot.")
-        self.bans.pop(str(target.id), None)
-        self._save_bans()
-        self.add_log(ctx.author, "unban", f"{target} ({target.id}) • Lý do: {reason}", ctx.channel.id)
-        await ctx.send(f"✅ Đã gỡ cấm **{target}** (`{target.id}`), người này dùng bot lại được rồi.")
+    @discord.ui.button(label="Rời băng", style=discord.ButtonStyle.secondary, emoji="🚪", row=3)
+    async def leave_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        uid = interaction.user.id
+        if uid not in self.players:
+            return await interaction.response.send_message("Bạn chưa tham gia băng cướp này.", ephemeral=True)
+        del self.players[uid]
+        await interaction.response.send_message("🚪 Bạn đã rút khỏi phi vụ.", ephemeral=True)
+        await self.refresh_lobby(interaction)
 
-    # ---------- !banlist ----------
-    @commands.command(name="banlist", aliases=["dsban"], help="Xem danh sách người bị cấm dùng bot")
-    @admin_only()
-    async def banlist_cmd(self, ctx):
-        active = [(uid, e) for uid, e in list(self.bans.items()) if self.get_ban(int(uid))]
-        if not active:
-            return await ctx.send("📭 Hiện không có ai bị cấm dùng bot.")
-        lines = []
-        for uid, e in active[:25]:
-            lines.append(f"• <@{uid}> (`{uid}`) — {self._until_text(e)}\n   📝 {discord.utils.escape_markdown(e.get('reason', '—'))[:100]}")
-        embed = discord.Embed(title=f"🚫 DANH SÁCH CẤM DÙNG BOT ({len(active)})",
-                              description="\n".join(lines)[:4000], color=0xe67e22)
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    @discord.ui.button(label="Bắt đầu Phi vụ!", style=discord.ButtonStyle.danger, emoji="🔥", row=3)
+    async def start_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đang khởi hành!", ephemeral=True)
+        if interaction.user.id != self.host.id:
+            return await interaction.response.send_message("⛔ Chỉ chủ mưu mới được phát lệnh hành động!", ephemeral=True)
+        if len(self.players) < 1:
+            return await interaction.response.send_message("⚠️ Cần ít nhất **1 người chơi** bấm Tham gia để bắt đầu!", ephemeral=True)
+        tmin = HEIST_TARGETS[self.target_code].get("min_crew", 1)
+        if len(self.players) < tmin:
+            return await interaction.response.send_message(
+                f"⚠️ **{HEIST_TARGETS[self.target_code]['name']}** cần ít nhất **{tmin}** thành viên (tính cả Bot AI). Hiện có {len(self.players)}.", ephemeral=True)
+        d = get_diff(self.diff_code)
+        if len(self.players) < d["min_crew"]:
+            return await interaction.response.send_message(
+                f"⚠️ Độ khó **{d['name']}** cần ít nhất **{d['min_crew']}** thành viên (tính cả Bot AI). Hiện có {len(self.players)}.", ephemeral=True)
 
-    # ---------- !capnhat ----------
-    @commands.command(name="capnhat", help="Admin: gửi thông báo cập nhật: !capnhat [#kênh] (bỏ trống = kênh đang gõ)")
-    @admin_only()
-    async def capnhat_cmd(self, ctx, channel: Optional[discord.TextChannel] = None):
-        target = channel or ctx.channel
-        embed = discord.Embed(title="🆕 CẬP NHẬT MỚI", description=UPDATE_NOTES, color=0x2ecc71)
-        embed.set_footer(text=f"Admin: {ctx.author.name}")
-        try:
-            await target.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-        except discord.Forbidden:
-            return await ctx.send(f"❌ Bot không có quyền gửi tin vào {target.mention}.")
-        if target != ctx.channel:
-            await ctx.send(f"✅ Đã gửi thông báo cập nhật vào {target.mention}.")
+        # Kiểm tra lại số dư mua trang bị của tất cả người chơi trước khi trừ tiền
+        for pid, p in self.players.items():
+            if not p["is_ai"]:
+                gear = HEIST_GEAR[p["gear"]]
+                u = self.bot.get_profile(pid)
+                if u["money"] < gear["cost"]:
+                    p["gear"] = "NONE"
 
-    # ---------- !tonghoplenh ----------
-    def _collect(self, is_admin: bool):
-        groups: dict[str, list] = {}
-        for cmd in sorted(self.bot.commands, key=lambda c: c.name):
-            if cmd.hidden:
-                continue
-            if cmd.name in ADMIN_COMMANDS:
-                if not is_admin:
-                    continue
-                group = ADMIN_GROUP
+        for pid, p in self.players.items():
+            if not p["is_ai"]:
+                gear = HEIST_GEAR[p["gear"]]
+                u = self.bot.get_profile(pid)
+                u["name"] = p["user"].name
+                p["gear_paid"] = gear["cost"]
+                if gear["cost"] > 0:
+                    u["money"] -= gear["cost"]
+
+        self.started = True
+        self.stop()
+
+        # Phân bổ 8 vai trò không trùng lặp
+        used_roles = set()
+        for p in self.players.values():
+            pref = p.get("preferred_role")
+            if pref and pref not in used_roles:
+                p["role"] = pref
+                used_roles.add(pref)
+
+        for pid, p in self.players.items():
+            if not p["role"]:
+                prof = None if p["is_ai"] else self.bot.get_profile(pid)
+                pool = [c for c in HEIST_ROLES if c not in used_roles and role_usable(prof, c)]
+                p["role"] = random.choice(pool or [c for c in HEIST_ROLES if role_usable(None, c)])
+                used_roles.add(p["role"])
+
+        await interaction.response.edit_message(content="🚐 **XE TẢI ĐEN ĐÃ TỚI ĐIỂM TẬP KẾT! ĐANG PHÂN CÔNG VỊ TRÍ ĐỘT NHẬP...**", embed=None, view=None)
+        await run_heist_game(self.bot, interaction.channel, self.players, self.target_code, self.diff_code)
+
+    @discord.ui.button(label="Mở Khóa Nhân Vật", style=discord.ButtonStyle.primary, emoji="🔓", row=4)
+    async def unlock_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        u = self.bot.get_profile(interaction.user.id)
+        locked = [c for c, r in HEIST_ROLES.items() if r.get("price") and c not in u.get("heist_roles", [])]
+        if not locked:
+            return await interaction.response.send_message("🏆 Bạn đã mở khóa toàn bộ nhân vật xịn!", ephemeral=True)
+        view = View(timeout=60)
+        view.add_item(UnlockSelect(self.bot, locked))
+        await interaction.response.send_message(
+            f"💰 Số dư: **{u['money']:,} Vàng**. Nhân vật mở khóa là **vĩnh viễn**, dùng ở mọi phi vụ.", view=view, ephemeral=True)
+
+    @discord.ui.button(label="Sổ Tay Cướp", style=discord.ButtonStyle.primary, emoji="📖", row=4)
+    async def guide_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(embed=build_heist_guide_embed(), ephemeral=True)
+
+    async def on_timeout(self):
+        if not self.started:
+            self.started = True
+            if self.channel_id in self.bot.active_games:
+                self.bot.active_games.remove(self.channel_id)
+            self.bot.hub.unregister(f"ch{self.channel_id}")
+            if self.message:
+                try:
+                    await self.message.edit(content="⌛ **Sảnh chờ Cướp Ngân Hàng đã tự đóng: 5 phút không ai thao tác.**", view=None)
+                except:
+                    pass
+
+# ==========================================
+# GIAO DIỆN CHỌN CHIẾN THUẬT TỪNG CHẶNG
+# ==========================================
+class StageActionView(View):
+    def __init__(self, players, ready_event, seconds=20):
+        super().__init__(timeout=seconds)
+        self.players = players
+        self.ready_event = ready_event
+
+    async def set_choice(self, interaction: discord.Interaction, code: str, label: str):
+        uid = interaction.user.id
+        if uid not in self.players:
+            return await interaction.response.send_message("❌ Bạn không có tên trong băng cướp này!", ephemeral=True)
+
+        p = self.players[uid]
+        if code == "SKILL" and p["skill_used"]:
+            return await interaction.response.send_message("⚠️ Bạn đã dùng hết **Tuyệt Chiêu Nhân Vật** trong phi vụ này rồi!", ephemeral=True)
+
+        p["choice"] = code
+        r = HEIST_ROLES[p["role"]]
+        await interaction.response.send_message(f"✅ **{r['name']}** đã chốt hành động: **{label}**", ephemeral=True)
+
+        if all(pl["choice"] is not None for pl in self.players.values() if not pl["is_ai"]):
+            self.ready_event.set()
+
+    @discord.ui.button(label="Hành động lén lút", style=discord.ButtonStyle.primary, emoji="🥷", row=0)
+    async def btn_stealth(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.set_choice(interaction, "STEALTH", "🥷 Xử lý lén lút & Kỹ thuật (An toàn, ít Báo động)")
+
+    @discord.ui.button(label="Vơ vét tốc độ cao", style=discord.ButtonStyle.danger, emoji="💥", row=0)
+    async def btn_rush(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.set_choice(interaction, "RUSH", "💥 Đột kích vơ vét nhanh (Nhiều tiền, tăng Báo động)")
+
+    @discord.ui.button(label="Yểm trợ & Sơ cứu", style=discord.ButtonStyle.secondary, emoji="🛡️", row=0)
+    async def btn_support(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.set_choice(interaction, "SUPPORT", "🛡️ Yểm trợ đồng đội (Hồi HP & Giảm Báo động)")
+
+    @discord.ui.button(label="Tuyệt Chiêu Nhân Vật (1 lần/trận)", style=discord.ButtonStyle.success, emoji="⚡", row=1)
+    async def btn_skill(self, interaction: discord.Interaction, button: discord.ui.Button):
+        uid = interaction.user.id
+        if uid in self.players:
+            r = HEIST_ROLES[self.players[uid]["role"]]
+            await self.set_choice(interaction, "SKILL", f"{r['skill_name']}")
+        else:
+            await self.set_choice(interaction, "SKILL", "⚡ Tuyệt Chiêu Nhân Vật")
+
+    @discord.ui.button(label="Xem Vai Trò Của Tôi", style=discord.ButtonStyle.secondary, emoji="🪪", row=1)
+    async def btn_info(self, interaction: discord.Interaction, button: discord.ui.Button):
+        uid = interaction.user.id
+        if uid not in self.players:
+            return await interaction.response.send_message("❌ Bạn là khán giả trận này!", ephemeral=True)
+        p = self.players[uid]
+        r = HEIST_ROLES[p["role"]]
+        g = HEIST_GEAR[p["gear"]]
+        status_sk = "Đã sử dụng ❌" if p["skill_used"] else "Sẵn sàng ✅"
+        await interaction.response.send_message(
+            f"🪪 **Vai trò:** **{r['name']}**\n"
+            f"• **Bị động:** {r['passive']}\n"
+            f"• **Tuyệt chiêu ({status_sk}):** {r['skill_name']} — *{r['skill_desc']}*\n"
+            f"• **Trang bị:** {g['name']}",
+            ephemeral=True
+        )
+
+# ==========================================
+# CÚ TWIST CUỐI TRẬN: CHIA ĐỀU VS ÔM TIỀN BỎ TRỐN
+# ==========================================
+class SplitOrStealView(View):
+    def __init__(self, players, ready_event):
+        super().__init__(timeout=20)
+        self.players = players
+        self.ready_event = ready_event
+        self.voted = set()
+
+    async def cast_decision(self, interaction: discord.Interaction, betray: bool):
+        uid = interaction.user.id
+        if uid not in self.players:
+            return await interaction.response.send_message("❌ Bạn không nằm trong băng cướp này!", ephemeral=True)
+
+        self.players[uid]["betray"] = betray
+        self.voted.add(uid)
+
+        msg = (
+            "🗡️ Bạn đã bí mật rút súng chuẩn bị **ÔM TIỀN BỎ TRỐN (PHẢN BỘI)**!"
+            if betray else
+            "🤝 Bạn đã chọn **CHIA ĐỀU SÒNG PHẲNG** với anh em!"
+        )
+        await interaction.response.send_message(msg, ephemeral=True)
+
+        humans = [pid for pid, pl in self.players.items() if not pl["is_ai"]]
+        if all(pid in self.voted for pid in humans):
+            self.ready_event.set()
+
+    @discord.ui.button(label="🤝 Chia Đều Sòng Phẳng (+20% Thưởng)", style=discord.ButtonStyle.success)
+    async def btn_split(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.cast_decision(interaction, False)
+
+    @discord.ui.button(label="🗡️ Ôm Tiền Bỏ Trốn (Phản Bội)", style=discord.ButtonStyle.danger)
+    async def btn_steal(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.cast_decision(interaction, True)
+
+# ==========================================
+# VÒNG LẶP CHÍNH CỦA PHI VỤ CƯỚP NGÂN HÀNG
+# ==========================================
+async def run_heist_game(bot, channel, players, target_code, diff_code=None):
+    session = bot.hub.get(f"ch{channel.id}")
+    try:
+        target = HEIST_TARGETS[target_code]
+        diff = get_diff(diff_code)
+        gears_used = [p["gear"] for p in players.values()]
+
+        gfx = [HEIST_GEAR[g].get("fx", {}) for g in sorted(set(gears_used))]
+        max_hp = max(30, 100 + sum(f.get("max_hp", 0) for f in gfx) + diff["max_hp_bonus"])
+        hp = max_hp
+        alert = max(0, 10 + diff["start_alert"] + sum(f.get("start_alert", 0) for f in gfx))
+        loot = int(target["base_loot"] * (0.27 + 0.25 * len(players)) * (1 + sum(f.get("loot_pct", 0) for f in gfx)))
+
+        roles_present = {p["role"] for p in players.values()}
+
+        crew_lines = []
+        for p in players.values():
+            if not p["is_ai"]:
+                u = bot.get_profile(p["user"].id)
+                u["heist_games"] = u.get("heist_games", 0) + 1
+            r = HEIST_ROLES[p["role"]]
+            g = HEIST_GEAR[p["gear"]]
+            tag = f"🤖 {p['name']}" if p["is_ai"] else p["user"].mention
+            g_str = f" | 🎒 `{g['name']}`" if p["gear"] != "NONE" else ""
+            crew_lines.append(f"• {tag} — **{r['name']}**{g_str}\n  └ *{r['skill_name']}: {r['skill_desc']}*")
+
+        intro = discord.Embed(
+            title=f"🎬 KHỞI ĐỘNG PHI VỤ: {target['name'].upper()}",
+            description=(
+                f"*{target['desc']}*\n"
+                f"🎚️ **Độ khó:** {diff['name']} — thưởng cuối x{diff['loot_mult']:g}\n\n"
+                f"**👥 ĐỘI HÌNH BĂNG CƯỚP ({len(players)} thành viên):**\n" + "\n".join(crew_lines)
+            ),
+            color=0xe67e22
+        )
+        await channel.send(embed=intro)
+        await asyncio.sleep(5)
+
+        escaped = True
+        fail_reason = ""
+        afk_stages = 0
+        full_log = [f"PHI VỤ: {target['name']} | Độ khó: {re.sub(r'[^\\w ]', '', diff['name']).strip()} | Số thành viên: {len(players)}"]
+
+        for idx, (stage_title, stage_desc) in enumerate(HEIST_STAGES, 1):
+            if session and session.cancelled:
+                await abort_heist(bot, channel, players, session.reason)
+                return
+            for p in players.values():
+                p["choice"] = None
+
+            ready_ev = asyncio.Event()
+            view = StageActionView(players, ready_ev, diff["stage_seconds"])
+
+            status_file = await _render_status(target, idx, hp, max_hp, alert, loot, players)
+            embed = discord.Embed(
+                title=f"🔥 {stage_title} ({idx}/5)",
+                description=f"*{stage_desc}*" + ("" if status_file else f"\n\n{build_heist_bars(hp, max_hp, alert, loot)}"),
+                color=0x3498db if idx < 4 else 0xe74c3c
+            )
+            embed.set_footer(text=f"Bạn có {diff['stage_seconds']} giây để chọn chiến thuật hoặc kích hoạt Tuyệt Chiêu Nhân Vật!")
+            if status_file:
+                embed.set_image(url="attachment://heist_status.png")
+                msg = await channel.send(embed=embed, file=status_file, view=view)
             else:
-                group = COG_TITLES.get(cmd.cog_name, GENERAL if not cmd.cog_name else f"📦 {cmd.cog_name}")
-            desc = DESCRIPTIONS.get(cmd.name) or cmd.brief or (cmd.help or "").split("\n")[0] or "—"
-            usage = f"!{cmd.name}" + (f" {cmd.signature}" if cmd.signature else "")
-            alias = ", ".join(f"!{a}" for a in cmd.aliases)
-            groups.setdefault(group, []).append((usage, alias, desc))
-        order = [GENERAL, "👤 Hồ sơ & Điểm danh", "🐧 Chat Bot Béo", "🛠️ Tiện ích", ADMIN_GROUP]
-        keys = sorted(groups, key=lambda k: order.index(k) if k in order else 50)
-        return {k: groups[k] for k in keys}
+                msg = await channel.send(embed=embed, view=view)
 
-    @commands.command(name="tonghoplenh", aliases=["lenh", "allcmd", "danhsachlenh"], help="Tổng hợp tất cả lệnh")
-    async def tonghoplenh(self, ctx):
-        is_admin = ctx.author.id in self.bot.admin_ids
-        groups = self._collect(is_admin)
+            wres = await wait_or_cancel(session, ready_ev, diff["stage_seconds"])
 
-        lines = ["===== TỔNG HỢP LỆNH BOT =====", f"Tạo lúc: {datetime.now(VN_TZ):%d/%m/%Y %H:%M} (giờ VN)", ""]
-        for g, items in groups.items():
-            lines.append(f"## {g}")
-            for usage, alias, desc in items:
-                lines.append(f"  {usage}" + (f"   (alias: {alias})" if alias else ""))
-                lines.append(f"      → {desc}")
-            lines.append("")
-        lines += ["## 🐧 Gọi AI không cần prefix", "  hey bot béo <câu hỏi>", "      → Hỏi Bot Béo trực tiếp", "  hi / hello / chào", "      → Bot Béo chào lại", ""]
-        text = "\n".join(lines)
+            try:
+                await msg.edit(view=None)
+            except:
+                pass
 
-        embed = discord.Embed(title="📚 TỔNG HỢP LỆNH", color=0x3498db,
-                              description="Chi tiết đầy đủ (cú pháp, alias, mô tả) nằm trong file đính kèm bên dưới 👇")
-        for g, items in groups.items():
-            val = " ".join(f"`!{u.split()[0][1:]}`" for u, _, _ in items)
-            embed.add_field(name=g, value=val[:1024], inline=False)
-        embed.add_field(name="🐧 Không cần prefix", value="`hey bot béo <câu hỏi>` • `hi` • `hello` • `chào`", inline=False)
-        embed.set_footer(text=f"Tổng {sum(len(v) for v in groups.values())} lệnh")
-        file = discord.File(io.BytesIO(text.encode("utf-8")), filename="tong_hop_lenh.txt")
-        await ctx.send(embed=embed, file=file)
+            if wres == "cancel":
+                await abort_heist(bot, channel, players, session.reason)
+                return
 
+            # Không người thật nào bấm gì → đếm chặng "bỏ mặc"
+            if any(p["choice"] is not None for p in players.values() if not p["is_ai"]):
+                afk_stages = 0
+            else:
+                afk_stages += 1
+                if afk_stages >= CFG["afk_stages_to_cancel"]:
+                    await abort_heist(bot, channel, players, "afk")
+                    return
+
+            # AI tự chọn hành động thông minh
+            for p in players.values():
+                if not p["choice"]:
+                    if p["is_ai"]:
+                        if not p["skill_used"] and (idx >= 3 or alert >= 65 or hp <= 45):
+                            p["choice"] = "SKILL"
+                        elif alert >= 70:
+                            p["choice"] = "STEALTH"
+                        elif hp <= 50:
+                            p["choice"] = "SUPPORT"
+                        else:
+                            p["choice"] = random.choice(["STEALTH", "RUSH", "SUPPORT"])
+                    else:
+                        p["choice"] = "STEALTH"
+
+            state = {"hp": hp, "max_hp": max_hp, "alert": alert, "loot": loot}
+            stage_logs = resolve_stage(state, players, idx, target, diff, roles_present, gears_used)
+            full_log.append(f"\n=== {stage_title} ===")
+            full_log.extend(stage_logs)
+            hp, alert, loot = state["hp"], state["alert"], state["loot"]
+            full_log.append(f"-> HP {hp}/{max_hp} | Báo động {alert}% | Chiến lợi phẩm {loot:,}")
+
+            res_embed = discord.Embed(
+                title=f"📋 KẾT QUẢ {stage_title}",
+                description="\n".join(stage_logs) + f"\n\n{build_heist_bars(hp, max_hp, alert, loot)}",
+                color=0x2ecc71 if (hp > 0 and alert < 100) else 0xe74c3c
+            )
+            await channel.send(embed=res_embed)
+
+            if hp <= 0:
+                escaped = False
+                fail_reason = "💔 **Toàn đội đã gục ngã dưới làn đạn của đặc nhiệm SWAT!**"
+                break
+            if alert >= 100:
+                escaped = False
+                fail_reason = "🚨 **Mức Báo động chạm 100%! Toàn bộ khu vực bị phong tỏa hoàn toàn, băng cướp bị tóm gọn!**"
+                break
+
+            await asyncio.sleep(3)
+
+        # KẾT THÚC PHI VỤ
+        if not escaped:
+            paid = []
+            for pid, p in players.items():
+                if not p["is_ai"]:
+                    u = bot.get_profile(pid)
+                    fee = min(u["money"], diff["bail_fee"])
+                    u["money"] -= fee
+                    paid.append(f"{p['user'].name} (-{fee:,})")
+            await bot.save_system()
+            fail_embed = discord.Embed(
+                title="🚔 PHI VỤ THẤT BẠI — CẢ ĐỘI VÀO TÙ!",
+                description=(
+                    f"{fail_reason}\n\n"
+                    f"💸 Toàn bộ **{loot:,} Vàng** chiến lợi phẩm bị cảnh sát tịch thu!\n"
+                    f"⚖️ Tiền bảo lãnh tại đồn cảnh sát: " + (", ".join(paid) if paid else "*(không có người thật)*")
+                ),
+                color=0x992d22
+            )
+            fail_img = await _render_result(False, target, loot, [], re.sub(r"[*_`]", "", fail_reason))
+            if fail_img:
+                fail_embed.set_image(url="attachment://heist_result.png")
+                await channel.send(embed=fail_embed, file=fail_img)
+            else:
+                await channel.send(embed=fail_embed)
+            full_log.append(f"\nKẾT QUẢ: THẤT BẠI — {re.sub(r'[*_`]', '', fail_reason)}")
+            await channel.send("📎 **Nhật ký phi vụ** (file .txt):", file=text_file(full_log, "nhat_ky_phi_vu.txt"))
+            return
+
+        # Bị động Ông Trùm tăng 15% tổng quỹ
+        if "BOSS" in roles_present:
+            boss_bonus = int(loot * 0.15)
+            loot += boss_bonus
+
+        # Thưởng theo độ khó
+        if diff["loot_mult"] != 1:
+            loot = int(loot * diff["loot_mult"])
+
+        # CÚ TWIST CUỐI TRẬN: CHIA ĐỀU VS PHẢN BỘI (Nếu có >= 2 người chơi thật)
+        human_players = [p for p in players.values() if not p["is_ai"]]
+        for p in players.values():
+            p["betray"] = False
+
+        if len(human_players) >= 2:
+            twist_ev = asyncio.Event()
+            twist_view = SplitOrStealView(players, twist_ev)
+            twist_embed = discord.Embed(
+                title="💼 TẨU THOÁT THÀNH CÔNG — GIỜ PHÚT QUYẾT ĐỊNH (20 GIÂY)!",
+                description=(
+                    f"Xe tẩu thoát đã về đến nhà kho an toàn với **{loot:,} Vàng**!\n\n"
+                    f"🤝 **Nếu tất cả cùng Chia Đều:** Mọi người nhận đủ phần chia + **Thưởng Đồng Đội (+20% Vàng)**!\n"
+                    f"🗡️ **Nếu có 1–2 kẻ Phản Bội:** Kẻ phản bội cướp **70% tổng quỹ**, những người trung thực chỉ chia 30% còn lại!\n"
+                    f"💥 **Nếu từ 3 kẻ trở lên cùng Phản Bội:** Nổ ra đấu súng nội bộ, làm cháy mất **50% số tiền**!"
+                ),
+                color=0xf1c40f
+            )
+            t_msg = await channel.send(embed=twist_embed, view=twist_view)
+            tres = await wait_or_cancel(session, twist_ev, 20.0)
+            try:
+                await t_msg.edit(view=None)
+            except:
+                pass
+            if tres == "cancel":
+                await abort_heist(bot, channel, players, session.reason)
+                return
+
+        traitors = [p for p in players.values() if not p["is_ai"] and p["betray"]]
+        loyal_all = [p for p in players.values() if not p["betray"]]
+        loyal_humans = [p for p in human_players if not p["betray"]]
+
+        payouts = {}  # pid -> gold
+        twist_summary = ""
+
+        if len(traitors) == 0:
+            bonus_loot = int(loot * 1.20)
+            share = bonus_loot // len(players)
+            for pid in players:
+                payouts[pid] = share
+            twist_summary = f"🤝 **TÌNH ANH EM BẤT DIỆT!** Không ai phản bội! Cả băng nhận thưởng đồng đội (+20%) nâng tổng quỹ lên **{bonus_loot:,} Vàng**!"
+
+        elif len(traitors) <= 2:
+            steal_pool = int(loot * 0.70)
+            remain_pool = loot - steal_pool
+            t_share = steal_pool // len(traitors)
+            l_share = (remain_pool // len(loyal_all)) if loyal_all else 0
+            for p in traitors:
+                payouts[p["user"].id] = t_share
+            for pid, p in players.items():
+                if not p["betray"]:
+                    payouts[pid] = l_share
+            t_names = ", ".join([f"**{p['name']}**" for p in traitors])
+            twist_summary = f"🗡️ **CÚ LỪA NGOẠN MỤC!** {t_names} đã rút súng phản bội cả băng, ôm trọn **70% tổng quỹ** ({t_share:,} Vàng/người) bỏ trốn!"
+
+        else:
+            burned_loot = int(loot * 0.50)
+            share = burned_loot // len(players)
+            for pid in players:
+                payouts[pid] = share
+            twist_summary = f"💥 **ĐẤU SÚNG NỘI BỘ ĐẪM MÁU!** Có tới **{len(traitors)} kẻ phản bội** cùng rút súng! Kho tiền bốc cháy mất 50%, chỉ còn **{burned_loot:,} Vàng** chia đều!"
+
+        reward_lines = []
+        winners_hall = []
+        for pid, p in players.items():
+            r = HEIST_ROLES[p["role"]]
+            gold = payouts.get(pid, 0)
+            if p["is_ai"]:
+                reward_lines.append(f"🤖 **{p['name']}** [{r['name']}]: `{gold:,} Vàng`")
+                continue
+
+            u = bot.get_profile(pid)
+            u["money"] += gold
+            bot.money_src[pid] = (f"Cướp Ngân Hàng · {target['name']} · {diff['name']}" + (" · phản bội" if p["betray"] else ""), time.time())
+            u["heist_wins"] = u.get("heist_wins", 0) + 1
+            u["heist_loot"] = u.get("heist_loot", 0) + gold
+            tag_betray = "🗡️ *[Phản bội]*" if p["betray"] else "🤝 *[Trung thành]*"
+            reward_lines.append(f"💰 **{p['user'].name}** [{r['name']}] {tag_betray}: **+{gold:,} Vàng**")
+            winners_hall.append(f"{p['user'].name} (+{gold:,})")
+
+        await bot.save_system()
+
+        win_embed = discord.Embed(
+            title=f"🏆 PHI VỤ THÀNH CÔNG RỰC RỠ — {target['name'].upper()} [{diff['name']}]",
+            description=(
+                f"{twist_summary}\n\n"
+                f"**💵 BẢNG CHIA CHIẾN LỢI PHẨM:**\n" + "\n".join(reward_lines)
+            ),
+            color=0x2ecc71
+        )
+        win_embed.set_footer(text="Gõ !hoso để xem tài sản hoặc !nangcap để đầu tư quân sự!")
+        img_rows = [(p["name"], HEIST_SHORT.get(p["role"], p["role"]), payouts.get(pid, 0), bool(p["betray"]))
+                    for pid, p in players.items()]
+        win_img = await _render_result(True, target, loot, img_rows)
+        if win_img:
+            win_embed.set_image(url="attachment://heist_result.png")
+            await channel.send(embed=win_embed, file=win_img)
+        else:
+            await channel.send(embed=win_embed)
+        full_log.append(f"\nKẾT QUẢ: THÀNH CÔNG — tổng quỹ {loot:,} Vàng")
+        full_log.append(re.sub(r"[*_`]", "", twist_summary))
+        await channel.send("📎 **Nhật ký phi vụ** (file .txt):", file=text_file(full_log, "nhat_ky_phi_vu.txt"))
+
+        hall = bot.get_channel(bot.channel_rare)
+        if hall and winners_hall:
+            await hall.send(embed=discord.Embed(
+                title="🏦 BẢNG VÀNG SIÊU TRỘM NGÂN HÀNG",
+                description=f"**Mục tiêu:** {target['name']} • **Độ khó:** {diff['name']}\n**Băng cướp:** {', '.join(winners_hall)}",
+                color=0xf1c40f
+            ))
+
+    finally:
+        if channel.id in bot.active_games:
+            bot.active_games.remove(channel.id)
+        bot.hub.unregister(f"ch{channel.id}")
+
+# ==========================================
+# EMBED SỔ TAY HƯỚNG DẪN & COG LỆNH
+# ==========================================
+def build_heist_guide_embed():
+    embed = discord.Embed(
+        title="📖 SỔ TAY PHI VỤ CƯỚP NGÂN HÀNG (NÂNG CẤP)",
+        description="Gõ `!cuopnganhang` (hoặc `!heist`, `!cuop`) để mở sảnh chờ từ **1–8 người**.",
+        color=0xe67e22
+    )
+    role_lines = [f"• **{v['name']}**" + (f" 💎{gold_short(v['price'])}" if v.get("price") else "") + f" — *{v['skill_name']}*"
+                  for v in HEIST_ROLES.values()]
+    chunks, cur = [], ""
+    for ln in role_lines:
+        if len(cur) + len(ln) + 1 > 1000:
+            chunks.append(cur)
+            cur = ""
+        cur += ln + "\n"
+    chunks.append(cur)
+    targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`" for v in HEIST_TARGETS.values()])
+    diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
+                         for v in CFG["difficulties"].values())
+    embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
+    embed.add_field(name=f"🎯 {len(HEIST_TARGETS)} Mục Tiêu Đột Nhập", value=targets_txt[:1024], inline=False)
+    for i, c in enumerate(chunks, 1):
+        embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật ({i}/{len(chunks)}) • 💎 = mở khóa bằng Vàng", value=c, inline=False)
+    return embed
+
+class HeistCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    @commands.command(name="cuopnganhang", aliases=["heist", "cuop"])
+    async def cuopnganhang(self, ctx):
+        if ctx.channel.id in self.bot.active_games:
+            return await ctx.send("⚠️ Kênh này đang có một trò chơi khác diễn ra!")
+
+        self.bot.active_games.add(ctx.channel.id)
+        lobby = HeistLobbyView(self.bot, ctx.author, ctx.channel.id)
+        self.bot.hub.register(f"ch{ctx.channel.id}", "Cướp Ngân Hàng", ctx.channel.id, ctx.author.id, lobby.cancel_cb)
+        lobby.message = await ctx.send(embed=lobby.build_embed(), view=lobby)
+
+    @commands.command(name="dokhocuop", aliases=["dokho", "heistdiff"])
+    async def dokhocuop(self, ctx):
+        e = discord.Embed(title="🎚️ ĐỘ KHÓ CƯỚP NGÂN HÀNG", color=0xe67e22,
+                          description="Ông Trùm bấm nút **Độ khó** ở sảnh chờ để đổi. Chỉnh trong `heist_config.json`.")
+        for code, d in CFG["difficulties"].items():
+            e.add_field(name=f"{d['name']}  (`{code}`)", inline=False, value=(
+                f"*{d['desc']}*\n"
+                f"Thưởng **x{d['loot_mult']:g}** • Báo động mở đầu **{10 + d['start_alert']}%** • Tăng thêm mỗi chặng **{d['alert_creep']}%**\n"
+                f"Sát thương x{d['damage_mult']:g} • Hồi máu x{d['heal_mult']:g} • SWAT phục kích **{int(d['ambush_chance'] * 100)}%**\n"
+                f"Tối thiểu **{d['min_crew']}** người • {d['stage_seconds']}s/chặng • Bảo lãnh **{d['bail_fee']:,}**"))
+        await ctx.send(embed=e)
+
+    @commands.command(name="taicauhinh", aliases=["reloadheist"])
+    async def taicauhinh(self, ctx):
+        if ctx.author.id not in self.bot.admin_ids:
+            return
+        ok, msg = load_config()
+        await ctx.send(("✅ " if ok else "⚠️ ") + msg)
+
+    @commands.command(name="nhanvatcuop", aliases=["heistroles", "vaitrocuop"])
+    async def nhanvatcuop(self, ctx):
+        await ctx.send(embed=build_heist_guide_embed())
 
 async def setup(bot):
-    await bot.add_cog(AdminTools(bot))
+    await bot.add_cog(HeistCog(bot))
