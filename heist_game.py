@@ -204,10 +204,10 @@ HEIST_ROLES = {
     "DISGUISE": {
         "name": "🎭 Bậc Thầy Ngụy Trang",
         "emoji": "🎭", "price": 1_000_000_000,
-        "passive": "Giảm 35% mức tăng Báo động, 30% sát thương, +30% tiền vơ vét; chặng 1-2 giảm thêm 20% Báo động.",
+        "passive": "Giảm 45% mức tăng Báo động, 40% sát thương, +40% tiền vơ vét; chặng 1-2 giảm thêm 20% Báo động.",
         "skill_name": "⚡ Giả Dạng Thanh Tra",
-        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động chặng này, **-40% Báo động**, **+40 HP** và **+1,500,000 Vàng**!",
-        "code": "DISGUISE", "pas": {"alert": 0.65, "dmg": 0.70, "loot": 0.30}
+        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động, miễn sát thương chặng này, **-60% Báo động**, **+60 HP** và **+3,000,000 Vàng**!",
+        "code": "DISGUISE", "pas": {"alert": 0.55, "dmg": 0.60, "loot": 0.40}
     },
     "MEDIC": {
         "name": "🩺 Bác Sĩ Chiến Trường",
@@ -378,13 +378,13 @@ HEIST_GEAR = {
             "fx": {"last_loot": 1200000, "last_alert": -30}},
 }
 
-# ⚡ FLASH SELL: công cụ giảm 75% trong 67 năm (đến 02/12/2093). Nhân vật không giảm. Đổi GEAR_SALE_PCT = 0 để tắt.
-GEAR_SALE_PCT = 75
+# ⚡ FLASH SELL: công cụ giảm 87,5% (món xịn nhất còn 25M) trong 67 năm (đến 02/12/2093). Nhân vật không giảm. Đổi GEAR_SALE_PCT = 0 để tắt.
+GEAR_SALE_PCT = 87.5
 GEAR_SALE_UNTIL = time.mktime((2093, 12, 2, 0, 0, 0, 0, 0, -1))
 if GEAR_SALE_PCT and time.time() < GEAR_SALE_UNTIL:
     for _g in HEIST_GEAR.values():
         _g["list_cost"] = _g["cost"]
-        _g["cost"] = _g["cost"] * (100 - GEAR_SALE_PCT) // 100
+        _g["cost"] = round(_g["cost"] * (100 - GEAR_SALE_PCT) / 100)
 
 HEIST_STAGES = [
     ("CHẶNG 1: XÂM NHẬP VÒNG NGOÀI", "Đội hình tiếp cận mục tiêu dưới màn đêm. Camera hồng ngoại và lính gác đang tuần tra dày đặc!"),
@@ -458,10 +458,11 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
                 stage_logs.append(f"🥷 **{p['name']}** thi triển **Bàn Tay Ma Thuật**: Cuỗm trộm kim cương không gây tiếng động (**+450,000 Vàng**, **0% Báo động**)!")
             elif rcode == "DISGUISE":
                 lock_alert = True
-                alert_delta -= 40
-                hp_delta += 40
-                loot_gain += 1500000
-                stage_logs.append(f"🎭 **{p['name']}** kích hoạt **Giả Dạng Thanh Tra**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động, **-40% Báo động**, **+40 HP**, **+1,500,000 Vàng**)!")
+                immune_dmg = True
+                alert_delta -= 60
+                hp_delta += 60
+                loot_gain += 3000000
+                stage_logs.append(f"🎭 **{p['name']}** kích hoạt **Giả Dạng Thanh Tra**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động, miễn sát thương, **-60% Báo động**, **+60 HP**, **+3,000,000 Vàng**)!")
             elif rcode == "MEDIC":
                 hp_delta += 35
                 stage_logs.append(f"🩺 **{p['name']}** tiêm **Adrenaline**: Hồi phục thần tốc **+35 HP** cho toàn đội!")
@@ -711,7 +712,7 @@ class GearSelect(Select):
         self.lobby = lobby
         options = []
         for code, info in HEIST_GEAR.items():
-            cost_txt = "Miễn phí" if info["cost"] == 0 else f"Giá: {info['cost']:,} Vàng" + (f" 🔥-{GEAR_SALE_PCT}%" if info.get("list_cost") else "")
+            cost_txt = "Miễn phí" if info["cost"] == 0 else f"Giá: {info['cost']:,} Vàng" + (f" 🔥-{GEAR_SALE_PCT:g}%" if info.get("list_cost") else "")
             options.append(
                 discord.SelectOption(
                     label=f"{info['name']} ({cost_txt})",
