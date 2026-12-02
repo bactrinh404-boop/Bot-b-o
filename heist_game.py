@@ -135,7 +135,7 @@ HEIST_TARGETS = {
     "fortknox": {
         "name": "🏛️ Kho Dự Trữ Vàng Liên Bang (Fort Knox)",
         "stars": "⭐⭐⭐⭐⭐ (Cực Hạn)",
-        "base_loot": 4200000,
+        "base_loot": 5000000,
         "alert_mult": 1.4,
         "dmg_mult": 1.45,
         "desc": "Pháo đài bất khả xâm phạm được đặc nhiệm SWAT canh giữ 24/7. Phần thưởng khổng lồ!"
@@ -203,11 +203,11 @@ HEIST_ROLES = {
     },
     "DISGUISE": {
         "name": "🎭 Bậc Thầy Ngụy Trang",
-        "emoji": "🎭",
-        "passive": "Đánh lừa bảo vệ vòng ngoài, giảm 20% rủi ro chạm trán.",
+        "emoji": "🎭", "price": 1_000_000_000,
+        "passive": "Giảm 35% mức tăng Báo động, 30% sát thương, +30% tiền vơ vét; chặng 1-2 giảm thêm 20% Báo động.",
         "skill_name": "⚡ Giả Dạng Thanh Tra",
-        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động (0% tăng) chặng này!",
-        "code": "DISGUISE"
+        "skill_desc": "Đánh lạc hướng toàn bộ đội tuần tra: khóa đứng Báo động chặng này, **-40% Báo động**, **+40 HP** và **+1,500,000 Vàng**!",
+        "code": "DISGUISE", "pas": {"alert": 0.65, "dmg": 0.70, "loot": 0.30}
     },
     "MEDIC": {
         "name": "🩺 Bác Sĩ Chiến Trường",
@@ -331,6 +331,10 @@ HEIST_ROLES = {
 }
 
 
+def gold_short(n):
+    return f"{n // 1_000_000_000} tỷ" if n % 1_000_000_000 == 0 else f"{n // 1_000_000}M"
+
+
 def role_usable(profile, code):
     """Nhân vật không có `price` ai cũng dùng được; có `price` thì phải nằm trong profile['heist_roles']."""
     return not HEIST_ROLES[code].get("price") or code in (profile or {}).get("heist_roles", [])
@@ -373,6 +377,14 @@ HEIST_GEAR = {
             "desc": "Thưởng thêm +1,200,000 Vàng & giảm 30% Báo động chặng cuối!",
             "fx": {"last_loot": 1200000, "last_alert": -30}},
 }
+
+# ⚡ FLASH SELL: công cụ giảm 75% trong 67 năm (đến 02/12/2093). Nhân vật không giảm. Đổi GEAR_SALE_PCT = 0 để tắt.
+GEAR_SALE_PCT = 75
+GEAR_SALE_UNTIL = time.mktime((2093, 12, 2, 0, 0, 0, 0, 0, -1))
+if GEAR_SALE_PCT and time.time() < GEAR_SALE_UNTIL:
+    for _g in HEIST_GEAR.values():
+        _g["list_cost"] = _g["cost"]
+        _g["cost"] = _g["cost"] * (100 - GEAR_SALE_PCT) // 100
 
 HEIST_STAGES = [
     ("CHẶNG 1: XÂM NHẬP VÒNG NGOÀI", "Đội hình tiếp cận mục tiêu dưới màn đêm. Camera hồng ngoại và lính gác đang tuần tra dày đặc!"),
@@ -446,7 +458,10 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
                 stage_logs.append(f"🥷 **{p['name']}** thi triển **Bàn Tay Ma Thuật**: Cuỗm trộm kim cương không gây tiếng động (**+450,000 Vàng**, **0% Báo động**)!")
             elif rcode == "DISGUISE":
                 lock_alert = True
-                stage_logs.append(f"🎭 **{p['name']}** kích hoạt **Giả Dạng Thanh Tra**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động chặng này)!")
+                alert_delta -= 40
+                hp_delta += 40
+                loot_gain += 1500000
+                stage_logs.append(f"🎭 **{p['name']}** kích hoạt **Giả Dạng Thanh Tra**: Đánh lừa toàn bộ cảnh sát (Khóa đứng Báo động, **-40% Báo động**, **+40 HP**, **+1,500,000 Vàng**)!")
             elif rcode == "MEDIC":
                 hp_delta += 35
                 stage_logs.append(f"🩺 **{p['name']}** tiêm **Adrenaline**: Hồi phục thần tốc **+35 HP** cho toàn đội!")
@@ -657,7 +672,7 @@ class RoleSelect(Select):
                 discord.SelectOption(
                     label=info["name"],
                     value=code,
-                    description=((f"💎 {info['price'] // 1_000_000}M • " if info.get("price") else "") + info["passive"])[:100]
+                    description=((f"💎 {gold_short(info['price'])} • " if info.get("price") else "") + info["passive"])[:100]
                 )
             )
         super().__init__(placeholder="🎭 Chọn chuyên môn của bạn trong băng cướp...", min_values=1, max_values=1, options=options, row=1)
@@ -696,7 +711,7 @@ class GearSelect(Select):
         self.lobby = lobby
         options = []
         for code, info in HEIST_GEAR.items():
-            cost_txt = "Miễn phí" if info["cost"] == 0 else f"Giá: {info['cost']:,} Vàng"
+            cost_txt = "Miễn phí" if info["cost"] == 0 else f"Giá: {info['cost']:,} Vàng" + (f" 🔥-{GEAR_SALE_PCT}%" if info.get("list_cost") else "")
             options.append(
                 discord.SelectOption(
                     label=f"{info['name']} ({cost_txt})",
@@ -1367,7 +1382,7 @@ def build_heist_guide_embed():
         description="Gõ `!cuopnganhang` (hoặc `!heist`, `!cuop`) để mở sảnh chờ từ **1–8 người**.",
         color=0xe67e22
     )
-    role_lines = [f"• **{v['name']}**" + (f" 💎{v['price'] // 1_000_000}M" if v.get("price") else "") + f" — *{v['skill_name']}*"
+    role_lines = [f"• **{v['name']}**" + (f" 💎{gold_short(v['price'])}" if v.get("price") else "") + f" — *{v['skill_name']}*"
                   for v in HEIST_ROLES.values()]
     chunks, cur = [], ""
     for ln in role_lines:
