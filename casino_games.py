@@ -3,7 +3,7 @@ casino_games.py — 3 trò chơi mới (extension)
 
 Lệnh:
   !taixiu <cược> <tai|xiu>   (alias: !tx)   — Lắc 3 xúc xắc. Tỉ lệ hoàn trả ~97%.
-  !quayhu <cược>             (alias: !slot) — Quay hũ 3 cuộn. Tỉ lệ hoàn trả ~96%, Jackpot x100.
+  !quayhu <cược>             (alias: !slot) — Quay hũ 3 cuộn. Tỉ lệ hoàn trả ~97%, Jackpot x100.
   !doanso <cược>             (alias: !guess)— Đoán số 1–100 trong 6 lượt, càng nhanh thưởng càng lớn.
   !mayman [@người|ID] [huy]  (alias: !lucky)— ADMIN: lần quay hũ tiếp theo của người đó chắc chắn ra Jackpot 777.
 
@@ -31,9 +31,9 @@ TX_PAYOUT = 2  # thắng nhận lại x2 (đã gồm tiền cược). Bộ ba (b
 
 # ---------- Quay Hũ ----------
 # Ra thưởng thường hơn, thưởng hũ nhỏ thấp hơn một chút (gốc: 30/25/20/14/8/3, 🍒x10 🍋x14 🍇x20
-# → thắng 5,39%, RTP 94,84%). Hiện tại: thắng 7,46%, hoàn cược 23,89%, RTP ~96,25%
-# — nhà cái vẫn lời ~3,75% mỗi lần quay nên không lạm phát.
-REEL_WEIGHTS = {"🍒": 35, "🍋": 30, "🍇": 15, "🔔": 10, "💎": 7, "7️⃣": 3}
+# → thắng 5,39%, RTP 94,84%). Hiện tại (đã tăng nhẹ tỉ lệ): thắng 7,65%, hoàn cược 22,89%, RTP ~97,08%,
+# Jackpot 777 ≈ 1/15.600 lần quay (trước 1/37.000) — nhà cái vẫn lời ~2,9% mỗi lần quay nên không lạm phát.
+REEL_WEIGHTS = {"🍒": 34, "🍋": 32, "🍇": 15, "🔔": 9, "💎": 6, "7️⃣": 4}
 SLOT_TRIPLE = {"🍒": 8, "🍋": 10, "🍇": 18, "🔔": 30, "💎": 50, "7️⃣": 100}
 SLOT_PAIR_CHERRY = 1.0  # đúng 2 quả 🍒 → hoàn cược
 
