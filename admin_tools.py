@@ -92,28 +92,16 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🏇 **Đua ngựa — sự kiện bất ngờ**
-Giữa cuộc đua có thể nổ ra sự kiện ngẫu nhiên:
-• 💉 Ngựa chơi đá bị phát hiện → bị loại
-• ⛈️ Bão sét, 🌪️ lốc xoáy, 🔥 nắng nóng → ngựa hoảng loạn, say nắng, bỏ đua
-• 🌫️ Sương mù dày đặc → ngựa lạc đường
-• 🕵️ Trọng tài bị mua chuộc → ngựa khác bất ngờ về nhất
-• ☢️ Bom nguyên tử → cả đàn ngựa bay màu, không ai về đích, cược thua hết
-🐧 Tóm lại: nhà cái không bao giờ lỗ.
-
-🛒 **Cửa hàng**
-• Gradient vĩnh viễn tăng giá: 10 tỷ → **12 tỷ**
-
-🏦 **Cướp Ngân Hàng — nhân vật & công cụ mới**
+UPDATE_NOTES = """🏦 **Cướp Ngân Hàng — nhân vật & công cụ mới**
 🎭 **10 nhân vật mới** (tổng 22)
 • Miễn phí: 🔑 Thợ Khóa, 🔭 Trinh Sát
 • Mở khóa **vĩnh viễn** bằng Vàng (bấm 🔓 **Mở Khóa Nhân Vật** ở sảnh chờ):
 🧪 Nhà Hóa Học **50M** • 🪖 Lính Đánh Thuê **80M** • 🗡️ Sát Thủ **120M** • 📜 Thợ Làm Giả **180M** • 🛸 Phi Công Drone **250M** • 🧠 Chiến Thuật Gia **350M** • 🌑 Vua Bóng Tối **500M** • 👑 Huyền Thoại Tội Phạm **800M**
-🎭 **Bậc Thầy Ngụy Trang** được **buff cực mạnh** (giảm Báo động/sát thương, tăng tiền, skill hồi máu + 1,5 triệu Vàng) — nay mở khóa với giá **1 tỷ**
+🎭 **Bậc Thầy Ngụy Trang** được **buff cực mạnh** (bị động giảm 45% Báo động, 40% sát thương, +40% tiền; skill miễn sát thương, +60 HP, +3 triệu Vàng) — nay mở khóa với giá **1 tỷ**
 
 🎒 **15 công cụ** (thêm 10 loại mới)
-• 🔥 **FLASH SELL: giảm 75% toàn bộ công cụ trong 67 năm** (nhân vật không giảm)
-• Giá sau giảm: từ **1,25M** đến **50M**
+• 🔥 **FLASH SELL: giảm 87,5% toàn bộ công cụ trong 67 năm** (nhân vật không giảm)
+• Giá sau giảm: từ **625k** đến **25M** (món xịn nhất)
 
 🏛️ Fort Knox: phần thưởng cơ bản **4,2M → 5M**
 
