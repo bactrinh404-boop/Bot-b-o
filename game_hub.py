@@ -125,6 +125,12 @@ GAMES = {
                "Quay 3 cuộn biểu tượng. Ba 7️⃣ trúng Jackpot x100!"),
     "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
+    "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
+                "Mua trứng, ấp ra thú 5 độ hiếm, cho ăn lên cấp rồi cử đi thám hiểm 1–12 giờ lấy vàng. "
+                "Có đồ nâng cấp, chợ mua bán thú, mỗi ngày 1 trứng miễn phí."),
+    "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
+              "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
+              "Càng nhiều người đoán trúng, thưởng càng cao."),
 }
 
 
@@ -186,7 +192,19 @@ class HubCog(commands.Cog):
             await ctx.send("ℹ️ Ván này đang được huỷ rồi.")
 
 
+# Game mới tự nạp ở đây để không phải sửa danh sách extension trong main.py
+NEW_GAME_MODULES = ("pet_game", "phaan_game")
+
+
 async def setup(bot):
     if not hasattr(bot, "hub"):
         bot.hub = GameHub()
     await bot.add_cog(HubCog(bot))
+    for ext in NEW_GAME_MODULES:
+        try:
+            await bot.load_extension(ext)
+            print(f"✅ Đã kích hoạt module: {ext}.py")
+        except commands.ExtensionAlreadyLoaded:
+            pass
+        except Exception as e:
+            print(f"⚠️ Lỗi khi load {ext}: {e}")
