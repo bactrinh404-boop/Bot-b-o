@@ -349,7 +349,7 @@ def role_usable(profile, code):
 
 # Công cụ: "fx" khai báo hiệu ứng (mỗi loại chỉ tính 1 lần cho cả đội, dù nhiều người mang):
 #   start_alert (cộng vào Báo động đầu), max_hp (cộng), loot_pct (cộng % quỹ đầu), alert/dmg (nhân hệ số),
-#   stage_hp (HP mỗi chặng), last_loot / last_alert (chỉ chặng 5)
+#   stage_hp (HP mỗi chặng), last_loot / last_alert (chỉ chặng cuối)
 HEIST_GEAR = {
     "NONE": {"name": "🚫 Không mang trang bị", "cost": 0, "desc": "Đi tay không, tiết kiệm chi phí."},
     "JAMMER": {"name": "📡 Thiết Bị Phá Sóng", "cost": 5_000_000,
@@ -401,6 +401,27 @@ HEIST_STAGES = [
     ("CHẶNG 5: CUỘC RƯỢT ĐUỔI TẨU THOÁT", "Xe tẩu thoát gầm rú lao ra đại lộ trong tiếng còi hụ của hàng chục xe cảnh sát truy đuổi!")
 ]
 
+# Chặng phụ chèn TRƯỚC chặng tẩu thoát: ngân hàng -> (từ khóa tên độ khó bắt đầu có chặng phụ, chặng).
+# Mốc tính theo thứ tự độ khó trong heist_config.json, từ độ khó đó trở lên đều có.
+# shortcut: khớp theo tên độ khó (không phân biệt hoa/thường); đổi tên trong JSON thì sửa từ khóa ở đây.
+EXTRA_STAGES = {
+    "swissvault": ("địa ngục", ("CHẶNG PHỤ: HẦM LÕI AI PHẢN CÔNG", "AI trung tâm phát hiện kẻ xâm nhập, khóa toàn bộ cửa sinh trắc học và thả lính đánh thuê vào hầm lõi!")),
+    "orbital": ("cực khó", ("CHẶNG PHỤ: MẤT TRỌNG LỰC TRÊN TRẠM", "Hệ thống trọng lực hỏng, drone tự động và biệt đội quỹ đạo bao vây khoang chứa vàng!")),
+}
+
+
+def get_stages(target_code, diff_code=None):
+    """Danh sách chặng của phi vụ (đã đánh số lại); chặng tẩu thoát luôn là chặng cuối."""
+    stages = list(HEIST_STAGES)
+    keyword, extra = EXTRA_STAGES.get(target_code, (None, None))
+    if keyword:
+        codes = diff_codes()
+        code = diff_code if diff_code in codes else CFG["default_difficulty"]
+        start = next((i for i, c in enumerate(codes) if keyword in CFG["difficulties"][c]["name"].lower()), None)
+        if start is not None and codes.index(code) >= start:
+            stages.insert(-1, extra)
+    return [(re.sub(r"CHẶNG (\d+|PHỤ)", f"CHẶNG {i}", t), d) for i, (t, d) in enumerate(stages, 1)]
+
 MID_EVENTS = [
     ("💎 Phát hiện ngăn kéo bí mật!", "Băng cướp tìm thấy hộp trang sức cổ: **+250,000 Vàng**!", 250000, 0, 0),
     ("⚡ Mất điện toàn khu vực!", "Hệ thống đèn và camera tắt phụt trong 30 giây: **-12% Báo động**!", 0, -12, 0),
@@ -411,7 +432,7 @@ MID_EVENTS = [
     ("🔒 Cửa thép tự khóa!", "Hệ thống dự phòng kích hoạt, phải vòng đường khác: **+15% Báo động**!", 0, 15, 0)
 ]
 
-def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, rng=random):
+def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, rng=random, total=5):
     """Tính kết quả 1 chặng. Cập nhật state {hp,max_hp,alert,loot}, trả về danh sách dòng nhật ký."""
     stage_logs = []
     loot_gain = 0
@@ -425,7 +446,7 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
     if ("DISGUISE" in roles_present or "KAITO" in roles_present) and idx <= 2:
         alert_reduction *= 0.80
     dmg_reduction = 0.70 if "GUNNER" in roles_present else 1.0
-    if "DRIVER" in roles_present and idx == 5:
+    if "DRIVER" in roles_present and idx == total:
         dmg_reduction *= 0.75
     for rc in roles_present:  # bị động khai báo trong HEIST_ROLES[rc]["pas"]
         pas = HEIST_ROLES[rc].get("pas", {})
@@ -529,8 +550,8 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
         stage_logs.append("🩺 *Bị động Bác Sĩ:* Sơ cứu cuối chặng hồi **+8 HP**!")
     for gc in sorted(set(gears_used)):
         gf = HEIST_GEAR[gc].get("fx", {})
-        gl = gf.get("last_loot", 0) if idx == 5 else 0
-        ga = gf.get("last_alert", 0) if idx == 5 else 0
+        gl = gf.get("last_loot", 0) if idx == total else 0
+        ga = gf.get("last_alert", 0) if idx == total else 0
         gh = gf.get("stage_hp", 0)
         if gl or ga or gh:
             loot_gain += gl
@@ -606,13 +627,13 @@ async def abort_heist(bot, channel, players, reason):
     await channel.send(why + extra)
 
 
-async def _render_status(target, idx, hp, max_hp, alert, loot, players):
+async def _render_status(target, idx, total, hp, max_hp, alert, loot, players):
     """Ảnh trạng thái phi vụ (None nếu thiếu Pillow / lỗi → dùng thanh chữ)."""
     if not HAS_PIL:
         return None
     try:
         crew = [(HEIST_SHORT.get(p["role"], p["role"]), p["role"]) for p in players.values()]
-        img = await asyncio.to_thread(heist_status_image, target["name"], idx, len(HEIST_STAGES), hp, max_hp, alert, loot, crew)
+        img = await asyncio.to_thread(heist_status_image, target["name"], idx, total, hp, max_hp, alert, loot, crew)
         return to_file(img, "heist_status.png")
     except Exception as e:
         print(f"⚠️ Lỗi vẽ ảnh phi vụ: {e}")
@@ -1142,12 +1163,14 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
         await channel.send(embed=intro)
         await asyncio.sleep(5)
 
+        stages = get_stages(target_code, diff_code)
+        total = len(stages)
         escaped = True
         fail_reason = ""
         afk_stages = 0
         full_log = [f"PHI VỤ: {target['name']} | Độ khó: {re.sub(r'[^\\w ]', '', diff['name']).strip()} | Số thành viên: {len(players)}"]
 
-        for idx, (stage_title, stage_desc) in enumerate(HEIST_STAGES, 1):
+        for idx, (stage_title, stage_desc) in enumerate(stages, 1):
             if session and session.cancelled:
                 await abort_heist(bot, channel, players, session.reason)
                 return
@@ -1157,11 +1180,11 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
             ready_ev = asyncio.Event()
             view = StageActionView(players, ready_ev, diff["stage_seconds"])
 
-            status_file = await _render_status(target, idx, hp, max_hp, alert, loot, players)
+            status_file = await _render_status(target, idx, total, hp, max_hp, alert, loot, players)
             embed = discord.Embed(
-                title=f"🔥 {stage_title} ({idx}/5)",
+                title=f"🔥 {stage_title} ({idx}/{total})",
                 description=f"*{stage_desc}*" + ("" if status_file else f"\n\n{build_heist_bars(hp, max_hp, alert, loot)}"),
-                color=0x3498db if idx < 4 else 0xe74c3c
+                color=0x3498db if idx < total - 1 else 0xe74c3c
             )
             embed.set_footer(text=f"Bạn có {diff['stage_seconds']} giây để chọn chiến thuật hoặc kích hoạt Tuyệt Chiêu Nhân Vật!")
             if status_file:
@@ -1206,7 +1229,7 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
                         p["choice"] = "STEALTH"
 
             state = {"hp": hp, "max_hp": max_hp, "alert": alert, "loot": loot}
-            stage_logs = resolve_stage(state, players, idx, target, diff, roles_present, gears_used)
+            stage_logs = resolve_stage(state, players, idx, target, diff, roles_present, gears_used, total=total)
             full_log.append(f"\n=== {stage_title} ===")
             full_log.extend(stage_logs)
             hp, alert, loot = state["hp"], state["alert"], state["loot"]
