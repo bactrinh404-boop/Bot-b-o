@@ -81,6 +81,10 @@ DESCRIPTIONS = {
     "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
     "capnhat": "Gửi thông báo cập nhật (UPDATE_NOTES) vào kênh chọn: !capnhat [#kênh]",
     "mayman": "Cài cho 1 người: lần quay hũ tới chắc chắn Jackpot 777 (thêm \"huy\" để huỷ)",
+    "thucung": "Nuôi thú cưng: mua trứng, cho ăn, cử đi thám hiểm lấy vàng, nâng cấp",
+    "chothu": "Chợ thú: xem & mua thú người chơi khác đang rao bán",
+    "banthu": "Đăng bán thú: !banthu <số #> <giá> (vd !banthu 3 50m)",
+    "phaan": "Phá Án (cả nhóm): điều tra 5 manh mối, thảo luận, bỏ phiếu chọn thủ phạm",
 }
 
 COG_TITLES = {
@@ -92,24 +96,21 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🏦 **Cướp Ngân Hàng — nhân vật & công cụ mới**
-🎭 **10 nhân vật mới** (tổng 22)
-• Miễn phí: 🔑 Thợ Khóa, 🔭 Trinh Sát
-• Mở khóa **vĩnh viễn** bằng Vàng (bấm 🔓 **Mở Khóa Nhân Vật** ở sảnh chờ):
-🧪 Nhà Hóa Học **50M** • 🪖 Lính Đánh Thuê **80M** • 🗡️ Sát Thủ **120M** • 📜 Thợ Làm Giả **180M** • 🛸 Phi Công Drone **250M** • 🧠 Chiến Thuật Gia **350M** • 🌑 Vua Bóng Tối **500M** • 👑 Huyền Thoại Tội Phạm **800M**
-🎭 **Bậc Thầy Ngụy Trang** được **buff cực mạnh** (bị động giảm 45% Báo động, 40% sát thương, +40% tiền; skill miễn sát thương, +60 HP, +3 triệu Vàng) — nay mở khóa với giá **1 tỷ**
+UPDATE_NOTES = """🐾 **Nuôi Thú Cưng & Thám Hiểm** — gõ `!thucung`
+• Mua trứng (Thường **300k** • Bạc **1,5M** • Vàng **8M**), ấp 10 phút – 3 giờ rồi nở ra **14 loài thú** với **5 độ hiếm**: Thường → Hiếm → Sử Thi → Huyền Thoại → Thần Thoại
+• Cho ăn để lên cấp (tối đa 30), rồi cử đi **thám hiểm 1–12 giờ** lấy vàng — thú xịn, cấp cao đem về nhiều vàng hơn
+• Đồ nâng cấp: 🎒 Balo • 🧭 La Bàn • 🍀 Bùa May Mắn • 🏠 Mở rộng chuồng
+• 🎁 Mỗi ngày có **1 trứng miễn phí**, vào lại mỗi ngày để nhận nhé!
+• 🏪 Chợ thú: `!chothu` để xem, `!banthu <số #> <giá>` để đăng bán (thuế 5%)
 
-🎒 **15 công cụ** (thêm 10 loại mới)
-• 🔥 **FLASH SELL: giảm 87,5% toàn bộ công cụ trong 67 năm** (nhân vật không giảm)
-• Giá sau giảm: từ **625k** đến **25M** (món xịn nhất)
+🕵️ **Phá Án (cả nhóm)** — gõ `!phaan`
+• Cả đội là **phe thiện**: mỗi vụ án có **5 manh mối** và 4–7 nghi phạm, sinh ngẫu nhiên nên không vụ nào giống vụ nào
+• Chọn vai (Pháp Y, Thám Tử, Kỹ Thuật, Thẩm Vấn, Hồ Sơ...) — điều tra đúng chuyên môn thì ra kết quả **chính xác**, manh mối khác chỉ ra kết quả sơ bộ
+• Chia sẻ phát hiện, thảo luận rồi bỏ phiếu chọn thủ phạm
+• Đoán đúng được chia thưởng — **càng nhiều đồng đội đoán trúng, thưởng càng cao** (tối đa 6 vụ có thưởng mỗi ngày)
+• 4 độ khó: 🟢 Dễ → 🟡 Thường → 🟠 Khó → 🔴 Địa Ngục
 
-🏛️ Fort Knox: phần thưởng cơ bản **4,2M → 5M**
-
-📖 Gõ `!nhanvatcuop` để xem danh sách nhân vật.
-
-🎰 **Quay hũ**
-• Tăng nhẹ tỉ lệ trúng: bộ ba **7,46% → 7,65%**
-• Jackpot 777 dễ ra hơn gấp ~2,4 lần (≈ 1/15.600 lượt)"""
+📖 Gõ `!trochoi` để xem toàn bộ trò chơi, `!huy` để huỷ ván đang mở."""
 
 PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
 _DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
