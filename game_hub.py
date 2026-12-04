@@ -112,7 +112,7 @@ GAMES = {
     "daichien": ("⚔️", "Đại Chiến Thế Giới I", "!daichien", "3–9 người",
                  "Ma Sói thời chiến: 9 quốc gia, 6 chức vụ, Gián điệp nằm vùng, bỏ phiếu ban ngày."),
     "cuopnganhang": ("🏦", "Cướp Ngân Hàng", "!cuopnganhang", "1–8 người",
-                     "6 mục tiêu (có Ngân Hàng 6 sao), 5 chặng đột nhập, 8 chuyên môn, chọn ĐỘ KHÓ (Dễ → Địa Ngục), cú twist chia đều hay phản bội."),
+                     "7 mục tiêu (có Hầm Đen 6 sao & Hầm Thiên Hà 7 sao), 5 chặng đột nhập (độ khó cao + hầm lớn có thêm chặng phụ → 6 chặng, CHẶNG 6 có thưởng vàng thêm), 8 chuyên môn, chọn ĐỘ KHÓ (Dễ → Địa Ngục), cú twist chia đều hay phản bội."),
     "duangua": ("🏇", "Đua Ngựa", "!duangua", "Nhiều người",
                 "6 ngựa mỗi cuộc, mỗi con một tỉ lệ ăn. Sảnh cược mở 1 giờ, cược tối đa 100M/người, chơi game khác song song. Người thường mở 1 cuộc/2 giờ."),
     "xidach": ("🃏", "Xì Dách", "!xidach <cược>", "1 người",
@@ -127,11 +127,32 @@ GAMES = {
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
                 "Mua trứng, ấp ra thú 5 độ hiếm, cho ăn lên cấp rồi cử đi thám hiểm 1–12 giờ lấy vàng. "
-                "Có đồ nâng cấp, chợ mua bán thú, mỗi ngày 1 trứng miễn phí."),
+                "Có đồ nâng cấp, phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
               "Càng nhiều người đoán trúng, thưởng càng cao."),
 }
+
+
+# Lệnh phụ của từng game (hiện thêm ở menu chi tiết + !trochoi). Thêm game mới có lệnh phụ chỉ cần thêm vào đây.
+GAME_EXTRA = {
+    "thucung": [
+        ("!thucung", "mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ  *(alias: !pet, !pets, !tc)*"),
+        ("!chothu", "mở thẳng Chợ Thú — xem & mua thú người khác rao bán  *(alias: !petmarket, !chopet)*"),
+        ("!banthu <số #> <giá>", "đăng bán nhanh, vd `!banthu 3 50m` (thuế chợ 5%)  *(alias: !sellpet)*"),
+        ("!xem <số #> [@người]", "xem thẻ thú để khoe  *(alias: !thexem, !petcard)*"),
+        ("!mac <số #> <mã phụ kiện>", "mặc phụ kiện cho thú  *(alias: !wear)*"),
+        ("!thao <số #> <hat|back|aura>", "tháo phụ kiện khỏi thú  *(alias: !unwear)*"),
+        ("!nangsao <số #>", "hiến thú trùng loài để thêm ★ (+10% vàng/sao)  *(alias: !starup)*"),
+        ("!bosuutap", "bộ sưu tập thú, nhận thưởng khi đủ bộ  *(alias: !zoo, !bst)*"),
+        ("!toppet", "bảng xếp hạng thú cưng  *(alias: !xephangpet, !petrank)*"),
+        ("!phukien", "cửa hàng phụ kiện cho thú  *(alias: !shopphukien, !petgear)*"),
+    ],
+}
+
+
+def extra_lines(code):
+    return "\n".join(f"• `{c}` — {d}" for c, d in GAME_EXTRA.get(code, []))
 
 
 class GameSelect(Select):
@@ -145,6 +166,9 @@ class GameSelect(Select):
         e = discord.Embed(title=f"{emo} {name}", color=0x3498db, description=(
             f"{desc}\n\n**Lệnh mở game:** `{cmd}`\n**Số người:** {who}\n"
             f"**Huỷ giữa chừng:** `!huy` • Không ai chơi **5 phút** thì game tự đóng."))
+        ex = extra_lines(self.values[0])
+        if ex:
+            e.add_field(name="📜 Các lệnh của game này", value=ex[:1024], inline=False)
         await interaction.response.send_message(embed=e, ephemeral=True)
 
 
@@ -160,7 +184,11 @@ class HubCog(commands.Cog):
 
     @commands.command(name="trochoi", aliases=["games", "danhsachgame", "gamelist"])
     async def trochoi(self, ctx):
-        lines = [f"{emo} **{name}** — `{cmd}` *({who})*" for emo, name, cmd, who, _ in GAMES.values()]
+        lines = []
+        for code, (emo, name, cmd, who, _) in GAMES.items():
+            lines.append(f"{emo} **{name}** — `{cmd}` *({who})*")
+            if code in GAME_EXTRA:  # lệnh phụ gọn trên 1 dòng
+                lines.append("　└ " + " • ".join(f"`{c.split()[0]}`" for c, _ in GAME_EXTRA[code][1:]))
         running = self.bot.hub.in_channel(ctx.channel.id)
         extra = ""
         if running:
