@@ -112,7 +112,7 @@ GAMES = {
     "daichien": ("⚔️", "Đại Chiến Thế Giới I", "!daichien", "3–9 người",
                  "Ma Sói thời chiến: 9 quốc gia, 6 chức vụ, Gián điệp nằm vùng, bỏ phiếu ban ngày."),
     "cuopnganhang": ("🏦", "Cướp Ngân Hàng", "!cuopnganhang", "1–8 người",
-                     "7 mục tiêu (có Hầm Đen 6 sao & Hầm Thiên Hà 7 sao), 5 chặng đột nhập (độ khó cao + hầm lớn có thêm chặng phụ → 6 chặng, CHẶNG 6 có thưởng vàng thêm), 8 chuyên môn, chọn ĐỘ KHÓ (Dễ → Địa Ngục), cú twist chia đều hay phản bội."),
+                     "8 mục tiêu (có Hầm Đen 6 sao, Hầm Thiên Hà 7 sao & Hầm Vĩnh Cửu 8 sao với Luật Hầm mỗi chặng), 5 chặng đột nhập (độ khó cao + hầm lớn có thêm chặng phụ → 6 chặng, Siêu Ác Mộng ở Hầm Vĩnh Cửu có tới 7 chặng, chặng 6/7 có thưởng vàng thêm), 29 chuyên môn (mua bằng Vàng hoặc làm nhiệm vụ), nhiều trang bị hỗ trợ, chọn ĐỘ KHÓ (Dễ → Siêu Ác Mộng), cú twist chia đều hay phản bội."),
     "duangua": ("🏇", "Đua Ngựa", "!duangua", "Nhiều người",
                 "6 ngựa mỗi cuộc, mỗi con một tỉ lệ ăn. Sảnh cược mở 1 giờ, cược tối đa 100M/người, chơi game khác song song. Người thường mở 1 cuộc/2 giờ."),
     "xidach": ("🃏", "Xì Dách", "!xidach <cược>", "1 người",
