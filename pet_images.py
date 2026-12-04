@@ -63,7 +63,7 @@ SPECIES = {
                      "pal": _p((255, 96, 168), (190, 50, 140), (120, 230, 255), (255, 230, 120))},
 }
 
-# 3 loại trứng: giá, giây ấp, tỉ lệ độ hiếm (tổng 100)
+# 6 loại trứng: giá, giây ấp, tỉ lệ độ hiếm (tổng 100)
 EGGS = {
     "thuong": {"name": "Trứng Thường", "cost": 300_000, "secs": 10 * 60, "color": (190, 200, 190),
                "odds": {"C": 70, "R": 22, "E": 7, "L": 1}},
@@ -71,6 +71,29 @@ EGGS = {
             "odds": {"C": 35, "R": 40, "E": 20, "L": 5}},
     "vang": {"name": "Trứng Vàng", "cost": 8_000_000, "secs": 3 * 3600, "color": (255, 205, 80),
              "odds": {"R": 40, "E": 45, "L": 14, "M": 1}},
+    "kim_cuong": {"name": "Trứng Kim Cương", "cost": 40_000_000, "secs": 6 * 3600, "color": (150, 230, 255),
+                  "odds": {"E": 56, "L": 40, "M": 4}},
+    "tinh_van": {"name": "Trứng Tinh Vân", "cost": 150_000_000, "secs": 12 * 3600, "color": (120, 90, 220),
+                 "odds": {"E": 62, "L": 25, "M": 13}},
+    "bi_an": {"name": "Trứng Bí Ẩn", "cost": 15_000_000, "secs": 2 * 3600, "color": (200, 120, 230),
+              "odds": {"R": 30, "E": 45, "L": 22, "M": 3}},
+}
+
+# Phụ kiện: slot, tên, giá shop, chỉ số (gold = % vàng, xp = % XP, time = -% thời gian đi, treasure = +% kho báu x2)
+ACCESSORIES = {
+    "vuong_mien": {"slot": "hat", "name": "Vương Miện Vàng", "price": 6_000_000, "stat": "gold", "val": 0.10},
+    "phu_thuy": {"slot": "hat", "name": "Mũ Phù Thủy", "price": 3_000_000, "stat": "xp", "val": 0.15},
+    "kinh_ram": {"slot": "hat", "name": "Kính Râm Ngầu", "price": 2_000_000, "stat": "treasure", "val": 0.04},
+    "no_hong": {"slot": "hat", "name": "Nơ Hồng", "price": 1_000_000, "stat": "xp", "val": 0.08},
+    "sung_quy": {"slot": "hat", "name": "Sừng Ác Quỷ", "price": 4_000_000, "stat": "time", "val": 0.06},
+    "canh_tt": {"slot": "back", "name": "Cánh Thiên Thần", "price": 8_000_000, "stat": "time", "val": 0.08},
+    "canh_rong": {"slot": "back", "name": "Cánh Rồng Đen", "price": 8_000_000, "stat": "gold", "val": 0.12},
+    "ao_choang": {"slot": "back", "name": "Áo Choàng Hoàng Gia", "price": 5_000_000, "stat": "xp", "val": 0.12},
+    "balo_mini": {"slot": "back", "name": "Balo Mini", "price": 2_000_000, "stat": "gold", "val": 0.05},
+    "vong_sang": {"slot": "aura", "name": "Vòng Sáng Thần Thánh", "price": 10_000_000, "stat": "gold", "val": 0.15},
+    "lua_xanh": {"slot": "aura", "name": "Lửa Xanh", "price": 6_000_000, "stat": "treasure", "val": 0.06},
+    "sao_bang": {"slot": "aura", "name": "Sao Băng Xoay", "price": 7_000_000, "stat": "time", "val": 0.10},
+    "bui_sao": {"slot": "aura", "name": "Bụi Tinh Tú", "price": 4_000_000, "stat": "xp", "val": 0.10},
 }
 
 BG_TOP, BG_BOT = (24, 38, 58), (9, 15, 28)
@@ -256,30 +279,176 @@ KINDS = {"cat": (_draw_cat, _eyes_cat), "dog": (_draw_dog, _eyes_dog), "bird": (
          "dragon": (_draw_dragon, _eyes_dragon)}
 
 
-def pet_sprite(spec):
-    """Trả ảnh RGBA 32x32 của một loài (có viền)."""
-    body = Image.new("RGBA", (S + 4, S + 4), (0, 0, 0, 0))
-    layer = Image.new("RGBA", (S + 4, S + 4), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    draw, eyes = KINDS[spec["kind"]]
-    pal, x = spec["pal"], spec["x"]
-    # vẽ lệch 2px để cánh/đuôi tràn mép không bị cắt
-    off = Image.new("RGBA", (S + 4, S + 4), (0, 0, 0, 0))
-    od = ImageDraw.Draw(off)
-    draw(_Shift(od, 2, 2), pal, x)
+# Điểm gắn phụ kiện (toạ độ sprite 32x32): hat = đỉnh đầu, eyes = (giữa, hàng mắt, nửa khoảng cách; 0 = nhìn nghiêng),
+# back = (giữa lưng x, y, nửa sải cánh, nhìn nghiêng? → đồ lưng vẽ ĐÈ lên thân), halo = tâm vòng sáng (mặc định = hat), center = tâm thân (hào quang vẽ quanh đây)
+ANCHORS = {
+    "cat": {"hat": (16, 5), "eyes": (16, 13, 4), "back": (16, 23, 12, False), "center": (16, 18)},
+    "dog": {"hat": (16, 5), "eyes": (16, 11, 5), "back": (16, 23, 12, False), "center": (16, 18)},
+    "bird": {"hat": (16, 8), "eyes": (16, 14, 5), "back": (16, 18, 13, False), "center": (16, 19)},
+    "bunny": {"hat": (16, 8), "halo": (16, 4), "eyes": (16, 14, 5), "back": (16, 21, 12, False), "center": (16, 18)},
+    "turtle": {"hat": (26, 12), "eyes": (27, 16, 0), "back": (15, 15, 10, True), "center": (15, 18)},
+    "dragon": {"hat": (20, 4), "eyes": (21, 9, 0), "back": (13, 20, 11, True), "center": (16, 16)},
+}
+
+
+def shiny_pal(pal):
+    """Bảng màu Shiny: pha ánh kim vàng rồi sáng thêm."""
+    def f(c):
+        return tuple(min(255, int(v * 1.05)) for v in mix(c, (255, 225, 140), 0.25))
+    return {k: f(v) for k, v in pal.items()}
+
+
+def acc_key(acc):
+    return tuple((acc or {}).get(s) for s in ("hat", "back", "aura"))
+
+
+# --- phụ kiện: mỗi hàm vẽ bằng toạ độ sprite (đã bọc _Shift) theo ANCHORS[kind] ---
+def _hat_crown(d, A):
+    x, y = A["hat"]
+    d.polygon([(x - 4, y), (x - 4, y - 5), (x - 2, y - 3), (x, y - 6), (x + 2, y - 3), (x + 4, y - 5), (x + 4, y)], fill=(255, 208, 64))
+    d.rectangle([x - 4, y - 1, x + 4, y], fill=(222, 160, 30))
+    d.point((x, y - 1), fill=(230, 50, 70))
+
+
+def _hat_witch(d, A):
+    x, y = A["hat"]
+    d.polygon([(x - 3, y - 1), (x + 1, y - 9), (x + 3, y - 1)], fill=(86, 46, 140))
+    d.rectangle([x - 6, y - 1, x + 6, y], fill=(60, 30, 100))
+    d.line([(x - 3, y - 2), (x + 3, y - 2)], fill=(255, 200, 70))
+
+
+def _hat_shades(d, A):
+    x, y, h = A["eyes"]
+    for lx in ((x - h, x + h) if h else (x,)):
+        d.rectangle([lx - 2, y - 1, lx + 1, y + 1], fill=(14, 12, 20))
+        d.point((lx - 2, y - 1), fill=(200, 210, 255))
+    if h:
+        d.line([(x - h + 2, y), (x + h - 2, y)], fill=(14, 12, 20))
+
+
+def _hat_bow(d, A):
+    x, y = A["hat"]
+    x = min(x + 5, 29)
+    d.polygon([(x - 4, y - 3), (x - 4, y + 1), (x, y - 1)], fill=(255, 120, 170))
+    d.polygon([(x + 4, y - 3), (x + 4, y + 1), (x, y - 1)], fill=(255, 120, 170))
+    d.rectangle([x - 1, y - 2, x + 1, y], fill=(235, 60, 120))
+
+
+def _hat_horns(d, A):
+    x, y = A["hat"]
+    for hx in (x - 5, x + 5):
+        d.polygon([(hx - 1, y + 1), (hx + 1, y + 1), (hx, y - 4)], fill=(210, 40, 50))
+
+
+def _wings(fill, rib):
+    def draw(d, A):
+        x, y, sp, side = A["back"]
+        for g in ((-1,) if side else (-1, 1)):
+            d.polygon([(x + g * 3, y), (x + g * sp, y - 9), (x + g * (sp + 2), y - 2), (x + g * (sp - 1), y + 3), (x + g * 3, y + 4)], fill=fill)
+            d.line([(x + g * 4, y + 1), (x + g * sp, y - 5)], fill=rib, width=1)
+    return draw
+
+
+def _back_cape(d, A):
+    x, y, sp, side = A["back"]
+    if side:   # nhìn nghiêng: dải áo buông sau lưng
+        d.polygon([(x - 1, y - 4), (x + 4, y - 4), (x - 1, y + 9), (x - 8, y + 9)], fill=(176, 28, 52))
+        d.rectangle([x - 1, y - 5, x + 4, y - 3], fill=(246, 240, 226))
+        return
+    d.polygon([(x - 7, y - 4), (x + 7, y - 4), (x + sp + 3, y + 9), (x - sp - 3, y + 9)], fill=(176, 28, 52))
+    d.rectangle([x - 6, y - 5, x + 6, y - 3], fill=(246, 240, 226))
+
+
+def _back_pack(d, A):
+    x, y, sp, side = A["back"]
+    bx = x - sp - 2 if side else x + sp - 4
+    d.rectangle([bx, y - 3, bx + 5, y + 6], fill=(70, 130, 200))
+    d.rectangle([bx, y - 3, bx + 5, y - 1], fill=(244, 190, 70))
+
+
+def _aura_halo(d, A):
+    x, y = A.get("halo", A["hat"])
+    d.ellipse([x - 6, y - 6, x + 6, y - 2], outline=(255, 238, 150), width=2)
+
+
+def _aura_flame(d, A):
+    x, y = A["center"]
+    for g in (-1, 1):
+        for k, (dx, h) in enumerate(((14, 12), (16, 7))):
+            fx = x + g * dx
+            d.polygon([(fx - 2, y + 12), (fx, y + 9 - h), (fx + 2, y + 12)], fill=(70, 190, 255) if k == 0 else (170, 235, 255))
+
+
+def _aura_stars(d, A):
+    x, y = A["center"]
+    for dx, dy in ((13, -4), (-13, 4), (5, -15), (-7, 14)):
+        d.line([(x + dx, y + dy), (x + dx - 5, y + dy + 3)], fill=(255, 220, 120), width=1)
+        d.rectangle([x + dx, y + dy, x + dx + 1, y + dy + 1], fill=(255, 255, 255))
+
+
+def _aura_dust(d, A):
+    x, y = A["center"]
+    rng = random.Random(11)
+    for _ in range(22):
+        a, r = rng.uniform(0, 6.28), rng.uniform(11, 16)
+        d.point((int(x + r * math.cos(a)), int(y + r * math.sin(a))), fill=rng.choice(((255, 255, 255), (170, 200, 255), (255, 230, 150))))
+
+
+_HAT = {"vuong_mien": _hat_crown, "phu_thuy": _hat_witch, "kinh_ram": _hat_shades, "no_hong": _hat_bow, "sung_quy": _hat_horns}
+_BACK = {"canh_tt": _wings((245, 245, 255), (196, 208, 236)), "canh_rong": _wings((52, 40, 70), (150, 70, 170)),
+         "ao_choang": _back_cape, "balo_mini": _back_pack}
+_AURA = {"vong_sang": _aura_halo, "lua_xanh": _aura_flame, "sao_bang": _aura_stars, "bui_sao": _aura_dust}
+
+
+def _outlined(layer):
+    out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+    edge = layer.getchannel("A").filter(ImageFilter.MaxFilter(3))
+    out.paste(Image.new("RGBA", layer.size, INK + (255,)), (0, 0), edge)
+    out.alpha_composite(layer)
+    return out
+
+
+def pet_sprite(spec, shiny=False, acc=None):
+    """Trả ảnh RGBA 32x32 của một loài (có viền). shiny đổi bảng màu; acc = {hat, back, aura}."""
+    acc = acc or {}
+    kind, x = spec["kind"], spec["x"]
+    pal = shiny_pal(spec["pal"]) if shiny else spec["pal"]
+    A = ANCHORS[kind]
+    size = (S + 4, S + 4)
+
+    def layer(fn):
+        im = Image.new("RGBA", size, (0, 0, 0, 0))
+        fn(_Shift(ImageDraw.Draw(im), 2, 2), A)
+        return im
+
+    body = Image.new("RGBA", size, (0, 0, 0, 0))
+    if acc.get("aura") in _AURA:          # hào quang và lưng nằm phía sau thân
+        body.alpha_composite(layer(_AURA[acc["aura"]]))
+    side = A["back"][3]                   # thú nhìn nghiêng (rùa, rồng): đồ lưng vẽ đè lên thân vì phía sau bị che
+    if acc.get("back") in _BACK and not side:
+        body.alpha_composite(_outlined(layer(_BACK[acc["back"]])))
+    draw, eyes = KINDS[kind]
+    off = Image.new("RGBA", size, (0, 0, 0, 0))   # vẽ lệch 2px để cánh/đuôi tràn mép không bị cắt
+    draw(_Shift(ImageDraw.Draw(off), 2, 2), pal, x)
     if "cosmic" in x:  # rắc sao vũ trụ lên thân
         rng = random.Random(7)
         for _ in range(9):
             px, py = rng.randint(9, 26), rng.randint(14, 30)
             if off.getpixel((px, py))[3]:
                 off.putpixel((px, py), (255, 255, 255, 255))
-    alpha = off.getchannel("A")
-    edge = alpha.filter(ImageFilter.MaxFilter(3))
-    outline = Image.new("RGBA", off.size, INK + (255,))
-    body.paste(outline, (0, 0), edge)
+    edge = off.getchannel("A").filter(ImageFilter.MaxFilter(3))
+    body.paste(Image.new("RGBA", size, INK + (255,)), (0, 0), edge)
     body.alpha_composite(off)
-    eo = ImageDraw.Draw(body)
-    eyes(_Shift(eo, 2, 2), pal, x)
+    if acc.get("back") in _BACK and side:
+        body.alpha_composite(_outlined(layer(_BACK[acc["back"]])))
+    eyes(_Shift(ImageDraw.Draw(body), 2, 2), pal, x)
+    if acc.get("hat") in _HAT:            # mũ/kính nằm trên cùng, sau mắt
+        body.alpha_composite(_outlined(layer(_HAT[acc["hat"]])))
+    if shiny:                              # lấp lánh ở góc (chỉ vẽ lên ô trống)
+        for sx, sy in ((4, 5), (31, 3), (3, 28)):
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                if body.getpixel((sx + dx, sy + dy))[3] == 0:
+                    body.putpixel((sx + dx, sy + dy), (255, 255, 255, 255) if dx == dy == 0 else (255, 244, 190, 255))
     return body
 
 
@@ -311,13 +480,16 @@ class _Shift:
 
 
 _CACHE = {}
+CACHE_MAX = 400   # giới hạn số sprite giữ trong bộ nhớ (mỗi tổ hợp loài/shiny/phụ kiện/kích thước là một ảnh)
 
 
-def sprite_scaled(code, px):
+def sprite_scaled(code, px, shiny=False, acc=None):
     """Sprite của loài `code` phóng to lên px x px (NEAREST, giữ pixel art)."""
-    key = (code, px)
+    key = (code, px, bool(shiny), acc_key(acc))
     if key not in _CACHE:
-        _CACHE[key] = pet_sprite(SPECIES[code]).resize((px, px), Image.NEAREST)
+        if len(_CACHE) >= CACHE_MAX:
+            _CACHE.clear()
+        _CACHE[key] = pet_sprite(SPECIES[code], shiny, dict(zip(("hat", "back", "aura"), key[3]))).resize((px, px), Image.NEAREST)
     return _CACHE[key]
 
 
@@ -343,8 +515,9 @@ def _rays(img, cx, cy, col, n=14, length=400, alpha=70):
     img.alpha_composite(ov)
 
 
-def draw_egg(d, cx, cy, h, color, progress=1.0):
-    """Quả trứng đứng. progress < 1 → sẫm màu và thêm vết nứt khi gần nở."""
+def draw_egg(d, cx, cy, h, color, progress=1.0, egg=None):
+    """Quả trứng đứng. progress < 1 → sẫm màu; progress >= 1 → nứt phát sáng.
+    egg = mã trứng: kim_cuong (mặt cắt), tinh_van (sao vũ trụ), bi_an (dấu ?); loại khác giữ hoa văn chấm cũ."""
     w = int(h * 0.74)
     col = mix((60, 66, 84), color, 0.35 + 0.65 * progress)
     d.ellipse([cx - w // 2 - 2, cy - h // 2 - 2, cx + w // 2 + 2, cy + h // 2 + 2], fill=INK)
@@ -354,15 +527,51 @@ def draw_egg(d, cx, cy, h, color, progress=1.0):
         rr = int(h * r)
         d.ellipse([cx + int(h * ox) - rr, cy + int(h * oy) - rr, cx + int(h * ox) + rr, cy + int(h * oy) + rr], fill=spot)
     d.arc([cx - w // 2 + 4, cy - h // 2 + 4, cx, cy], 200, 280, fill=(255, 255, 255), width=2)
+    if egg == "kim_cuong":
+        lit = mix(col, (255, 255, 255), 0.7)
+        for fx in (-0.5, 0.0, 0.5):
+            d.line([(cx, cy - h // 2 + 4), (cx + int(w * fx), cy + h // 10)], fill=lit, width=1)
+        d.line([(cx - w // 2 + 3, cy - h // 8), (cx + w // 2 - 3, cy - h // 8)], fill=lit, width=1)
+        sx, sy = cx + w // 4, cy - h // 4
+        d.line([(sx - 4, sy), (sx + 4, sy)], fill=(255, 255, 255), width=1)
+        d.line([(sx, sy - 4), (sx, sy + 4)], fill=(255, 255, 255), width=1)
+    elif egg == "tinh_van":
+        d.line([(cx - w // 2 + 5, cy + h // 6), (cx + w // 2 - 5, cy - h // 6)], fill=mix(col, (20, 10, 50), 0.5), width=2)
+        rng = random.Random(5)
+        for _ in range(16):
+            dx, dy = rng.uniform(-0.45, 0.45) * w, rng.uniform(-0.45, 0.45) * h
+            if (dx / (w / 2)) ** 2 + (dy / (h / 2)) ** 2 < 0.75:
+                d.point((cx + int(dx), cy + int(dy)), fill=(255, 255, 255))
+                if rng.random() < 0.35:
+                    d.point((cx + int(dx) + 1, cy + int(dy)), fill=(190, 200, 255))
+    elif egg == "bi_an":
+        f = get_font(max(10, h // 2))
+        d.text((cx + 1, cy + h // 12 + 1), "?", font=f, fill=INK, anchor="mm")
+        d.text((cx, cy + h // 12), "?", font=f, fill=(255, 255, 255), anchor="mm")
     if progress >= 1.0:
         k = h // 8
-        d.line([(cx - k * 2, cy), (cx - k, cy - k), (cx, cy + 2), (cx + k, cy - k), (cx + k * 2, cy)], fill=INK, width=2)
+        crack = [(cx - k * 2, cy), (cx - k, cy - k), (cx, cy + 2), (cx + k, cy - k), (cx + k * 2, cy)]
+        d.line(crack, fill=INK, width=2)
+        d.line(crack, fill=(255, 240, 150), width=1)
 
 
 # ==========================================
 # ẢNH 1: THẺ THÚ MỚI NỞ
 # ==========================================
-def pet_card(code, lv=1, title="Trứng đã nở!"):
+MAX_STAR = 5
+
+
+def _star5(d, cx, cy, r, fill, outline=None):
+    pts = [(cx + (r if i % 2 == 0 else r * 0.45) * math.cos(-math.pi / 2 + i * math.pi / 5),
+            cy + (r if i % 2 == 0 else r * 0.45) * math.sin(-math.pi / 2 + i * math.pi / 5)) for i in range(10)]
+    d.polygon(pts, fill=fill, outline=outline)
+
+
+SHINY_GOLD = (255, 215, 90)
+
+
+def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=None, lines=None):
+    """Thẻ thú. shiny/star/acc hiển thị bản đặc biệt; lines = tối đa 3 dòng chữ phụ (chỉ số...)."""
     if not HAS_PIL:
         return None
     spec = SPECIES[code]
@@ -372,11 +581,13 @@ def pet_card(code, lv=1, title="Trứng đã nở!"):
     img = gradient(W, H, mix(BG_TOP, rcol, 0.22), mix(BG_BOT, rcol, 0.08)).convert("RGBA")
     if tier >= 2:
         _rays(img, 150, 170, rcol, n=14, length=420, alpha=22 + tier * 10)
+    if shiny:
+        _rays(img, 150, 170, SHINY_GOLD, n=10, length=380, alpha=34)
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, W, 6], fill=rcol)
     # bục đứng
     d.ellipse([40, 262, 262, 300], fill=mix(BG_BOT, rcol, 0.3))
-    sp = sprite_scaled(code, 220)
+    sp = sprite_scaled(code, 220, shiny, acc)
     img.alpha_composite(sp, (40, 56))
     d = ImageDraw.Draw(img)
     rng = random.Random(code)
@@ -395,6 +606,15 @@ def pet_card(code, lv=1, title="Trứng đã nở!"):
     d.text((300, 168), f"Cấp {lv}", font=get_font(24), fill=AMBER)
     d.text((300, 206), T(f"Thu nhập thám hiểm x{mult:g}"), font=get_font(16, False), fill=(214, 222, 236))
     d.text((300, 232), T("Cho ăn để lên cấp, rồi đi thám hiểm."), font=get_font(13, False), fill=(150, 165, 188))
+    if shiny:
+        px = 300 + int(text_w(d, T(rname), get_font(16))) + 44
+        rounded(d, [px, 106, px + 92, 138], r=16, fill=mix(BG_BOT, SHINY_GOLD, 0.45), outline=SHINY_GOLD, width=2)
+        d.text((px + 46, 122), "SHINY", font=get_font(15), fill=(255, 244, 190), anchor="mm")
+    if star > 1:
+        for i in range(MAX_STAR):
+            _star5(d, 410 + i * 26, 182, 10, SHINY_GOLD if i < star else (58, 66, 88), outline=INK)
+    for i, ln in enumerate((lines or [])[:3]):
+        d.text((300, 262 + i * 22), T(ln), font=get_font(14), fill=(120, 230, 150))
     return img
 
 
@@ -402,7 +622,7 @@ def pet_card(code, lv=1, title="Trứng đã nở!"):
 # ẢNH 2: CHUỒNG THÚ CƯNG (danh sách thú + trứng đang ấp)
 # ==========================================
 def pet_roster(pets, eggs, slots, money):
-    """pets: list[(code, lv, xp_ratio, status, ready_bool, pet_id)]; eggs: list[(egg_code, progress0..1, ready_bool)]."""
+    """pets: list[(code, lv, xp_ratio, status, ready_bool, pet_id[, (shiny, star, acc)])]; eggs: list[(egg_code, progress0..1, ready_bool)]."""
     if not HAS_PIL:
         return None
     cols = 5
@@ -421,15 +641,18 @@ def pet_roster(pets, eggs, slots, money):
     if not pets:
         d.text((W // 2, 96 + ch // 2), T("Chuồng trống — mua trứng để bắt đầu."), font=get_font(18, False),
                fill=(170, 184, 206), anchor="mm")
-    for i, (code, lv, xr, status, ready, pid) in enumerate(pets):
+    for i, (code, lv, xr, status, ready, pid, *rest) in enumerate(pets):
+        shiny, star, acc = rest[0] if rest else (False, 1, None)
         spec = SPECIES[code]
         rname, rcol, _ = RARITY[spec["r"]]
         x0 = 14 + (i % cols) * cw
         y0 = 90 + (i // cols) * ch
-        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, rcol, 0.16), outline=mix(BG_BOT, rcol, 0.6), width=2)
-        d.rectangle([x0 + 18, y0 + 4, x0 + cw - 18, y0 + 7], fill=rcol)
-        img.alpha_composite(sprite_scaled(code, 96), (x0 + (cw - 96) // 2, y0 + 14))
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, rcol, 0.16), outline=SHINY_GOLD if shiny else mix(BG_BOT, rcol, 0.6), width=3 if shiny else 2)
+        d.rectangle([x0 + 18, y0 + 4, x0 + cw - 18, y0 + 7], fill=SHINY_GOLD if shiny else rcol)
+        img.alpha_composite(sprite_scaled(code, 96, shiny, acc), (x0 + (cw - 96) // 2, y0 + 14))
         d = ImageDraw.Draw(img)
+        for k in range(star if star > 1 else 0):
+            _star5(d, x0 + cw // 2 + 14 - (star - 1) * 5 + k * 10, y0 + 140, 4, SHINY_GOLD, outline=INK)
         nm = T(spec["name"], 18)
         d.text((x0 + cw // 2, y0 + 120), nm, font=fit_font(d, nm, 15, cw - 22), fill=(255, 255, 255), anchor="mm")
         d.text((x0 + 14, y0 + 140), f"Cấp {lv}", font=get_font(13), fill=AMBER, anchor="lm")
@@ -445,7 +668,7 @@ def pet_roster(pets, eggs, slots, money):
         d.text((W // 2, ey + egg_h // 2 + 6), T("Chưa có trứng đang ấp."), font=get_font(15, False), fill=(120, 134, 156), anchor="mm")
     for i, (ecode, prog, ready) in enumerate(eggs[:5]):
         cx = 110 + i * 130
-        draw_egg(d, cx, ey + 50, 52, EGGS[ecode]["color"], 1.0 if ready else prog * 0.9)
+        draw_egg(d, cx, ey + 50, 52, EGGS[ecode]["color"], 1.0 if ready else prog * 0.9, ecode)
         d.text((cx + 34, ey + 50), T("Sẵn sàng" if ready else f"{int(prog * 100)}%"), font=get_font(13),
                fill=(120, 230, 150) if ready else (170, 184, 206), anchor="lm")
     return img.convert("RGB")
@@ -455,7 +678,7 @@ def pet_roster(pets, eggs, slots, money):
 # ẢNH 3: KẾT QUẢ THÁM HIỂM
 # ==========================================
 def expedition_result(dest_name, rows, total):
-    """rows: list[(code, lv, vàng, kết_quả 'ok'|'fail'|'treasure')]."""
+    """rows: list[(code, lv, vàng, kết_quả 'ok'|'fail'|'treasure'[, (shiny, star, acc)])]."""
     if not HAS_PIL:
         return None
     rows = rows[:10]
@@ -469,16 +692,62 @@ def expedition_result(dest_name, rows, total):
     coin(d, 42, 108, 15)
     d.text((70, 108), f"+{total:,}", font=get_font(30), fill=(253, 227, 120), anchor="lm")
     tags = {"ok": ("Thành công", (120, 230, 150)), "treasure": ("Kho báu x2", AMBER), "fail": ("Về tay trắng", (236, 112, 99))}
-    for i, (code, lv, gold, res) in enumerate(rows):
+    for i, (code, lv, gold, res, *rest) in enumerate(rows):
+        shiny, star, acc = rest[0] if rest else (False, 1, None)
         y = 140 + i * 64
         spec = SPECIES[code]
         rname, rcol, _ = RARITY[spec["r"]]
         rounded(d, [20, y, W - 20, y + 56], r=12, fill=mix(BG_BOT, rcol, 0.14), outline=mix(BG_BOT, rcol, 0.5), width=1)
-        img.alpha_composite(sprite_scaled(code, 48), (28, y + 4))
+        img.alpha_composite(sprite_scaled(code, 48, shiny, acc), (28, y + 4))
         d = ImageDraw.Draw(img)
         d.text((92, y + 18), T(spec["name"], 22), font=get_font(17), fill=(255, 255, 255), anchor="lm")
-        d.text((92, y + 40), T(f"Cấp {lv} • {rname}"), font=get_font(12, False), fill=rcol, anchor="lm")
+        tag = (" • Shiny" if shiny else "") + (f" • {star} sao" if star > 1 else "")
+        d.text((92, y + 40), T(f"Cấp {lv} • {rname}{tag}"), font=get_font(12, False), fill=SHINY_GOLD if shiny else rcol, anchor="lm")
         label, col = tags[res]
         d.text((420, y + 28), T(label), font=get_font(14), fill=col, anchor="lm")
         d.text((W - 36, y + 28), f"+{gold:,}", font=get_font(18), fill=(253, 227, 120), anchor="rm")
+    return img.convert("RGB")
+
+
+# ==========================================
+# ẢNH 4: BỘ SƯU TẬP (ZOO)
+# ==========================================
+def zoo_image(owned):
+    """owned: tập mã loài đã từng sở hữu. Loài chưa có hiện bóng xám."""
+    if not HAS_PIL:
+        return None
+    codes = sorted(SPECIES, key=lambda c: (RARITY_ORDER.index(SPECIES[c]["r"]), c))
+    cols, cw, ch = 5, 150, 150
+    rows = math.ceil(len(codes) / cols)
+    W, H = cols * cw + 28, 120 + rows * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    have = sum(1 for c in codes if c in owned)
+    shadow_text(d, (22, 18), T("Bộ sưu tập thú cưng"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"Đã sưu tầm {have}/{len(codes)} loài"), font=get_font(15, False), fill=(170, 184, 206))
+    for i, r in enumerate(RARITY_ORDER):
+        tot = sum(1 for c in codes if SPECIES[c]["r"] == r)
+        got = sum(1 for c in codes if SPECIES[c]["r"] == r and c in owned)
+        rname, rcol, _ = RARITY[r]
+        x = 24 + i * 150
+        rounded(d, [x, 84, x + 136, 108], r=12, fill=mix(BG_BOT, rcol, 0.35), outline=rcol, width=2 if got == tot else 1)
+        d.text((x + 68, 96), T(f"{rname} {got}/{tot}"), font=get_font(13), fill=(255, 255, 255), anchor="mm")
+    for i, code in enumerate(codes):
+        spec = SPECIES[code]
+        rname, rcol, _ = RARITY[spec["r"]]
+        x0, y0 = 14 + (i % cols) * cw, 120 + (i // cols) * ch
+        got = code in owned
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, rcol, 0.16 if got else 0.04),
+                outline=mix(BG_BOT, rcol, 0.6 if got else 0.2), width=2)
+        sp = sprite_scaled(code, 96)
+        if not got:  # bóng xám: giữ hình, bỏ màu
+            sil = Image.new("RGBA", sp.size, (34, 40, 54, 255))
+            sil.putalpha(sp.getchannel("A"))
+            sp = sil
+        img.alpha_composite(sp, (x0 + (cw - 96) // 2, y0 + 14))
+        d = ImageDraw.Draw(img)
+        d.text((x0 + cw // 2, y0 + 122), T(spec["name"], 18) if got else "???", font=get_font(15),
+               fill=(255, 255, 255) if got else (92, 104, 128), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 140), T(rname), font=get_font(12, False), fill=rcol if got else (80, 92, 116), anchor="mm")
     return img.convert("RGB")
