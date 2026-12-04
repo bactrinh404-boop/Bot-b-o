@@ -16,7 +16,9 @@ HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng",
                "SNIPER": "Xạ Thủ", "ENGINEER": "Kỹ Sư", "NEGOTIATOR": "Đàm Phán", "GHOST": "Bóng Ma",
                "LOCKPICK": "Thợ Khóa", "SCOUT": "Trinh Sát", "CHEMIST": "Hóa Học", "MERC": "Đánh Thuê",
                "ASSASSIN": "Sát Thủ", "FORGER": "Làm Giả", "DRONE": "Drone", "TACTICIAN": "Chiến Thuật",
-               "SHADOW": "Vua Bóng Tối", "KINGPIN": "Huyền Thoại", "KAITO": "Kaito Kid"}
+               "SHADOW": "Vua Bóng Tối", "KINGPIN": "Huyền Thoại", "KAITO": "Kaito Kid",
+               "PHANTOM": "Bóng Ảo", "ALCHEMIST": "Giả Kim", "WARDEN": "Hộ Vệ Thép",
+               "DOUBLE": "Hai Mang", "SURVIVOR": "Sống Sót", "CHRONO": "Lữ Khách"}
 
 # ==========================================
 # CẤU HÌNH ĐỘ KHÓ (đọc từ heist_config.json)
@@ -159,6 +161,18 @@ HEIST_TARGETS = {
         "dmg_mult": 1.8,
         "min_crew": 4,
         "desc": "Hầm vàng trên trạm vũ trụ: laser vệ tinh, drone tự động, biệt đội đặc nhiệm quỹ đạo. Cần tối thiểu 4 thành viên — phần thưởng cao nhất game!"
+    },
+    "eternal": {
+        "name": "⏳ Ngân Hàng Thời Gian — Hầm Vĩnh Cửu",
+        "stars": "⭐⭐⭐⭐⭐⭐⭐⭐ (Vĩnh Cửu)",
+        "base_loot": 16000000,
+        "stage6_bonus": 9_000_000,
+        "stage7_bonus": 14_000_000,
+        "alert_mult": 1.8,
+        "dmg_mult": 1.95,
+        "min_crew": 5,
+        "rules": True,  # mỗi chặng bốc 1 Luật Hầm (VAULT_RULES)
+        "desc": "Hầm nằm ngoài dòng thời gian: mỗi chặng có một LUẬT HẦM khác nhau làm đảo lộn cách chơi. Cần tối thiểu 5 thành viên — thưởng khủng ở chặng 6 và 7!"
     }
 }
 
@@ -336,6 +350,49 @@ HEIST_ROLES = {
         "skill_name": "⚡ Đế Chế Ngầm",
         "skill_desc": "Gọi viện binh từ thế giới ngầm: **-60% Báo động**, **+40 HP** và **+2,000,000 Vàng**!",
         "code": "KINGPIN", "pas": {"alert": 0.70, "dmg": 0.75, "loot": 0.25}, "fx": {"alert": -60, "hp": 40, "loot": 2000000}
+    },
+    # --- Nhân vật mới: "price" = mua bằng Vàng; "quest" = (bộ đếm trong hồ sơ, số cần đạt, mô tả nhiệm vụ) ---
+    "PHANTOM": {
+        "name": "👤 Bóng Ảo Hư Vô", "emoji": "👤", "price": 650_000_000,
+        "passive": "Giảm 20% mức tăng Báo động và 10% sát thương cho cả đội.",
+        "skill_name": "⚡ Tan Vào Hư Không",
+        "skill_desc": "Biến mất khỏi mọi camera: **-40% Báo động**, **+20 HP** và **+1,500,000 Vàng**!",
+        "code": "PHANTOM", "pas": {"alert": 0.80, "dmg": 0.90}, "fx": {"alert": -40, "hp": 20, "loot": 1500000}
+    },
+    "ALCHEMIST": {
+        "name": "⚗️ Giả Kim Thuật Sĩ", "emoji": "⚗️", "price": 900_000_000,
+        "passive": "Tăng +20% tiền vơ vét và giảm 10% mức tăng Báo động.",
+        "skill_name": "⚡ Biến Chì Thành Vàng",
+        "skill_desc": "Luyện kim ngay tại hầm: **+35 HP** và **+2,000,000 Vàng**!",
+        "code": "ALCHEMIST", "pas": {"loot": 0.20, "alert": 0.90}, "fx": {"hp": 35, "loot": 2000000}
+    },
+    "WARDEN": {
+        "name": "🛡️ Hộ Vệ Thép", "emoji": "🛡️", "price": 400_000_000,
+        "passive": "Giảm 25% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Bức Tường Thép",
+        "skill_desc": "Chắn đạn cho cả đội: **+30 HP**, **-15% Báo động** và **+600,000 Vàng**!",
+        "code": "WARDEN", "pas": {"dmg": 0.75}, "fx": {"hp": 30, "alert": -15, "loot": 600000}
+    },
+    "DOUBLE": {
+        "name": "🕵️ Điệp Viên Hai Mang", "emoji": "🕵️", "quest": ("heist_wins", 10, "Thắng 10 phi vụ"),
+        "passive": "Giảm 10% mức tăng Báo động và +12% tiền vơ vét.",
+        "skill_name": "⚡ Báo Cáo Giả",
+        "skill_desc": "Đánh lạc hướng cảnh sát: **-25% Báo động** và **+800,000 Vàng**!",
+        "code": "DOUBLE", "pas": {"alert": 0.90, "loot": 0.12}, "fx": {"alert": -25, "loot": 800000}
+    },
+    "SURVIVOR": {
+        "name": "💀 Kẻ Sống Sót", "emoji": "💀", "quest": ("heist_hard_wins", 3, "Thắng 3 phi vụ độ khó Khó trở lên"),
+        "passive": "Giảm 20% sát thương HP cho cả đội ở mọi chặng.",
+        "skill_name": "⚡ Chưa Chết Được Đâu",
+        "skill_desc": "Gượng dậy giữa làn đạn: **+30 HP** và **-20% Báo động**!",
+        "code": "SURVIVOR", "pas": {"dmg": 0.80}, "fx": {"hp": 30, "alert": -20}
+    },
+    "CHRONO": {
+        "name": "⏳ Lữ Khách Thời Gian", "emoji": "⏳", "quest": ("heist_vault_wins", 2, "Thắng 2 phi vụ ở Hầm Vĩnh Cửu"),
+        "passive": "Giảm 15% mức tăng Báo động, 10% sát thương và +10% tiền vơ vét.",
+        "skill_name": "⚡ Tua Ngược Thời Gian",
+        "skill_desc": "Quay lại trước khi bị phát hiện: **-30% Báo động**, **+20 HP** và **+1,000,000 Vàng**!",
+        "code": "CHRONO", "pas": {"alert": 0.85, "dmg": 0.90, "loot": 0.10}, "fx": {"alert": -30, "hp": 20, "loot": 1000000}
     }
 }
 
@@ -345,8 +402,55 @@ def gold_short(n):
 
 
 def role_usable(profile, code):
-    """Nhân vật không có `price` ai cũng dùng được; có `price` thì phải nằm trong profile['heist_roles']."""
-    return not HEIST_ROLES[code].get("price") or code in (profile or {}).get("heist_roles", [])
+    """Nhân vật không có `price`/`quest` ai cũng dùng được; ngược lại phải nằm trong profile['heist_roles']."""
+    r = HEIST_ROLES[code]
+    return not (r.get("price") or r.get("quest")) or code in (profile or {}).get("heist_roles", [])
+
+
+def quest_progress(profile, code):
+    key, need, _ = HEIST_ROLES[code]["quest"]
+    return f"{min((profile or {}).get(key, 0), need)}/{need}"
+
+
+def check_quests(profile):
+    """Thêm vào profile['heist_roles'] các nhân vật nhiệm vụ đã đạt; trả về danh sách code vừa mở."""
+    owned = profile.setdefault("heist_roles", [])
+    new = [c for c, r in HEIST_ROLES.items()
+           if r.get("quest") and c not in owned and profile.get(r["quest"][0], 0) >= r["quest"][1]]
+    owned.extend(new)
+    return new
+
+
+def hard_win(diff_code):
+    """Độ khó từ "Khó" trở lên? Khớp theo tên trong heist_config.json (đổi tên bỏ chữ "khó" thì nhiệm vụ này không đếm được)."""
+    codes = diff_codes()
+    code = diff_code if diff_code in codes else CFG["default_difficulty"]
+    start = next((i for i, c in enumerate(codes) if "khó" in CFG["difficulties"][c]["name"].lower()), None)
+    return start is not None and codes.index(code) >= start
+
+
+ROLE_PAGE = 20  # nhân vật mỗi trang menu (Discord: tối đa 25 ô/menu, còn 1 ô cho "Ngẫu nhiên")
+
+
+def role_page_count():
+    return -(-len(HEIST_ROLES) // ROLE_PAGE)
+
+
+def role_options(page):
+    """Các ô của menu chọn nhân vật ở trang `page` (lật vòng tròn)."""
+    codes = list(HEIST_ROLES)
+    page %= role_page_count()
+    opts = [discord.SelectOption(label="🎲 Vai trò Ngẫu nhiên", value="RANDOM", description="Hệ thống tự phân bổ vai trò chuyên môn")]
+    for code in codes[page * ROLE_PAGE:(page + 1) * ROLE_PAGE]:
+        info = HEIST_ROLES[code]
+        if info.get("price"):
+            prefix = f"💎 {gold_short(info['price'])} • "
+        elif info.get("quest"):
+            prefix = f"📜 NV: {info['quest'][2]} • "
+        else:
+            prefix = ""
+        opts.append(discord.SelectOption(label=info["name"], value=code, description=(prefix + info["passive"])[:100]))
+    return opts
 
 
 # Công cụ: "fx" khai báo hiệu ứng (mỗi loại chỉ tính 1 lần cho cả đội, dù nhiều người mang):
@@ -385,6 +489,15 @@ HEIST_GEAR = {
     "JET": {"name": "🚀 Phi Cơ Tẩu Thoát Riêng", "cost": 200_000_000,
             "desc": "Thưởng thêm +1,200,000 Vàng & giảm 30% Báo động chặng cuối!",
             "fx": {"last_loot": 1200000, "last_alert": -30}},
+    "MAGNET": {"name": "🧲 Nam Châm Vàng", "cost": 30_000_000,
+               "desc": "Tăng +30% tổng tiền cướp được từ két sắt.", "fx": {"loot_pct": 0.30}},
+    "PARACHUTE": {"name": "🪂 Dù Tẩu Thoát", "cost": 70_000_000,
+                  "desc": "Thưởng thêm +900,000 Vàng & giảm 20% Báo động chặng cuối!",
+                  "fx": {"last_loot": 900000, "last_alert": -20}},
+    "AEGIS": {"name": "🧿 Khiên Năng Lượng", "cost": 55_000_000,
+              "desc": "Tăng +35 HP tối đa và giảm 7% sát thương cho cả đội.", "fx": {"max_hp": 35, "dmg": 0.93}},
+    "CHRONOWATCH": {"name": "⏱️ Đồng Hồ Ngưng Đọng", "cost": 90_000_000,
+                    "desc": "Giảm -18% Báo động khởi đầu và 8% mức tăng Báo động.", "fx": {"start_alert": -18, "alert": 0.92}},
 }
 
 # ⚡ FLASH SELL: công cụ giảm 87,5% (món xịn nhất còn 25M) trong 67 năm (đến 02/12/2093). Nhân vật không giảm. Đổi GEAR_SALE_PCT = 0 để tắt.
@@ -407,24 +520,24 @@ HEIST_STAGES = [
 # Mốc tính theo thứ tự độ khó trong heist_config.json, từ độ khó đó trở lên đều có.
 # shortcut: khớp theo tên độ khó (không phân biệt hoa/thường); đổi tên trong JSON thì sửa từ khóa ở đây.
 EXTRA_STAGES = {
-    "swissvault": ("địa ngục", ("CHẶNG PHỤ: HẦM LÕI AI PHẢN CÔNG", "AI trung tâm phát hiện kẻ xâm nhập, khóa toàn bộ cửa sinh trắc học và thả lính đánh thuê vào hầm lõi!")),
-    "orbital": ("cực khó", ("CHẶNG PHỤ: MẤT TRỌNG LỰC TRÊN TRẠM", "Hệ thống trọng lực hỏng, drone tự động và biệt đội quỹ đạo bao vây khoang chứa vàng!")),
+    "swissvault": [("địa ngục", ("CHẶNG PHỤ: HẦM LÕI AI PHẢN CÔNG", "AI trung tâm phát hiện kẻ xâm nhập, khóa toàn bộ cửa sinh trắc học và thả lính đánh thuê vào hầm lõi!"))],
+    "orbital": [("cực khó", ("CHẶNG PHỤ: MẤT TRỌNG LỰC TRÊN TRẠM", "Hệ thống trọng lực hỏng, drone tự động và biệt đội quỹ đạo bao vây khoang chứa vàng!"))],
+    "eternal": [("cực khó", ("CHẶNG PHỤ: HẦM LÕI NGƯNG ĐỌNG", "Kim đồng hồ khổng lồ đứng im, lính canh bị đóng băng giữa không trung — nhưng hệ thống phòng thủ lõi đã tỉnh giấc!")),
+                ("siêu ác mộng", ("CHẶNG PHỤ: PHÒNG LÕI VĨNH CỬU", "Căn phòng cuối cùng lặp đi lặp lại vô tận. Chỉ kẻ nào phá được vòng lặp mới mang được kho báu ra ngoài!"))],
 }
 
 
-# 💰 Thưởng CHẶNG 6 = khóa "stage6_bonus" của từng mục tiêu trong HEIST_TARGETS (Vàng cộng thẳng vào quỹ).
-# Chỉ có tác dụng khi phi vụ đủ 6 chặng (mục tiêu có chặng phụ: Hầm Đen từ Địa Ngục, Hầm Thiên Hà từ Cực Khó).
-# Đặt 0 để tắt. Quỹ sau đó vẫn được nhân thưởng độ khó như bình thường.
-STAGE6_INDEX = 6
+# 💰 Thưởng CHẶNG 6 / CHẶNG 7 = khóa "stage6_bonus" / "stage7_bonus" của mục tiêu trong HEIST_TARGETS (Vàng cộng thẳng vào quỹ).
+# Chỉ có tác dụng khi phi vụ đủ 6 / 7 chặng (mục tiêu có chặng phụ, xem EXTRA_STAGES). Đặt 0 hoặc xóa khóa để tắt.
+# Quỹ sau đó vẫn được nhân thưởng độ khó như bình thường.
 
 
 def get_stages(target_code, diff_code=None):
     """Danh sách chặng của phi vụ (đã đánh số lại); chặng tẩu thoát luôn là chặng cuối."""
     stages = list(HEIST_STAGES)
-    keyword, extra = EXTRA_STAGES.get(target_code, (None, None))
-    if keyword:
-        codes = diff_codes()
-        code = diff_code if diff_code in codes else CFG["default_difficulty"]
+    codes = diff_codes()
+    code = diff_code if diff_code in codes else CFG["default_difficulty"]
+    for keyword, extra in EXTRA_STAGES.get(target_code, []):
         start = next((i for i, c in enumerate(codes) if keyword in CFG["difficulties"][c]["name"].lower()), None)
         if start is not None and codes.index(code) >= start:
             stages.insert(-1, extra)
@@ -440,8 +553,31 @@ MID_EVENTS = [
     ("🔒 Cửa thép tự khóa!", "Hệ thống dự phòng kích hoạt, phải vòng đường khác: **+15% Báo động**!", 0, 15, 0)
 ]
 
-def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, rng=random, total=5):
-    """Tính kết quả 1 chặng. Cập nhật state {hp,max_hp,alert,loot}, trả về danh sách dòng nhật ký."""
+# 📜 Luật Hầm: mục tiêu có "rules": True mỗi chặng bốc 1 luật (roll_rules), công khai trước khi chọn hành động.
+VAULT_RULES = {
+    "SILENT": {"name": "🤫 Im Lặng Tuyệt Đối", "desc": "Vơ vét tăng Báo động **+50%**, Lén lút chỉ tăng **một nửa**."},
+    "ANTIMATTER": {"name": "💠 Ngân Khố Phản Vật Chất", "desc": "Tiền cướp **x1.5** nhưng sát thương HP **x1.3**."},
+    "GRAVITY": {"name": "🌀 Trọng Lực Đảo", "desc": "Yểm trợ **vô hiệu** (không hồi HP, không giảm Báo động), nhưng Vơ vét **không mất HP**."},
+    "TIMELOOP": {"name": "♾️ Vòng Lặp Thời Gian", "desc": "Tuyệt chiêu dùng ở chặng này **không bị tính là đã dùng** — dùng lại được!"},
+}
+
+
+def roll_rules(total, rng=random):
+    """Luật cho từng chặng: bốc hết bộ bài 4 luật rồi xáo lại; không bao giờ trùng luật chặng liền trước."""
+    out, deck = [], []
+    for _ in range(total):
+        if not deck:
+            deck = list(VAULT_RULES)
+            rng.shuffle(deck)
+            if out and deck[-1] == out[-1]:
+                deck[0], deck[-1] = deck[-1], deck[0]
+        out.append(deck.pop())
+    return out
+
+
+def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, rng=random, total=5, rule=None):
+    """Tính kết quả 1 chặng. Cập nhật state {hp,max_hp,alert,loot}, trả về danh sách dòng nhật ký.
+    `rule`: mã Luật Hầm của chặng này (VAULT_RULES) hoặc None."""
     stage_logs = []
     loot_gain = 0
     alert_delta = 0
@@ -465,6 +601,8 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
         gf = HEIST_GEAR[gc].get("fx", {})
         alert_reduction *= gf.get("alert", 1.0)
         dmg_reduction *= gf.get("dmg", 1.0)
+    if rule == "ANTIMATTER":
+        dmg_reduction *= 1.3
 
     for p in players.values():
         ch = p["choice"]
@@ -516,10 +654,15 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
                 hp_delta += fx.get("hp", 0)
                 loot_gain += fx.get("loot", 0)
                 stage_logs.append(f"{r['emoji']} **{p['name']}** tung **{r['skill_name']}**: {r['skill_desc']}")
+            if rule == "TIMELOOP":
+                p["skill_used"] = False
+                stage_logs.append(f"♾️ *Vòng Lặp Thời Gian:* tuyệt chiêu của **{p['name']}** quay về — vẫn dùng lại được!")
 
         elif ch == "STEALTH":
             g = rng.randint(90000, 160000)
             a = rng.randint(4, 9)
+            if rule == "SILENT":
+                a //= 2
             loot_gain += g
             alert_delta += a
             stage_logs.append(f"🥷 **{p['name']}** ({r['emoji']}) xử lý lén lút: **+{g:,} Vàng**, **+{a}% Báo động**.")
@@ -528,6 +671,10 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
             g = rng.randint(200000, 340000)
             a = rng.randint(12, 18)
             d = rng.randint(4, 10) if idx >= 3 else rng.randint(0, 5)
+            if rule == "SILENT":
+                a = int(a * 1.5)
+            if rule == "GRAVITY":
+                d = 0
             loot_gain += g
             alert_delta += a
             hp_delta -= d
@@ -536,9 +683,12 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
         else:  # SUPPORT
             h = rng.randint(8, 14)
             a = rng.randint(6, 11)
-            hp_delta += h
-            alert_delta -= a
-            stage_logs.append(f"🛡️ **{p['name']}** ({r['emoji']}) yểm trợ đội hình: **+{h} HP**, **-{a}% Báo động**.")
+            if rule == "GRAVITY":
+                stage_logs.append(f"🌀 **{p['name']}** ({r['emoji']}) yểm trợ nhưng trọng lực đảo ngược — **vô hiệu**!")
+            else:
+                hp_delta += h
+                alert_delta -= a
+                stage_logs.append(f"🛡️ **{p['name']}** ({r['emoji']}) yểm trợ đội hình: **+{h} HP**, **-{a}% Báo động**.")
 
     # Bị động tăng tiền & hồi máu
     if "DEMO" in roles_present and idx == 3:
@@ -567,6 +717,10 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
             hp_delta += gh
             bits = ([f"**+{gl:,} Vàng**"] if gl else []) + ([f"**{ga:+d}% Báo động**"] if ga else []) + ([f"**+{gh} HP**"] if gh else [])
             stage_logs.append(f"🎒 *Trang bị {HEIST_GEAR[gc]['name']}:* " + ", ".join(bits) + "!")
+
+    if rule == "ANTIMATTER" and loot_gain > 0:
+        loot_gain = int(loot_gain * 1.5)
+        stage_logs.append("💠 *Phản Vật Chất:* tiền cướp được nhân **x1.5** (sát thương HP cũng **x1.3**)!")
 
     # Áp dụng độ khó địa điểm + độ khó phi vụ
     if alert_delta > 0:
@@ -609,11 +763,11 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
             stage_logs.append(f"🚁 **SWAT phục kích từ nóc nhà!** Cả đội mất **-{dmg} HP**.")
 
     # 💰 Thưởng chặng 6 (chỉ phi vụ có chặng phụ)
-    if total >= STAGE6_INDEX and idx == STAGE6_INDEX:
-        b6 = target.get("stage6_bonus", 0)
-        if b6:
-            loot_gain += b6
-            stage_logs.append(f"💰 *Thưởng Chặng 6:* Kho báu hầm lõi được khuân lên xe — **+{b6:,} Vàng**!")
+    for n in (6, 7):
+        if total >= n and idx == n and target.get(f"stage{n}_bonus", 0):
+            b = target[f"stage{n}_bonus"]
+            loot_gain += b
+            stage_logs.append(f"💰 *Thưởng Chặng {n}:* Kho báu hầm lõi được khuân lên xe — **+{b:,} Vàng**!")
 
     state["loot"] = max(0, state["loot"] + loot_gain)
     state["alert"] = max(0, min(100, state["alert"] + alert_delta))
@@ -711,18 +865,12 @@ class TargetSelect(Select):
 class RoleSelect(Select):
     def __init__(self, lobby):
         self.lobby = lobby
-        options = [
-            discord.SelectOption(label="🎲 Vai trò Ngẫu nhiên", value="RANDOM", description="Hệ thống tự phân bổ vai trò chuyên môn")
-        ]
-        for code, info in HEIST_ROLES.items():
-            options.append(
-                discord.SelectOption(
-                    label=info["name"],
-                    value=code,
-                    description=((f"💎 {gold_short(info['price'])} • " if info.get("price") else "") + info["passive"])[:100]
-                )
-            )
-        super().__init__(placeholder="🎭 Chọn chuyên môn của bạn trong băng cướp...", min_values=1, max_values=1, options=options, row=1)
+        super().__init__(min_values=1, max_values=1, options=role_options(lobby.role_page), row=1)
+        self.set_page(lobby.role_page)
+
+    def set_page(self, page):
+        self.options = role_options(page)
+        self.placeholder = f"🎭 Chọn chuyên môn (trang {page % role_page_count() + 1}/{role_page_count()})..."
 
     async def callback(self, interaction: discord.Interaction):
         if self.lobby.started:
@@ -737,6 +885,10 @@ class RoleSelect(Select):
             await interaction.response.send_message("🎲 Bạn đã chọn nhận vai trò **Ngẫu nhiên**.", ephemeral=True)
         elif not role_usable(self.lobby.bot.get_profile(uid), choice):
             r = HEIST_ROLES[choice]
+            if r.get("quest"):
+                return await interaction.response.send_message(
+                    f"🔒 **{r['name']}** mở khóa bằng nhiệm vụ: **{r['quest'][2]}** — tiến độ của bạn: "
+                    f"**{quest_progress(self.lobby.bot.get_profile(uid), choice)}**.", ephemeral=True)
             return await interaction.response.send_message(
                 f"🔒 **{r['name']}** cần mở khóa vĩnh viễn: **{r['price']:,} Vàng**. Bấm nút **🔓 Mở Khóa Nhân Vật** bên dưới!", ephemeral=True)
         else:
@@ -821,6 +973,7 @@ class HeistLobbyView(View):
         self.channel_id = channel_id
         self.target_code = "bank"
         self.diff_code = CFG["default_difficulty"]
+        self.role_page = 0
         self.players = {}
         self.ai_counter = 0
         self.started = False
@@ -1010,16 +1163,36 @@ class HeistLobbyView(View):
         await interaction.response.edit_message(content="🚐 **XE TẢI ĐEN ĐÃ TỚI ĐIỂM TẬP KẾT! ĐANG PHÂN CÔNG VỊ TRÍ ĐỘT NHẬP...**", embed=None, view=None)
         await run_heist_game(self.bot, interaction.channel, self.players, self.target_code, self.diff_code)
 
+    @discord.ui.button(label="Trang NV", style=discord.ButtonStyle.secondary, emoji="📄", row=4)
+    async def page_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.started:
+            return await interaction.response.send_message("⚠️ Phi vụ đã bắt đầu!", ephemeral=True)
+        self.role_page = (self.role_page + 1) % role_page_count()
+        for c in self.children:
+            if isinstance(c, RoleSelect):
+                c.set_page(self.role_page)
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
     @discord.ui.button(label="Mở Khóa Nhân Vật", style=discord.ButtonStyle.primary, emoji="🔓", row=4)
     async def unlock_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         u = self.bot.get_profile(interaction.user.id)
-        locked = [c for c, r in HEIST_ROLES.items() if r.get("price") and c not in u.get("heist_roles", [])]
-        if not locked:
+        if check_quests(u):  # hồ sơ cũ đã đủ điều kiện từ trước thì mở luôn
+            self.bot.save_local()
+        owned = u.get("heist_roles", [])
+        locked = [c for c, r in HEIST_ROLES.items() if r.get("price") and c not in owned]
+        quests = [f"• {r['name']}: {r['quest'][2]} — **{quest_progress(u, c)}**"
+                  for c, r in HEIST_ROLES.items() if r.get("quest") and c not in owned]
+        if not locked and not quests:
             return await interaction.response.send_message("🏆 Bạn đã mở khóa toàn bộ nhân vật xịn!", ephemeral=True)
+        text = (f"💰 Số dư: **{u['money']:,} Vàng**. Nhân vật mở khóa là **vĩnh viễn**, dùng ở mọi phi vụ."
+                if locked else "💰 Bạn đã mua hết nhân vật bán bằng Vàng!")
+        if quests:
+            text += "\n\n📜 **Nhân vật làm nhiệm vụ** (tự mở khi đạt):\n" + "\n".join(quests)
+        if not locked:
+            return await interaction.response.send_message(text, ephemeral=True)
         view = View(timeout=60)
         view.add_item(UnlockSelect(self.bot, locked))
-        await interaction.response.send_message(
-            f"💰 Số dư: **{u['money']:,} Vàng**. Nhân vật mở khóa là **vĩnh viễn**, dùng ở mọi phi vụ.", view=view, ephemeral=True)
+        await interaction.response.send_message(text, view=view, ephemeral=True)
 
     @discord.ui.button(label="Sổ Tay Cướp", style=discord.ButtonStyle.primary, emoji="📖", row=4)
     async def guide_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1180,6 +1353,7 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
 
         stages = get_stages(target_code, diff_code)
         total = len(stages)
+        rules = roll_rules(total) if target.get("rules") else [None] * total
         escaped = True
         fail_reason = ""
         afk_stages = 0
@@ -1201,6 +1375,9 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
                 description=f"*{stage_desc}*" + ("" if status_file else f"\n\n{build_heist_bars(hp, max_hp, alert, loot)}"),
                 color=0x3498db if idx < total - 1 else 0xe74c3c
             )
+            rule = rules[idx - 1]
+            if rule:
+                embed.add_field(name=f"📜 Luật Hầm: {VAULT_RULES[rule]['name']}", value=VAULT_RULES[rule]["desc"], inline=False)
             embed.set_footer(text=f"Bạn có {diff['stage_seconds']} giây để chọn chiến thuật hoặc kích hoạt Tuyệt Chiêu Nhân Vật!")
             if status_file:
                 embed.set_image(url="attachment://heist_status.png")
@@ -1244,8 +1421,8 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
                         p["choice"] = "STEALTH"
 
             state = {"hp": hp, "max_hp": max_hp, "alert": alert, "loot": loot}
-            stage_logs = resolve_stage(state, players, idx, target, diff, roles_present, gears_used, total=total)
-            full_log.append(f"\n=== {stage_title} ===")
+            stage_logs = resolve_stage(state, players, idx, target, diff, roles_present, gears_used, total=total, rule=rule)
+            full_log.append(f"\n=== {stage_title} ===" + (f" [Luật Hầm: {VAULT_RULES[rule]['name']}]" if rule else ""))
             full_log.extend(stage_logs)
             hp, alert, loot = state["hp"], state["alert"], state["loot"]
             full_log.append(f"-> HP {hp}/{max_hp} | Báo động {alert}% | Chiến lợi phẩm {loot:,}")
@@ -1382,6 +1559,12 @@ async def run_heist_game(bot, channel, players, target_code, diff_code=None):
             bot.money_src[pid] = (f"Cướp Ngân Hàng · {target['name']} · {diff['name']}" + (" · phản bội" if p["betray"] else ""), time.time())
             u["heist_wins"] = u.get("heist_wins", 0) + 1
             u["heist_loot"] = u.get("heist_loot", 0) + gold
+            if hard_win(diff_code):
+                u["heist_hard_wins"] = u.get("heist_hard_wins", 0) + 1
+            if target_code == "eternal":
+                u["heist_vault_wins"] = u.get("heist_vault_wins", 0) + 1
+            for qc in check_quests(u):
+                reward_lines.append(f"🎉 **{p['user'].name}** hoàn thành nhiệm vụ, mở khóa nhân vật **{HEIST_ROLES[qc]['name']}**!")
             tag_betray = "🗡️ *[Phản bội]*" if p["betray"] else "🤝 *[Trung thành]*"
             reward_lines.append(f"💰 **{p['user'].name}** [{r['name']}] {tag_betray}: **+{gold:,} Vàng**")
             winners_hall.append(f"{p['user'].name} (+{gold:,})")
@@ -1431,24 +1614,32 @@ def build_heist_guide_embed():
         description="Gõ `!cuopnganhang` (hoặc `!heist`, `!cuop`) để mở sảnh chờ từ **1–8 người**.",
         color=0xe67e22
     )
-    role_lines = [f"• **{v['name']}**" + (f" 💎{gold_short(v['price'])}" if v.get("price") else "") + f" — *{v['skill_name']}*"
+    def chunked(lines):  # mỗi field embed tối đa 1024 ký tự
+        out, cur = [], ""
+        for ln in lines:
+            if len(cur) + len(ln) + 1 > 1000:
+                out.append(cur)
+                cur = ""
+            cur += ln + "\n"
+        return out + [cur]
+
+    role_lines = [f"• **{v['name']}**" + (f" 💎{gold_short(v['price'])}" if v.get("price") else "")
+                  + (f" 📜{v['quest'][2]}" if v.get("quest") else "") + f" — *{v['skill_name']}*"
                   for v in HEIST_ROLES.values()]
-    chunks, cur = [], ""
-    for ln in role_lines:
-        if len(cur) + len(ln) + 1 > 1000:
-            chunks.append(cur)
-            cur = ""
-        cur += ln + "\n"
-    chunks.append(cur)
-    targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`"
-                             + (f" • 💰 Chặng 6: `+{v['stage6_bonus']:,}`" if v.get("stage6_bonus") else "")
-                             for v in HEIST_TARGETS.values()])
+    chunks = chunked(role_lines)
+    target_lines = [f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`"
+                    + (f" • 💰 Chặng 6: `+{v['stage6_bonus']:,}`" if v.get("stage6_bonus") else "")
+                    + (f" • 💰 Chặng 7: `+{v['stage7_bonus']:,}`" if v.get("stage7_bonus") else "")
+                    + (" • 📜 Luật Hầm mỗi chặng" if v.get("rules") else "")
+                    for v in HEIST_TARGETS.values()]
+    target_chunks = chunked(target_lines)
     diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
                          for v in CFG["difficulties"].values())
     embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
-    embed.add_field(name=f"🎯 {len(HEIST_TARGETS)} Mục Tiêu Đột Nhập", value=targets_txt[:1024], inline=False)
+    for i, c in enumerate(target_chunks, 1):
+        embed.add_field(name=f"🎯 {len(HEIST_TARGETS)} Mục Tiêu Đột Nhập ({i}/{len(target_chunks)})", value=c, inline=False)
     for i, c in enumerate(chunks, 1):
-        embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật ({i}/{len(chunks)}) • 💎 = mở khóa bằng Vàng", value=c, inline=False)
+        embed.add_field(name=f"🎭 {len(role_lines)} Nhân Vật ({i}/{len(chunks)}) • 💎 = mua bằng Vàng • 📜 = làm nhiệm vụ", value=c, inline=False)
     return embed
 
 class HeistCog(commands.Cog):
