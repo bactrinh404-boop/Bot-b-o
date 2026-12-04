@@ -1525,6 +1525,7 @@ class HelpSelect(Select):
             discord.SelectOption(label="🔧 Nâng Cấp Công Nghệ", description="Cách dùng vàng nâng cấp sức mạnh", emoji="🚜", value="congnghe"),
             discord.SelectOption(label="🃏 Luật Xì Dách", description="Đấu Nhà Cái, Xì Bàng, Ngũ Linh, Gấp đôi", emoji="🃏", value="xidach"),
             discord.SelectOption(label="⛏️ Luật Đào Vàng", description="Dò mìn trên lưới 4x5, rút tiền lúc nào cũng được", emoji="⛏️", value="daovang"),
+            discord.SelectOption(label="🐾 Nuôi Thú Cưng & Thám Hiểm", description="Trứng, cho ăn, thám hiểm, phụ kiện, nâng sao, chợ thú", emoji="🐾", value="thucung"),
             discord.SelectOption(label="🌌 Chú Thuật Hồi Chiến (JJK)", description="Đấu theo lượt, lãnh địa, boss co-op", emoji="🌌", value="jjk"),
             discord.SelectOption(label="📈 Chứng Khoán Hư Cấu", description="6 cổ phiếu, tin thật/giả, mật báo, bán khống, phòng riêng", emoji="📈", value="chungkhoan"),
             discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
@@ -1539,7 +1540,8 @@ class HelpSelect(Select):
             embed.title = "🏦 HƯỚNG DẪN PHI VỤ CƯỚP NGÂN HÀNG (PHIÊN BẢN NÂNG CẤP)"
             embed.description = (
                 "• Gõ **`!cuopnganhang`** (hoặc `!heist`, `!cuop`) để lập băng cướp từ **1–8 người** (có thể thêm **+ Bot AI**).\n"
-                "• **5 Địa Điểm Đột Nhập:** *Ngân Hàng Trung Ương, Bảo Tàng Kim Cương, Siêu Sòng Bạc Macau, Tàu Chở Vàng, Kho Dự Trữ Fort Knox* (quỹ lên đến **4.2 triệu Vàng**).\n"
+                "• **7 Địa Điểm Đột Nhập:** *Ngân Hàng Trung Ương, Bảo Tàng Kim Cương, Siêu Sòng Bạc Macau, Tàu Chở Vàng, Kho Dự Trữ Fort Knox, Hầm Đen Thụy Sĩ, Hầm Thiên Hà* (quỹ lên đến **11 triệu Vàng**).\n"
+                "• **Chặng 6:** Hầm Đen (từ độ khó Địa Ngục) và Hầm Thiên Hà (từ Cực Khó) có thêm chặng phụ → đủ 6 chặng, **chặng 6 nhận thưởng thêm Vàng** (+4M / +7M).\n"
                 "• **8 Nhân Vật Chuyên Biệt:** *Hacker, Chất Nổ, Tay Súng, Quái Xế, Siêu Trộm, Ngụy Trang, Bác Sĩ, Ông Trùm* — mỗi người có kỹ năng bị động + **1 Tuyệt chiêu kích hoạt** trong trận!\n"
                 "• **4 Trang Bị Hỗ Trợ:** Mua thêm *Thiết bị phá sóng, Áo giáp Kevlar, Máy khoan kim cương, Trực thăng nóc nhà* trước giờ G.\n"
                 "• **Cú Twist Cuối Trận:** Khi tẩu thoát thành công, cả nhóm bí mật chọn **🤝 Chia Đều** (+20% thưởng đồng đội) hay **🗡️ Ôm Tiền Bỏ Trốn**!"
@@ -1574,6 +1576,25 @@ class HelpSelect(Select):
                 "• Bấm **💰 Rút tiền** bất cứ lúc nào để chốt lời; trúng 💣 là mất cược.\n"
                 "• Đào sạch ô an toàn = thắng lớn tự động."
             )
+        elif val == "thucung":
+            embed.title = "🐾 NUÔI THÚ CƯNG & THÁM HIỂM"
+            embed.description = (
+                "Mua trứng → ấp (10 phút – 3 giờ) → nở ra thú **5 độ hiếm** → cho ăn lên cấp (tối đa 30) → "
+                "cử đi **thám hiểm 1–12 giờ** lấy vàng. Thú hiếm + cấp cao + đồ nâng cấp = nhiều vàng hơn.\n"
+                "🎁 Mỗi ngày có **1 trứng thường miễn phí**. Tiến độ ấp/thám hiểm lưu theo thời gian thật, bot khởi động lại không mất.\n\n"
+                "**📜 Các lệnh:**\n"
+                "• **`!thucung`** (`!pet`, `!tc`) — Mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ\n"
+                "• **`!chothu`** — Mở thẳng Chợ Thú, xem & mua thú người khác rao bán\n"
+                "• **`!banthu <số #> <giá>`** — Đăng bán nhanh, ví dụ `!banthu 3 50m` (thuế chợ 5%, tối đa 5 tin)\n"
+                "• **`!xem <số #> [@người]`** — Xem thẻ thú để khoe\n"
+                "• **`!mac <số #> <mã phụ kiện>`** — Mặc phụ kiện (mã xem ở `!phukien`)\n"
+                "• **`!thao <số #> <hat|back|aura>`** — Tháo phụ kiện\n"
+                "• **`!nangsao <số #>`** — Hiến thú trùng loài để thêm ★ (+10% vàng mỗi sao, tối đa ★5)\n"
+                "• **`!bosuutap`** (`!zoo`, `!bst`) — Bộ sưu tập, nhận thưởng khi đủ toàn bộ loài của một hạng\n"
+                "• **`!toppet`** — Bảng xếp hạng thú cưng\n"
+                "• **`!phukien`** — Cửa hàng phụ kiện cho thú\n\n"
+                "**🔧 Đồ nâng cấp:** 🎒 Balo (+vàng) • 🧭 La Bàn (đi nhanh hơn) • 🍀 Bùa May Mắn (giảm rủi ro) • 🏠 Mở Rộng Chuồng (+2 chỗ nuôi)"
+            )
         elif val == "jjk":
             try:
                 from jjk.cog import help_embed
@@ -1598,6 +1619,10 @@ class HelpSelect(Select):
                 "`!xidach <cược>` — Xì Dách đấu Nhà Cái (có ảnh bàn bài)\n"
                 "`!daovang <cược> [mìn]` — Đào Vàng / dò mìn\n"
                 "`!chungkhoan` (hoặc `!ck`) — Chứng Khoán Hư Cấu: sảnh chờ, phòng riêng, 10 vòng; `!bxhck` xem cao thủ\n"
+                "`!thucung` (hoặc `!pet`, `!tc`) — Nuôi thú cưng & thám hiểm lấy vàng\n"
+                "`!chothu` • `!banthu <số #> <giá>` — Chợ thú: xem / đăng bán thú\n"
+                "`!xem <số #>` • `!mac` • `!thao` • `!phukien` — Thẻ thú & phụ kiện\n"
+                "`!nangsao <số #>` • `!bosuutap` • `!toppet` — Nâng sao, bộ sưu tập, xếp hạng thú\n"
                 "`!diemdanh` — Nhận vàng mỗi ngày (chuỗi 7 ngày)\n"
                 "`!jjk` — Chú Thuật Hồi Chiến (đấu theo lượt, lãnh địa, boss)\n"
                 "`!chuyentien @người <số>` — Chuyển vàng cho người chơi khác (vd `50k`)\n"
@@ -1671,7 +1696,7 @@ async def nangcap(ctx):
 async def huongdan(ctx):
     embed = discord.Embed(
         title="📖 CẨM NANG HƯỚNG DẪN BOT MINIGAME",
-        description="Gõ `!cuopnganhang`, `!daichien`, `!xidach`, `!daovang`... Chọn mục bên dưới để xem chi tiết:",
+        description="Gõ `!cuopnganhang`, `!daichien`, `!xidach`, `!daovang`, `!thucung`... Chọn mục bên dưới để xem chi tiết:",
         color=0x00a8ff
     )
     await ctx.send(embed=embed, view=HelpView())
