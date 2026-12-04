@@ -360,7 +360,7 @@ HEIST_ROLES = {
         "code": "PHANTOM", "pas": {"alert": 0.80, "dmg": 0.90}, "fx": {"alert": -40, "hp": 20, "loot": 1500000}
     },
     "ALCHEMIST": {
-        "name": "⚗️ Giả Kim Thuật Sĩ", "emoji": "⚗️", "price": 900_000_000,
+        "name": "⚗️ Giả Kim Thuật Sĩ", "emoji": "⚗️", "price": 700_000_000,
         "passive": "Tăng +20% tiền vơ vét và giảm 10% mức tăng Báo động.",
         "skill_name": "⚡ Biến Chì Thành Vàng",
         "skill_desc": "Luyện kim ngay tại hầm: **+35 HP** và **+2,000,000 Vàng**!",
