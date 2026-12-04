@@ -61,21 +61,42 @@ SPECIES = {
                       "pal": _p((98, 74, 214), (60, 40, 150), (120, 230, 255), (255, 90, 200))},
     "phuong_hoang": {"name": "Phượng Hoàng Thiên Hà", "kind": "bird", "r": "M", "x": ("crest", "cosmic"),
                      "pal": _p((255, 96, 168), (190, 50, 140), (120, 230, 255), (255, 230, 120))},
+    # --- Đợt 1b ---
+    "meo_den": {"name": "Mèo Đen", "kind": "cat", "r": "C", "x": (),
+                "pal": _p((58, 58, 72), (32, 32, 44), (120, 120, 142), (230, 140, 160))},
+    "tho_nau": {"name": "Thỏ Nâu", "kind": "bunny", "r": "C", "x": (),
+                "pal": _p((170, 120, 76), (120, 80, 46), (236, 214, 184), (250, 170, 190))},
+    "rua_dat": {"name": "Rùa Đất", "kind": "turtle", "r": "C", "x": (),
+                "pal": _p((150, 120, 70), (104, 80, 44), (214, 196, 150), (110, 150, 70))},
+    "cao_tuyet": {"name": "Cáo Tuyết", "kind": "cat", "r": "R", "x": ("fox",),
+                  "pal": _p((236, 242, 250), (176, 196, 224), (255, 255, 255), (70, 90, 130))},
+    "vet_bien": {"name": "Vẹt Biển", "kind": "bird", "r": "R", "x": ("crest",),
+                 "pal": _p((40, 184, 196), (24, 128, 150), (150, 236, 236), (255, 196, 60))},
+    "tho_trang": {"name": "Thỏ Trăng", "kind": "bunny", "r": "R", "x": (),
+                  "pal": _p((200, 190, 236), (150, 140, 200), (250, 246, 255), (255, 230, 150))},
+    "soi_dem": {"name": "Sói Bóng Đêm", "kind": "cat", "r": "E", "x": ("wolf",),
+                "pal": _p((74, 64, 112), (44, 36, 76), (150, 140, 200), (200, 120, 255))},
+    "hoa_long": {"name": "Hỏa Long Con", "kind": "dragon", "r": "E", "x": (),
+                 "pal": _p((232, 70, 40), (160, 36, 24), (255, 190, 90), (255, 220, 70))},
+    "ky_lan_den": {"name": "Kỳ Lân Hắc Ám", "kind": "dog", "r": "L", "x": ("horn", "mane"),
+                   "pal": _p((60, 52, 84), (34, 28, 54), (130, 110, 180), (190, 90, 255))},
+    "rong_bang": {"name": "Rồng Băng Thần", "kind": "dragon", "r": "M", "x": ("cosmic",),
+                  "pal": _p((130, 210, 255), (70, 140, 220), (235, 248, 255), (180, 240, 255))},
 }
 
 # 6 loại trứng: giá, giây ấp, tỉ lệ độ hiếm (tổng 100)
 EGGS = {
-    "thuong": {"name": "Trứng Thường", "cost": 300_000, "secs": 10 * 60, "color": (190, 200, 190),
+    "thuong": {"name": "Trứng Thường", "cost": 300_000, "secs": 3 * 60, "color": (190, 200, 190),
                "odds": {"C": 70, "R": 22, "E": 7, "L": 1}},
-    "bac": {"name": "Trứng Bạc", "cost": 1_500_000, "secs": 45 * 60, "color": (150, 190, 255),
+    "bac": {"name": "Trứng Bạc", "cost": 1_500_000, "secs": 10 * 60, "color": (150, 190, 255),
             "odds": {"C": 35, "R": 40, "E": 20, "L": 5}},
-    "vang": {"name": "Trứng Vàng", "cost": 8_000_000, "secs": 3 * 3600, "color": (255, 205, 80),
+    "vang": {"name": "Trứng Vàng", "cost": 8_000_000, "secs": 30 * 60, "color": (255, 205, 80),
              "odds": {"R": 40, "E": 45, "L": 14, "M": 1}},
-    "kim_cuong": {"name": "Trứng Kim Cương", "cost": 40_000_000, "secs": 6 * 3600, "color": (150, 230, 255),
+    "kim_cuong": {"name": "Trứng Kim Cương", "cost": 40_000_000, "secs": 3600, "color": (150, 230, 255),
                   "odds": {"E": 56, "L": 40, "M": 4}},
-    "tinh_van": {"name": "Trứng Tinh Vân", "cost": 150_000_000, "secs": 12 * 3600, "color": (120, 90, 220),
+    "tinh_van": {"name": "Trứng Tinh Vân", "cost": 150_000_000, "secs": 2 * 3600, "color": (120, 90, 220),
                  "odds": {"E": 62, "L": 25, "M": 13}},
-    "bi_an": {"name": "Trứng Bí Ẩn", "cost": 15_000_000, "secs": 2 * 3600, "color": (200, 120, 230),
+    "bi_an": {"name": "Trứng Bí Ẩn", "cost": 15_000_000, "secs": 20 * 60, "color": (200, 120, 230),
               "odds": {"R": 30, "E": 45, "L": 22, "M": 3}},
 }
 
@@ -94,6 +115,16 @@ ACCESSORIES = {
     "lua_xanh": {"slot": "aura", "name": "Lửa Xanh", "price": 6_000_000, "stat": "treasure", "val": 0.06},
     "sao_bang": {"slot": "aura", "name": "Sao Băng Xoay", "price": 7_000_000, "stat": "time", "val": 0.10},
     "bui_sao": {"slot": "aura", "name": "Bụi Tinh Tú", "price": 4_000_000, "stat": "xp", "val": 0.10},
+    # --- Đợt 1b: đổi kiểu, không mạnh hơn món cũ cùng slot ---
+    "cao_boi": {"slot": "hat", "name": "Mũ Cao Bồi", "price": 4_000_000, "stat": "gold", "val": 0.08},
+    "dau_bep": {"slot": "hat", "name": "Mũ Đầu Bếp", "price": 2_500_000, "stat": "xp", "val": 0.12},
+    "mu_len": {"slot": "hat", "name": "Mũ Len", "price": 2_500_000, "stat": "treasure", "val": 0.05},
+    "canh_buom": {"slot": "back", "name": "Cánh Bướm", "price": 6_000_000, "stat": "time", "val": 0.07},
+    "canh_co_khi": {"slot": "back", "name": "Cánh Cơ Khí", "price": 5_000_000, "stat": "gold", "val": 0.10},
+    "khan_choang": {"slot": "back", "name": "Khăn Choàng", "price": 4_000_000, "stat": "xp", "val": 0.10},
+    "vong_tim": {"slot": "aura", "name": "Vòng Tim", "price": 5_000_000, "stat": "xp", "val": 0.12},
+    "tuyet_roi": {"slot": "aura", "name": "Tuyết Rơi", "price": 5_500_000, "stat": "time", "val": 0.08},
+    "tia_set": {"slot": "aura", "name": "Tia Sét", "price": 9_000_000, "stat": "gold", "val": 0.14},
 }
 
 BG_TOP, BG_BOT = (24, 38, 58), (9, 15, 28)
@@ -340,6 +371,27 @@ def _hat_horns(d, A):
         d.polygon([(hx - 1, y + 1), (hx + 1, y + 1), (hx, y - 4)], fill=(210, 40, 50))
 
 
+def _hat_cowboy(d, A):
+    x, y = A["hat"]
+    d.rectangle([x - 3, y - 5, x + 3, y - 1], fill=(150, 98, 52))
+    d.rectangle([x - 7, y - 1, x + 7, y], fill=(120, 76, 40))
+    d.line([(x - 3, y - 2), (x + 3, y - 2)], fill=(230, 190, 90))
+
+
+def _hat_chef(d, A):
+    x, y = A["hat"]
+    d.ellipse([x - 5, y - 6, x + 5, y - 2], fill=(250, 250, 250))
+    d.rectangle([x - 4, y - 3, x + 4, y], fill=(236, 236, 242))
+    d.line([(x - 4, y - 1), (x + 4, y - 1)], fill=(190, 196, 214))
+
+
+def _hat_wool(d, A):
+    x, y = A["hat"]
+    d.polygon([(x - 5, y), (x - 4, y - 4), (x, y - 5), (x + 4, y - 4), (x + 5, y)], fill=(70, 140, 220))
+    d.rectangle([x - 5, y - 2, x + 5, y], fill=(240, 240, 250))
+    d.rectangle([x - 1, y - 6, x + 1, y - 4], fill=(255, 120, 130))
+
+
 def _wings(fill, rib):
     def draw(d, A):
         x, y, sp, side = A["back"]
@@ -357,6 +409,13 @@ def _back_cape(d, A):
         return
     d.polygon([(x - 7, y - 4), (x + 7, y - 4), (x + sp + 3, y + 9), (x - sp - 3, y + 9)], fill=(176, 28, 52))
     d.rectangle([x - 6, y - 5, x + 6, y - 3], fill=(246, 240, 226))
+
+
+def _back_scarf(d, A):   # hai dải khăn bay ra hai bên (nhìn nghiêng: một dải sau lưng)
+    x, y, sp, side = A["back"]
+    for g in ((-1,) if side else (-1, 1)):
+        d.polygon([(x + g * 3, y - 4), (x + g * (sp + 3), y - 1), (x + g * (sp + 3), y + 4), (x + g * 3, y)], fill=(214, 70, 70))
+        d.line([(x + g * 4, y - 2), (x + g * (sp + 2), y + 1)], fill=(255, 214, 190))
 
 
 def _back_pack(d, A):
@@ -394,10 +453,39 @@ def _aura_dust(d, A):
         d.point((int(x + r * math.cos(a)), int(y + r * math.sin(a))), fill=rng.choice(((255, 255, 255), (170, 200, 255), (255, 230, 150))))
 
 
-_HAT = {"vuong_mien": _hat_crown, "phu_thuy": _hat_witch, "kinh_ram": _hat_shades, "no_hong": _hat_bow, "sung_quy": _hat_horns}
+def _aura_hearts(d, A):
+    x, y = A["center"]
+    for dx, dy in ((13, -8), (-16, 3), (6, -15), (-9, 11)):
+        hx, hy, c = x + dx, y + dy, (255, 90, 130)
+        d.rectangle([hx, hy, hx + 1, hy + 1], fill=c)
+        d.rectangle([hx + 3, hy, hx + 4, hy + 1], fill=c)
+        d.rectangle([hx, hy + 1, hx + 4, hy + 2], fill=c)
+        d.rectangle([hx + 1, hy + 3, hx + 3, hy + 3], fill=c)
+        d.point((hx + 2, hy + 4), fill=c)
+
+
+def _aura_snow(d, A):
+    x, y = A["center"]
+    for dx, dy in ((13, -6), (-14, 2), (4, -15), (-8, 13), (12, 10), (-3, -12)):
+        d.line([(x + dx - 1, y + dy), (x + dx + 1, y + dy)], fill=(235, 245, 255))
+        d.line([(x + dx, y + dy - 1), (x + dx, y + dy + 1)], fill=(235, 245, 255))
+
+
+def _aura_bolt(d, A):
+    x, y = A["center"]
+    for g in (-1, 1):
+        bx = x + g * 14
+        d.polygon([(bx + 2, y - 10), (bx - 3, y + 1), (bx, y + 1), (bx - 2, y + 10), (bx + 3, y - 2), (bx, y - 2)], fill=(255, 226, 70))
+
+
+_HAT = {"vuong_mien": _hat_crown, "phu_thuy": _hat_witch, "kinh_ram": _hat_shades, "no_hong": _hat_bow, "sung_quy": _hat_horns,
+        "cao_boi": _hat_cowboy, "dau_bep": _hat_chef, "mu_len": _hat_wool}
 _BACK = {"canh_tt": _wings((245, 245, 255), (196, 208, 236)), "canh_rong": _wings((52, 40, 70), (150, 70, 170)),
-         "ao_choang": _back_cape, "balo_mini": _back_pack}
-_AURA = {"vong_sang": _aura_halo, "lua_xanh": _aura_flame, "sao_bang": _aura_stars, "bui_sao": _aura_dust}
+         "ao_choang": _back_cape, "balo_mini": _back_pack,
+         "canh_buom": _wings((255, 170, 215), (210, 90, 160)), "canh_co_khi": _wings((150, 160, 178), (60, 70, 90)),
+         "khan_choang": _back_scarf}
+_AURA = {"vong_sang": _aura_halo, "lua_xanh": _aura_flame, "sao_bang": _aura_stars, "bui_sao": _aura_dust,
+         "vong_tim": _aura_hearts, "tuyet_roi": _aura_snow, "tia_set": _aura_bolt}
 
 
 def _outlined(layer):
