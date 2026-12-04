@@ -57,7 +57,7 @@ DESCRIPTIONS = {
     "bangxephang": "Bảng xếp hạng (đổi mục bằng menu)",
     "diemdanh": "Điểm danh nhận vàng mỗi ngày",
     "botbeo": "Chat với Bot Béo (AI)",
-    "cuopnganhang": "Sảnh chờ Cướp Ngân Hàng",
+    "cuopnganhang": "Sảnh chờ Cướp Ngân Hàng (7 mục tiêu, chặng 6 có thưởng thêm ở hầm lớn)",
     "nhanvatcuop": "Xem 8 nhân vật & địa điểm cướp",
     "xidach": "Xì Dách đấu Nhà Cái",
     "daovang": "Đào Vàng / dò mìn",
@@ -81,10 +81,18 @@ DESCRIPTIONS = {
     "logshop": "Nhật ký mua hàng của cửa hàng (thêm \"cho\" để xem đơn chờ xử lý)",
     "capnhat": "Gửi thông báo cập nhật (UPDATE_NOTES) vào kênh chọn: !capnhat [#kênh]",
     "mayman": "Cài cho 1 người: lần quay hũ tới chắc chắn Jackpot 777 (thêm \"huy\" để huỷ)",
-    "thucung": "Nuôi thú cưng: mua trứng, cho ăn, cử đi thám hiểm lấy vàng, nâng cấp",
+    "thucung": "Nuôi thú cưng: mua trứng, cho ăn, cử đi thám hiểm lấy vàng, nâng cấp, chợ",
     "chothu": "Chợ thú: xem & mua thú người chơi khác đang rao bán",
     "banthu": "Đăng bán thú: !banthu <số #> <giá> (vd !banthu 3 50m)",
     "phaan": "Phá Án (cả nhóm): điều tra 5 manh mối, thảo luận, bỏ phiếu chọn thủ phạm",
+    "xem": "Xem thẻ thú để khoe: !xem <số #> [@người]",
+    "mac": "Mặc phụ kiện cho thú: !mac <số #> <mã phụ kiện> (mã xem ở !phukien)",
+    "thao": "Tháo phụ kiện khỏi thú: !thao <số #> <hat|back|aura>",
+    "nangsao": "Nâng sao thú bằng cách hiến thú trùng loài: !nangsao <số #> (+10% vàng/sao)",
+    "bosuutap": "Bộ sưu tập thú, nhận thưởng khi đủ bộ",
+    "toppet": "Bảng xếp hạng thú cưng",
+    "phukien": "Cửa hàng phụ kiện cho thú",
+    "dokhocuop": "Xem các độ khó của Cướp Ngân Hàng",
 }
 
 COG_TITLES = {
@@ -96,34 +104,27 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = # ============================================================
-# 1) Trong admin_tools.py, dán 7 dòng này vào dict DESCRIPTIONS
-#    (ngay sau dòng "banthu": ...). Để !tonghoplenh không hiện "—".
-# ============================================================
-    "xem": "Xem thẻ thú để khoe: !xem <số #> [@người]",
-    "mac": "Mặc phụ kiện cho thú: !mac <số #> <mã phụ kiện>",
-    "thao": "Tháo phụ kiện về kho: !thao <số #> <hat|back|aura>",
-    "nangsao": "Nâng sao thú (★1→★5) bằng cách hiến thú trùng loài: !nangsao <số #>",
-    "bosuutap": "Bộ sưu tập thú cưng (Zoo) + nhận thưởng khi đủ bộ",
-    "toppet": "Bảng xếp hạng thú cưng: cấp cao nhất, bộ sưu tập, vàng thám hiểm",
-    "phukien": "Shop Phụ Kiện cho thú cưng (mũ, lưng, hào quang)",
+UPDATE_NOTES = """🐾 **Nuôi Thú Cưng & Thám Hiểm** — gõ `!thucung`
+• Mua trứng (Thường **300k** • Bạc **1,5M** • Vàng **8M**), ấp 10 phút – 3 giờ rồi nở ra **14 loài thú** với **5 độ hiếm**: Thường → Hiếm → Sử Thi → Huyền Thoại → Thần Thoại
+• Cho ăn để lên cấp (tối đa 30), rồi cử đi **thám hiểm 1–12 giờ** lấy vàng — thú xịn, cấp cao đem về nhiều vàng hơn
+• Đồ nâng cấp: 🎒 Balo • 🧭 La Bàn • 🍀 Bùa May Mắn • 🏠 Mở rộng chuồng
+• 🎁 Mỗi ngày có **1 trứng miễn phí**, vào lại mỗi ngày để nhận nhé!
+• 🏪 Chợ thú: `!chothu` để xem, `!banthu <số #> <giá>` để đăng bán (thuế 5%)
+• 🎀 Phụ kiện: `!phukien` (cửa hàng) • `!mac <số #> <mã>` mặc • `!thao <số #> <hat|back|aura>` tháo
+• ⭐ `!nangsao <số #>` hiến thú trùng loài để thêm ★ (+10% vàng/sao, tối đa ★5)
+• 📖 `!bosuutap` bộ sưu tập, đủ bộ nhận thưởng • 🏆 `!toppet` bảng xếp hạng • 🃏 `!xem <số #> [@người]` khoe thẻ thú
 
+🕵️ **Phá Án (cả nhóm)** — gõ `!phaan`
+• Cả đội là **phe thiện**: mỗi vụ án có **5 manh mối** và 4–7 nghi phạm, sinh ngẫu nhiên nên không vụ nào giống vụ nào
+• Chọn vai (Pháp Y, Thám Tử, Kỹ Thuật, Thẩm Vấn, Hồ Sơ...) — điều tra đúng chuyên môn thì ra kết quả **chính xác**, manh mối khác chỉ ra kết quả sơ bộ
+• Chia sẻ phát hiện, thảo luận rồi bỏ phiếu chọn thủ phạm
+• Đoán đúng được chia thưởng — **càng nhiều đồng đội đoán trúng, thưởng càng cao** (tối đa 6 vụ có thưởng mỗi ngày)
+• 4 độ khó: 🟢 Dễ → 🟡 Thường → 🟠 Khó → 🔴 Địa Ngục
 
-# ============================================================
-# 2) Thay NGUYÊN khối UPDATE_NOTES cũ bằng khối này.
-# ============================================================
-UPDATE_NOTES = """🐾 **Thú Cưng — cập nhật lớn** — gõ `!thucung`
-• 🥚 **3 loại trứng xịn mới**: Kim Cương (**40M**, ấp 6 giờ, không ra hạng Thường) • Tinh Vân (**150M**, ấp 12 giờ, từ Sử Thi trở lên, tới **13%** ra Thần Thoại) • Bí Ẩn (**15M**, ấp 2 giờ, nở kèm 1 phụ kiện hoặc +5 cấp)
-• ✨ **Thú Shiny**: mỗi lần nở có **2%** ra bản Shiny — đổi màu lấp lánh, thêm **+50% vàng** thám hiểm, cực đáng khoe
-• ⭐ **Nâng sao** `!nangsao <số #>`: hiến thú trùng loài để lên ★5, mỗi sao **+10% vàng** (thú C/R dư giờ có chỗ dùng!)
-• 👑 **13 phụ kiện** (Mũ • Lưng • Hào quang) hiện thẳng lên thú, cộng thêm vàng / XP / giảm thời gian đi / tăng tỉ lệ kho báu x2
-  └ Mua ở `!phukien`, mặc `!mac <số #> <mã>`, tháo `!thao <số #> <hat|back|aura>`, thám hiểm thành công còn **6%** nhặt được phụ kiện
-• 🪪 `!xem <số #>` — thẻ thú để khoe (xem thú người khác: `!xem <số #> @người`)
-• 📖 `!bosuutap` — Zoo toàn bộ loài thú, đủ bộ **Thường / Hiếm / Sử Thi** nhận thưởng **2M / 10M / 50M**
-• 🏆 `!toppet` — bảng xếp hạng: thú cấp cao nhất, bộ sưu tập, vàng kiếm từ thám hiểm
-• Thú cũ của bạn vẫn giữ nguyên, không mất gì. Chợ thú tự tháo phụ kiện trả về kho khi bạn đăng bán.
+🏦 **Cướp Ngân Hàng — Thưởng Chặng 6** — gõ `!cuopnganhang`
+• Hầm Đen Thụy Sĩ (từ độ khó Địa Ngục) và Hầm Thiên Hà (từ Cực Khó) có **6 chặng** — tới **chặng 6** cả băng nhận thêm Vàng vào quỹ: **+4,000,000** (Hầm Đen) / **+7,000,000** (Hầm Thiên Hà)
 
-📖 Gõ `!trochoi` để xem toàn bộ trò chơi, `!huy` để huỷ ván đang mở."""
+📖 Gõ `!trochoi` để xem toàn bộ trò chơi, `!huongdan` để xem hướng dẫn, `!huy` để huỷ ván đang mở."""
 
 PERMA_WORDS = {"vv", "vinhvien", "vĩnhviễn", "perm", "permanent", "forever"}
 _DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
