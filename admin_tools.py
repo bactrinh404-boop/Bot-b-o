@@ -96,19 +96,32 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🐾 **Nuôi Thú Cưng & Thám Hiểm** — gõ `!thucung`
-• Mua trứng (Thường **300k** • Bạc **1,5M** • Vàng **8M**), ấp 10 phút – 3 giờ rồi nở ra **14 loài thú** với **5 độ hiếm**: Thường → Hiếm → Sử Thi → Huyền Thoại → Thần Thoại
-• Cho ăn để lên cấp (tối đa 30), rồi cử đi **thám hiểm 1–12 giờ** lấy vàng — thú xịn, cấp cao đem về nhiều vàng hơn
-• Đồ nâng cấp: 🎒 Balo • 🧭 La Bàn • 🍀 Bùa May Mắn • 🏠 Mở rộng chuồng
-• 🎁 Mỗi ngày có **1 trứng miễn phí**, vào lại mỗi ngày để nhận nhé!
-• 🏪 Chợ thú: `!chothu` để xem, `!banthu <số #> <giá>` để đăng bán (thuế 5%)
+UPDATE_NOTES = # ============================================================
+# 1) Trong admin_tools.py, dán 7 dòng này vào dict DESCRIPTIONS
+#    (ngay sau dòng "banthu": ...). Để !tonghoplenh không hiện "—".
+# ============================================================
+    "xem": "Xem thẻ thú để khoe: !xem <số #> [@người]",
+    "mac": "Mặc phụ kiện cho thú: !mac <số #> <mã phụ kiện>",
+    "thao": "Tháo phụ kiện về kho: !thao <số #> <hat|back|aura>",
+    "nangsao": "Nâng sao thú (★1→★5) bằng cách hiến thú trùng loài: !nangsao <số #>",
+    "bosuutap": "Bộ sưu tập thú cưng (Zoo) + nhận thưởng khi đủ bộ",
+    "toppet": "Bảng xếp hạng thú cưng: cấp cao nhất, bộ sưu tập, vàng thám hiểm",
+    "phukien": "Shop Phụ Kiện cho thú cưng (mũ, lưng, hào quang)",
 
-🕵️ **Phá Án (cả nhóm)** — gõ `!phaan`
-• Cả đội là **phe thiện**: mỗi vụ án có **5 manh mối** và 4–7 nghi phạm, sinh ngẫu nhiên nên không vụ nào giống vụ nào
-• Chọn vai (Pháp Y, Thám Tử, Kỹ Thuật, Thẩm Vấn, Hồ Sơ...) — điều tra đúng chuyên môn thì ra kết quả **chính xác**, manh mối khác chỉ ra kết quả sơ bộ
-• Chia sẻ phát hiện, thảo luận rồi bỏ phiếu chọn thủ phạm
-• Đoán đúng được chia thưởng — **càng nhiều đồng đội đoán trúng, thưởng càng cao** (tối đa 6 vụ có thưởng mỗi ngày)
-• 4 độ khó: 🟢 Dễ → 🟡 Thường → 🟠 Khó → 🔴 Địa Ngục
+
+# ============================================================
+# 2) Thay NGUYÊN khối UPDATE_NOTES cũ bằng khối này.
+# ============================================================
+UPDATE_NOTES = """🐾 **Thú Cưng — cập nhật lớn** — gõ `!thucung`
+• 🥚 **3 loại trứng xịn mới**: Kim Cương (**40M**, ấp 6 giờ, không ra hạng Thường) • Tinh Vân (**150M**, ấp 12 giờ, từ Sử Thi trở lên, tới **13%** ra Thần Thoại) • Bí Ẩn (**15M**, ấp 2 giờ, nở kèm 1 phụ kiện hoặc +5 cấp)
+• ✨ **Thú Shiny**: mỗi lần nở có **2%** ra bản Shiny — đổi màu lấp lánh, thêm **+50% vàng** thám hiểm, cực đáng khoe
+• ⭐ **Nâng sao** `!nangsao <số #>`: hiến thú trùng loài để lên ★5, mỗi sao **+10% vàng** (thú C/R dư giờ có chỗ dùng!)
+• 👑 **13 phụ kiện** (Mũ • Lưng • Hào quang) hiện thẳng lên thú, cộng thêm vàng / XP / giảm thời gian đi / tăng tỉ lệ kho báu x2
+  └ Mua ở `!phukien`, mặc `!mac <số #> <mã>`, tháo `!thao <số #> <hat|back|aura>`, thám hiểm thành công còn **6%** nhặt được phụ kiện
+• 🪪 `!xem <số #>` — thẻ thú để khoe (xem thú người khác: `!xem <số #> @người`)
+• 📖 `!bosuutap` — Zoo toàn bộ loài thú, đủ bộ **Thường / Hiếm / Sử Thi** nhận thưởng **2M / 10M / 50M**
+• 🏆 `!toppet` — bảng xếp hạng: thú cấp cao nhất, bộ sưu tập, vàng kiếm từ thám hiểm
+• Thú cũ của bạn vẫn giữ nguyên, không mất gì. Chợ thú tự tháo phụ kiện trả về kho khi bạn đăng bán.
 
 📖 Gõ `!trochoi` để xem toàn bộ trò chơi, `!huy` để huỷ ván đang mở."""
 
