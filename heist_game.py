@@ -144,6 +144,7 @@ HEIST_TARGETS = {
         "name": "🌐 Ngân Hàng Ngầm Thụy Sĩ — Hầm Đen",
         "stars": "⭐⭐⭐⭐⭐⭐ (Huyền Thoại)",
         "base_loot": 7500000,
+        "stage6_bonus": 4_000_000,
         "alert_mult": 1.55,
         "dmg_mult": 1.65,
         "min_crew": 3,
@@ -153,6 +154,7 @@ HEIST_TARGETS = {
         "name": "🛰️ Ngân Hàng Quỹ Đạo — Hầm Thiên Hà",
         "stars": "⭐⭐⭐⭐⭐⭐⭐ (Thần Thoại)",
         "base_loot": 11000000,
+        "stage6_bonus": 7_000_000,
         "alert_mult": 1.7,
         "dmg_mult": 1.8,
         "min_crew": 4,
@@ -410,6 +412,12 @@ EXTRA_STAGES = {
 }
 
 
+# 💰 Thưởng CHẶNG 6 = khóa "stage6_bonus" của từng mục tiêu trong HEIST_TARGETS (Vàng cộng thẳng vào quỹ).
+# Chỉ có tác dụng khi phi vụ đủ 6 chặng (mục tiêu có chặng phụ: Hầm Đen từ Địa Ngục, Hầm Thiên Hà từ Cực Khó).
+# Đặt 0 để tắt. Quỹ sau đó vẫn được nhân thưởng độ khó như bình thường.
+STAGE6_INDEX = 6
+
+
 def get_stages(target_code, diff_code=None):
     """Danh sách chặng của phi vụ (đã đánh số lại); chặng tẩu thoát luôn là chặng cuối."""
     stages = list(HEIST_STAGES)
@@ -599,6 +607,13 @@ def resolve_stage(state, players, idx, target, diff, roles_present, gears_used, 
             dmg = int(rng.randint(lo, hi) * target["dmg_mult"] * dmg_reduction)
             hp_delta -= dmg
             stage_logs.append(f"🚁 **SWAT phục kích từ nóc nhà!** Cả đội mất **-{dmg} HP**.")
+
+    # 💰 Thưởng chặng 6 (chỉ phi vụ có chặng phụ)
+    if total >= STAGE6_INDEX and idx == STAGE6_INDEX:
+        b6 = target.get("stage6_bonus", 0)
+        if b6:
+            loot_gain += b6
+            stage_logs.append(f"💰 *Thưởng Chặng 6:* Kho báu hầm lõi được khuân lên xe — **+{b6:,} Vàng**!")
 
     state["loot"] = max(0, state["loot"] + loot_gain)
     state["alert"] = max(0, min(100, state["alert"] + alert_delta))
@@ -1425,7 +1440,9 @@ def build_heist_guide_embed():
             cur = ""
         cur += ln + "\n"
     chunks.append(cur)
-    targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`" for v in HEIST_TARGETS.values()])
+    targets_txt = "\n".join([f"• **{v['name']}** {v['stars']} — Quỹ: `{v['base_loot']:,} Vàng`"
+                             + (f" • 💰 Chặng 6: `+{v['stage6_bonus']:,}`" if v.get("stage6_bonus") else "")
+                             for v in HEIST_TARGETS.values()])
     diff_txt = "\n".join(f"• **{v['name']}** — thưởng x{v['loot_mult']:g}, tối thiểu {v['min_crew']} người — *{v['desc']}*"
                          for v in CFG["difficulties"].values())
     embed.add_field(name="🎚️ Độ Khó (Ông Trùm bấm nút Độ khó ở sảnh)", value=diff_txt[:1024], inline=False)
