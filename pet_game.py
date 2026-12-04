@@ -32,8 +32,10 @@ MARKET_TAX = 0.05                        # thuế khi bán — nơi tiêu vàng 
 PRICE_MIN, PRICE_MAX, MAX_LISTINGS = 10_000, 5_000_000_000, 5
 
 # (tên, giá, XP)
-FOODS = {"quy": ("🍪 Bánh Quy", 20_000, 50), "thit": ("🍖 Thịt Nướng", 100_000, 300),
-         "trai": ("🍎 Trái Thần", 500_000, 2000)}
+FOODS = {"carot": ("🥕 Cà Rốt", 8_000, 18), "quy": ("🍪 Bánh Quy", 20_000, 50), "ca": ("🐟 Cá Tươi", 50_000, 140),
+         "thit": ("🍖 Thịt Nướng", 100_000, 300), "banh": ("🍰 Bánh Kem", 250_000, 800),
+         "trai": ("🍎 Trái Thần", 500_000, 2000), "mat": ("🍯 Mật Ong Vàng", 1_000_000, 4500),
+         "keo": ("💎 Kẹo Pha Lê", 3_000_000, 15_000), "rong": ("🐉 Thịt Rồng", 10_000_000, 55_000)}
 # (tên, giây đi, vàng gốc, rủi ro về tay trắng)
 DESTS = {"rung": ("🌲 Rừng Rậm", 10 * 60, 4_200, 0.05), "sanho": ("🌊 Bãi San Hô", 20 * 60, 9_300, 0.07),
          "hang": ("🕳️ Hang Động Pha Lê", 30 * 60, 16_700, 0.10), "nuituyet": ("⛰️ Núi Tuyết", 45 * 60, 28_500, 0.12),
@@ -698,7 +700,8 @@ class PetCog(commands.Cog):
     @commands.command(name="phukien", aliases=["shopphukien", "petgear"])
     async def phukien(self, ctx):
         view = AccessoryShopView(self, ctx.author)
-        view.message = await ctx.send(embed=view.embed(), view=view)
+        e, f = await view.render()
+        view.message = await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
 
 
 # ==========================================
@@ -832,8 +835,8 @@ class FeedView(OwnedView):
             sel = Select(placeholder="Chọn thú muốn cho ăn", options=opts)
             sel.callback = self.pick
             self.add_item(sel)
-            for code, (name, cost, xp) in FOODS.items():
-                b = Button(label=f"{name} {cost:,} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1)
+            for i, (code, (name, cost, xp)) in enumerate(FOODS.items()):
+                b = Button(label=f"{name} {cost:,} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1 + i // 5)
                 b.callback = self.make_feed(code)
                 self.add_item(b)
 
@@ -937,25 +940,56 @@ class UpgradeView(OwnedView):
         await interaction.response.send_message(self.cog.do_upgrade(self.user.id, interaction.data["values"][0]), ephemeral=True)
 
 
+SHOP_PAGE = 6
+
+
 class AccessoryShopView(OwnedView):
+    """Shop có ảnh từng món, mỗi trang SHOP_PAGE món."""
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        sel = Select(placeholder="Mua phụ kiện...", options=[
+        self.page, self.pages = 0, -(-len(PI.ACCESSORIES) // SHOP_PAGE)
+        self.build()
+
+    def items(self):
+        return list(PI.ACCESSORIES.items())[self.page * SHOP_PAGE:][:SHOP_PAGE]
+
+    def build(self):
+        self.clear_items()
+        sel = Select(placeholder="Mua phụ kiện...", row=0, options=[
             discord.SelectOption(label=f"{a['name']} • {a['price']:,} Vàng"[:100], value=c,
-                                 description=f"{SLOT_NAME[a['slot']]} • {acc_desc(a)}"[:100])
-            for c, a in PI.ACCESSORIES.items()])
+                                 description=f"{SLOT_NAME[a['slot']]} • {acc_desc(a)}"[:100]) for c, a in self.items()])
         sel.callback = self.buy
         self.add_item(sel)
+        for label, step, dis in (("◀ Trước", -1, self.page == 0), ("Sau ▶", 1, self.page == self.pages - 1)):
+            b = Button(label=label, style=discord.ButtonStyle.secondary, row=1, disabled=dis)
+            b.callback = self.make_turn(step)
+            self.add_item(b)
 
-    def embed(self):
+    async def render(self):
+        """→ (embed, file|None) của trang hiện tại."""
         u = self.cog.prof(self.user.id)
-        shop = "\n".join(f"`{c}` **{a['name']}** ({SLOT_NAME[a['slot']]}) — {a['price']:,} • {acc_desc(a)}"
-                         for c, a in PI.ACCESSORIES.items())
+        rows = [(c, a["name"], f"{SLOT_NAME[a['slot']]} • {acc_desc(a)}", f"{a['price']:,} Vàng") for c, a in self.items()]
         own = ", ".join(f"{PI.ACCESSORIES[c]['name']} ×{n}" for c, n in u["pet_gear"].items() if n > 0 and c in PI.ACCESSORIES)
-        e = discord.Embed(title="👑 SHOP PHỤ KIỆN", color=0xc77dff, description=shop)
+        e = discord.Embed(title=f"👑 SHOP PHỤ KIỆN — trang {self.page + 1}/{self.pages}", color=0xc77dff)
         e.add_field(name="Kho của bạn", value=(own or "Trống")[:1000], inline=False)
-        e.set_footer(text="Mặc: !mac <số #> <mã> • Tháo: !thao <số #> <hat|back|aura> • Nâng sao: !nangsao <số #>")
-        return e
+        e.set_footer(text="Mặc/tháo bằng nút Trang bị ở chuồng • hoặc !mac <số #> <mã> / !thao <số #> <hat|back|aura>")
+        if HAS_PIL:
+            try:
+                e.set_image(url="attachment://shop.png")
+                return e, to_file(await asyncio.to_thread(PI.accessory_shop_image, rows, self.page + 1, self.pages), "shop.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ shop phụ kiện: {ex}")
+        e.description = "\n".join(f"`{c}` **{n}** — {l1} • {l2}" for c, n, l1, l2 in rows)
+        return e, None
+
+    def make_turn(self, step):
+        async def cb(interaction):
+            self.page = max(0, min(self.pages - 1, self.page + step))
+            self.build()
+            await interaction.response.defer()
+            e, f = await self.render()
+            await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+        return cb
 
     async def buy(self, interaction):
         await interaction.response.send_message(self.cog.do_buy_acc(self.user.id, interaction.data["values"][0]), ephemeral=True)
@@ -1028,7 +1062,8 @@ class EquipView(OwnedView):
 
     async def shop(self, interaction):
         v = AccessoryShopView(self.cog, self.user)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        e, f = await v.render()
+        await interaction.response.send_message(embed=e, view=v, ephemeral=True, **({"file": f} if f else {}))
 
 
 class StarView(OwnedView):
