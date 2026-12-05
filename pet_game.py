@@ -28,6 +28,7 @@ import pet_images as PI
 
 SP = PI.SPECIES
 BASE_SLOTS, EGG_SLOTS, MAX_LV = 5, 3, 50
+STAR_LV = 25   # mỗi ★ thêm cho thú +25 cấp tối đa (★1 = 50, ★5 = 150)
 SHINY_RATE, MAX_STAR, DROP_RATE = 0.02, 5, 0.015   # shiny 2%/lần nở • sao tối đa • tỉ lệ rơi phụ kiện/chuyến (chuyến ngắn ~6 lần nên chia 6)
 # Đợt 4: gear
 MERGE_N, MERGE_FEE = 3, 0.5            # ghép 3 món trùng → bản ✦ (×1,3 chỉ số), phí = 50% giá món: chỗ tiêu vàng của gear
@@ -98,7 +99,7 @@ BREED = {"C": (500_000, {"C": 55, "R": 45}), "R": (4_000_000, {"R": 60, "E": 40}
 BREED_SAME = 10                          # hai con trùng loài: +10 điểm % chuyển từ "giữ hạng" sang "lên hạng"
 
 # ---- Đợt 3: kinh tế (nhiệm vụ • mốc bộ sưu tập • vé sự kiện • thưởng săn) ----
-HUNT_BASE, HUNT_PER_LV = 800, 25         # vàng săn = (800 + 25×cấp) × √hệ số độ hiếm (trước Đợt 3: 200 + 10×cấp, không phân hạng); phần cố định lớn → lợi nhiều ở đầu game, cuối game không đáng kể
+HUNT_BASE, HUNT_PER_LV, HUNT_SQ, HUNT_RARITY_EXP = 800, 25, 22, 0.75   # vàng săn = (800 + 25×cấp + 22×cấp²) × hệ số độ hiếm^0.75 × chỉ số vàng của thú (★, Shiny, phụ kiện, thức tỉnh); đầu game vẫn ~0,9k, Lv50 thú Thường ~60k, Thần Thoại ~300k+ (cooldown 60s → ~18M/giờ nếu cày liên tục)
 EVENT_TICKET = 0.20                      # vé điểm sự kiện = 20% vàng gốc mỗi thú (đã nhân độ hiếm + cấp): thu lại phần "premium" của sự kiện, tự lớn theo người chơi
 LIMITED = ("X", "Z")                     # hạng Giới Hạn: không tính vào mốc số loài vì bị khóa suất theo mùa
 ZOO_MILESTONES = {10: 1_000_000, 25: 8_000_000, 40: 40_000_000, 55: 150_000_000, 70: 600_000_000}   # số loài (không Giới Hạn) trong sổ → thưởng một lần
@@ -118,6 +119,10 @@ WEEKLY_POOL = (("trip", 20), ("trip", 35), ("hunt", 80), ("hunt", 140), ("feed",
 # ==========================================
 # LOGIC THUẦN (không đụng Discord → dễ test)
 # ==========================================
+def max_lv(p):
+    return MAX_LV + STAR_LV * (p.get("star", 1) - 1)
+
+
 def xp_need(lv):
     return int(80 * lv ** 1.5)
 
@@ -211,15 +216,15 @@ def hatch(u, egg_code, rng=random):
 
 def add_xp(pet, n):
     """Cộng XP, trả số cấp đã lên."""
-    gained = 0
-    if pet["lv"] >= MAX_LV:
+    gained, cap = 0, max_lv(pet)
+    if pet["lv"] >= cap:
         return 0
     pet["xp"] += n
-    while pet["lv"] < MAX_LV and pet["xp"] >= xp_need(pet["lv"]):
+    while pet["lv"] < cap and pet["xp"] >= xp_need(pet["lv"]):
         pet["xp"] -= xp_need(pet["lv"])
         pet["lv"] += 1
         gained += 1
-    if pet["lv"] >= MAX_LV:
+    if pet["lv"] >= cap:
         pet["xp"] = 0
     return gained
 
@@ -335,7 +340,7 @@ def bonus_lines(p):
 def card_kwargs(p):
     """Tham số hình thú cho PI.pet_card ở !xem: shiny/sao/phụ kiện + thanh XP (cần = 0 nếu đã max cấp)."""
     shiny, star, acc = look_of(p)
-    return {"shiny": shiny, "star": star, "acc": acc, "xp": (p.get("xp", 0), xp_need(p["lv"]) if p["lv"] < MAX_LV else 0)}
+    return {"shiny": shiny, "star": star, "acc": acc, "xp": (p.get("xp", 0), xp_need(p["lv"]) if p["lv"] < max_lv(p) else 0)}
 
 
 def look_of(pet):
@@ -451,7 +456,7 @@ def star_up(u, pid):
     for q in fodder[:star]:
         u["pets"].remove(q)
     p["star"] = star + 1
-    return f"⭐ **{SP[p['sp']]['name']}** lên ★{star + 1}! (hiến {star} thú trùng loài, +10% vàng thám hiểm mỗi sao)"
+    return f"⭐ **{SP[p['sp']]['name']}** lên ★{star + 1}! (hiến {star} thú trùng loài, +10% vàng thám hiểm & +{STAR_LV} cấp tối đa mỗi sao)"
 
 
 def weather_at(t=None):
@@ -602,7 +607,7 @@ def hunt_reward(pet, rng=random):
     1% Trứng Bạc • 2% phụ kiện (×(1 + chỉ số drop)) • 10% Bánh Quy • còn lại không rơi."""
     roll, acc_hi = rng.random(), 0.01 + 0.02 * (1 + pet_bonus(pet)["drop"])   # phụ kiện 2% × (1 + drop); Bánh Quy giữ 10%
     drop = "egg" if roll < 0.01 else "acc" if roll < acc_hi else "cookie" if roll < acc_hi + 0.10 else None
-    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"]) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** 0.5
+    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"] + HUNT_SQ * pet["lv"] ** 2) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** HUNT_RARITY_EXP * pet_bonus(pet)["gold"]
     return {"xp": 2 + pet["lv"] // 10, "gold": int(gold), "drop": drop}
 
 
@@ -824,8 +829,8 @@ class PetCog(commands.Cog):
         name, cost, xp = FOODS[food]
         if p is None:
             return "❌ Không tìm thấy thú này."
-        if p["lv"] >= MAX_LV:
-            return "✨ Thú đã đạt cấp tối đa!"
+        if p["lv"] >= max_lv(p):
+            return "✨ Thú đã đạt cấp tối đa!" + ("" if p.get("star", 1) >= MAX_STAR else f' Nâng ★ để mở thêm {STAR_LV} cấp.')
         if u["money"] < cost:
             return f"❌ Cần **{cost:,} Vàng** (bạn có {u['money']:,})."
         u["money"] -= cost
@@ -1084,7 +1089,7 @@ class PetCog(commands.Cog):
             shard = True
             notes.append(f"🔮 nhặt được 1 mảnh **{SP[sh]['name']}** ({u['pet_shards'][sh]}/{SHARD_NEED['R']})")
         up = 0
-        if p["lv"] < MAX_LV:
+        if p["lv"] < max_lv(p):
             xp = feed_xp(p, base_xp)
             up = add_xp(p, xp)
         u["money"] += r["gold"]
@@ -1116,7 +1121,7 @@ class PetCog(commands.Cog):
         pets = []
         for p in u["pets"]:
             st, ready = pet_status(p, now)
-            xr = 1.0 if p["lv"] >= MAX_LV else p["xp"] / xp_need(p["lv"])
+            xr = 1.0 if p["lv"] >= max_lv(p) else p["xp"] / xp_need(p["lv"])
             pets.append((p["sp"], p["lv"], xr, st, ready, p["id"], look_of(p)))
         eggs = [(e["t"], max(0.0, 1 - max(0, e["ready"] - now) / PI.EGGS[e["t"]]["secs"]), e["ready"] <= now) for e in u["pet_eggs"]]
         e = discord.Embed(title="🐾 NUÔI THÚ CƯNG & THÁM HIỂM", color=0xffc45a)
@@ -1235,7 +1240,7 @@ class PetCog(commands.Cog):
     @commands.command(name="nangsao", aliases=["starup"])
     async def nangsao(self, ctx, pid: int = None):
         if pid is None:
-            return await ctx.send("Cách dùng: `!nangsao <số #>` — hiến các thú trùng loài để thêm ★ (+10% vàng/sao).")
+            return await ctx.send("Cách dùng: `!nangsao <số #>` — hiến các thú trùng loài để thêm ★ (+10% vàng, +25 cấp tối đa/sao).")
         await ctx.send(self.do_star(ctx.author.id, pid))
 
     @commands.command(name="santhu")
@@ -1286,6 +1291,12 @@ class PetCog(commands.Cog):
         view = TopView(self, ctx.author)
         e, f = await view.render()
         view.message = await ctx.send(embed=e, **({"file": f, "view": view} if f else {}))
+
+    @commands.command(name="kiemdo", aliases=["dohay", "huongdando", "gearguide"])
+    async def kiemdo(self, ctx):
+        view = GuideView(self, ctx.author)
+        e, f = await view.render()
+        view.message = await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
 
     @commands.command(name="phukien", aliases=["shopphukien", "petgear"])
     async def phukien(self, ctx):
@@ -1478,7 +1489,7 @@ class FeedView(OwnedView):
         self.build()
 
     def pets(self):
-        return [p for p in self.cog.prof(self.user.id)["pets"] if p["lv"] < MAX_LV][:25]
+        return [p for p in self.cog.prof(self.user.id)["pets"] if p["lv"] < max_lv(p)][:25]
 
     def build(self):
         self.clear_items()
@@ -1498,11 +1509,11 @@ class FeedView(OwnedView):
 
     def embed(self):
         p = find_pet(self.cog.prof(self.user.id), self.pid)
-        pick = "" if p is None or p["lv"] >= MAX_LV else (
+        pick = "" if p is None or p["lv"] >= max_lv(p) else (
             f"Đang chọn **#{p['id']} {SP[p['sp']]['name']}** Cấp {p['lv']} — còn {xp_need(p['lv']) - p['xp']:,} XP để lên cấp {p['lv'] + 1}\n")
         return discord.Embed(title="🍖 CHO ĂN", color=0xe98a4f, description=(
             self.head() + pick + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n"
-            f"Chọn thú rồi bấm món ăn (🔁 để cho ăn nhiều lần một cú bấm). Cấp tối đa **{MAX_LV}**.\n"
+            f"Chọn thú rồi bấm món ăn (🔁 để cho ăn nhiều lần một cú bấm). Cấp tối đa **{MAX_LV}** (+{STAR_LV} mỗi ★ của thú).\n"
             + "\n".join(f"{n} — {c:,} Vàng → +{x} XP" for n, c, x in FOODS.values())))
 
     async def pick(self, interaction):
@@ -1887,6 +1898,93 @@ class AccessoryShopView(OwnedView):
         await interaction.response.send_message(self.cog.do_buy_acc(self.user.id, interaction.data["values"][0]), ephemeral=True)
 
 
+
+# ==========================================
+# HƯỚNG DẪN KIẾM ĐỒ XỊN (!kiemdo) — nhiều trang, mỗi trang có ảnh
+# ==========================================
+GUIDE_TEXT = (
+    "**Có 5 cách kiếm phụ kiện:**\n"
+    "🛒 **Shop** — `!phukien`, mua bằng Vàng (1tr – 90tr/món).\n"
+    f"🗺️ **Thám hiểm** — mỗi chuyến thành công rơi đồ **{pct(DROP_RATE)}%**; món rẻ rơi nhiều hơn món đắt. "
+    "Đồ có chỉ số *rơi đồ* (Khăn Choàng Vàng, Bộ Lễ Hội) giúp rơi nhiều hơn.\n"
+    "🏹 **Săn nhanh** — `!santhu` thỉnh thoảng rơi phụ kiện.\n"
+    "🎁 **Trứng Bí Ẩn** — 50% tặng kèm 1 phụ kiện.\n"
+    f"✦ **Ghép** — `!ghep <mã>` gộp {MERGE_N} món trùng → bản ✦ mạnh ×{PI.PREMIUM_MULT} (phí {pct(MERGE_FEE)}% giá món).\n\n"
+    "**Mặc đủ 3 món cùng bộ** (Mũ + Lưng + Hào quang) được cộng thêm chỉ số của bộ.\n"
+    "Bấm ▶ để xem ảnh: món xịn nhất theo chỉ số • bản ✦ • từng bộ trang bị."
+)
+
+
+def guide_pages():
+    """→ [(tiêu đề, mô tả, danh sách ô ảnh | None)]; ô ảnh = (phụ kiện đang mặc, tên, dòng 1, dòng 2)."""
+    best = {}
+    for c, a in PI.SHOP_ACC.items():
+        if a["val"] > best.get(a["stat"], (None, {"val": 0}))[1]["val"]:
+            best[a["stat"]] = (c, a)
+    pages = [("📖 Các cách kiếm đồ", GUIDE_TEXT, None)]
+    for title, suffix, note in (("🏆 Món xịn nhất theo chỉ số", "", "Mua ở `!phukien` (mã nằm trong ngoặc)."),
+                                ("✦ Bản ✦ mạnh nhất", "_p", f"Ghép {MERGE_N} món trùng bằng `!ghep <mã>`.")):
+        cells = []
+        for stat, (c, a) in best.items():
+            x = PI.ACCESSORIES[c + suffix]
+            cells.append(({a["slot"]: c + suffix}, x["name"], acc_desc(x), f"{SLOT_NAME[a['slot']]} • mã {c}"))
+        pages.append((title, note, cells))
+    sets = list(PI.SETS.items())
+    for i in range(0, len(sets), 6):
+        cells = [({s: st[s] for s in SLOT_NAME}, st["name"], "Đủ 3 món: " + acc_desc(st), "Mũ + Lưng + Hào quang") for _, st in sets[i:i + 6]]
+        pages.append((f"🎽 Bộ trang bị {i // 6 + 1}/{-(-len(sets) // 6)}", "Mặc đủ 3 món cùng bộ trên một thú để nhận chỉ số bộ.", cells))
+    return pages
+
+
+class GuideView(OwnedView):
+    """Hướng dẫn kiếm đồ xịn: ◀ ▶ hoặc menu nhảy trang."""
+    def __init__(self, cog, user):
+        super().__init__(cog, user)
+        self.pages, self.page = guide_pages(), 0
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        sel = Select(placeholder="Nhảy tới trang...", row=0, options=[
+            discord.SelectOption(label=t[:100], value=str(i), default=i == self.page) for i, (t, _, _) in enumerate(self.pages)])
+        sel.callback = self.jump
+        self.add_item(sel)
+        for label, step, dis in (("◀ Trước", -1, self.page == 0), ("Sau ▶", 1, self.page == len(self.pages) - 1)):
+            b = Button(label=label, style=discord.ButtonStyle.secondary, row=1, disabled=dis)
+            b.callback = self.make_turn(step)
+            self.add_item(b)
+
+    async def render(self):
+        title, text, cells = self.pages[self.page]
+        e = discord.Embed(title=title, description=text, color=0xc77dff)
+        e.set_footer(text=f"Trang {self.page + 1}/{len(self.pages)}")
+        if cells and HAS_PIL:
+            try:
+                e.set_image(url="attachment://guide.png")
+                return e, to_file(await asyncio.to_thread(PI.gear_guide_image, title, f"Trang {self.page + 1}/{len(self.pages)}", cells), "guide.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ hướng dẫn đồ: {ex}")
+        if cells:
+            e.description += "\n\n" + "\n".join(f"**{n}** — {l1} • {l2}" for _, n, l1, l2 in cells)
+        return e, None
+
+    async def show(self, interaction):
+        self.build()
+        await interaction.response.defer()
+        e, f = await self.render()
+        await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+
+    def make_turn(self, step):
+        async def cb(interaction):
+            self.page = max(0, min(len(self.pages) - 1, self.page + step))
+            await self.show(interaction)
+        return cb
+
+    async def jump(self, interaction):
+        self.page = int(interaction.data["values"][0])
+        await self.show(interaction)
+
+
 def _pet_options(pets, pid):
     return [discord.SelectOption(label=f"#{p['id']} {pet_title(p)} • Cấp {p['lv']}"[:100], value=str(p["id"]), default=p["id"] == pid)
             for p in pets[:25]]
@@ -1995,7 +2093,7 @@ class StarView(OwnedView):
             body = (f"**{pet_title(p)}** — ★{need} → ★{need + 1}: cần **{need}** thú trùng loài, bạn có **{len(fodder)}**.\n"
                     "Sẽ hiến: " + ", ".join(f"#{q['id']} (Cấp {q['lv']})" for q in fodder[:need]))
         return discord.Embed(title="⭐ NÂNG SAO", color=0xffc45a, description=(self.note + "\n\n" if self.note else "") + body
-                             + "\n\n+10% vàng thám hiểm mỗi sao • tối đa ★5")
+                             + f"\n\n+10% vàng thám hiểm & +{STAR_LV} cấp tối đa mỗi sao • tối đa ★5")
 
     async def refresh(self, interaction):
         self.build()
