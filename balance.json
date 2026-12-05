@@ -1,0 +1,215 @@
+{
+  "_huong_dan": "Chỉnh cân bằng ở đây rồi gõ !jjk reload (admin). Thiếu mục nào bot dùng mặc định.",
+  "images": {
+    "_huong_dan": "Ảnh/GIF do bot TỰ VẼ bằng Pillow (không cần mạng). enabled=false để tắt hoàn toàn (về giao diện chữ). animate_moves=false: không làm GIF hiệu ứng đòn đánh (nhẹ hơn cho host yếu). font_latin/font_cjk: đường dẫn font nếu host thiếu font.",
+    "enabled": true,
+    "animate_moves": true,
+    "domain_cutscene": true,
+    "timeout": 12,
+    "font_latin": null,
+    "font_cjk": null
+  },
+  "lobby": {
+    "min_players": 2,
+    "max_players": 8,
+    "idle_seconds": 300
+  },
+  "same_character": true,
+  "grant_all": true,
+  "starters": [
+    "itadori",
+    "nobara",
+    "panda"
+  ],
+  "modes": {
+    "ffa": {
+      "name": "Chiến đấu tự do",
+      "emoji": "⚔️",
+      "min": 2,
+      "max": 8,
+      "desc": "Mọi người đánh nhau, người cuối cùng còn sống thắng."
+    },
+    "duel": {
+      "name": "Đấu 1v1",
+      "emoji": "🥊",
+      "min": 2,
+      "max": 2,
+      "desc": "Song đấu."
+    },
+    "team": {
+      "name": "Đấu đội (2v2 - 4v4)",
+      "emoji": "🛡️",
+      "min": 4,
+      "max": 8,
+      "desc": "Chia 2 đội, chọn đội hoặc để bot tự chia."
+    },
+    "boss": {
+      "name": "Đại chiến Boss (co-op)",
+      "emoji": "👹",
+      "min": 1,
+      "max": 8,
+      "desc": "Cả nhóm đánh một Nguyền Hồn."
+    }
+  },
+  "turn": {
+    "seconds": 15,
+    "max_afk": 3,
+    "button_gap": 0.8,
+    "max_rounds": 60,
+    "edit_gap": 1.2,
+    "ai_pause": 1.4,
+    "bump_delay": 2.5
+  },
+  "combat": {
+    "base_crit": 0.08,
+    "crit_mult": 1.5,
+    "base_dodge": 0.05,
+    "dodge_per_spd": 0.004,
+    "max_dodge": 0.35,
+    "defense_scale": 4,
+    "defend_reduction": 0.5,
+    "defend_ce_gain": 6,
+    "ce_regen": 8,
+    "recover_ce": 28,
+    "no_ce_recover_hp_pct": 0.06,
+    "basic_ce_gain": 4,
+    "variance": 0.1,
+    "basic_power": 1.0,
+    "stun_immune_rounds": 1,
+    "burn_pct": 0.05,
+    "bleed_pct": 0.04,
+    "bleed_min": 3,
+    "regen_pct": 0.05,
+    "def_down_mult": 0.7,
+    "def_up_mult": 1.3,
+    "atk_up_mult": 1.3,
+    "weaken_mult": 0.75,
+    "boss_pct_mult": 0.25
+  },
+  "boss": {
+    "hp_base": 0.25,
+    "hp_per_player": 0.2
+  },
+  "universal_moves": [
+    {
+      "id": "simple_domain",
+      "name": "Lãnh Địa Đơn Giản",
+      "emoji": "⚪",
+      "type": "self",
+      "cost": 25,
+      "cd": 3,
+      "power": 0,
+      "desc": "2 lượt: miễn nhiễm hiệu ứng lãnh địa, giảm 50% sát thương lãnh địa.",
+      "buff": [
+        {
+          "status": "simple_domain",
+          "turns": 2
+        }
+      ]
+    },
+    {
+      "id": "counter_domain",
+      "name": "Phản Lãnh Địa",
+      "emoji": "🌀",
+      "type": "self",
+      "cost": 40,
+      "cd": 5,
+      "power": 0,
+      "desc": "2 lượt: vô hiệu lãnh địa địch, chủ lãnh địa mất CE và chịu phản đòn.",
+      "buff": [
+        {
+          "status": "counter_domain",
+          "turns": 2
+        }
+      ]
+    }
+  ],
+  "domain": {
+    "duration": 3,
+    "clash_seconds": 10,
+    "clash_ce_weight": 0.35,
+    "clash_random": 8,
+    "mash_bonus": 1.2,
+    "mash_cap": 20,
+    "mash_gap": 0.35,
+    "support_ce": 20,
+    "support_ratio": 0.5,
+    "loss_damage_pct": 0.12,
+    "loss_ce_pct": 0.35,
+    "counter_tick_ce_loss": 15,
+    "counter_tick_dmg_pct": 0.05,
+    "stances": {
+      "normal": {
+        "name": "Giữ nguyên",
+        "emoji": "⚖️",
+        "power_mult": 1.0,
+        "ce_cost_pct": 0.0,
+        "loss_damage_mult": 1.0,
+        "loss_ce_mult": 1.0,
+        "counter_dmg_pct": 0
+      },
+      "boost": {
+        "name": "Tăng chú lực",
+        "emoji": "🔺",
+        "power_mult": 1.3,
+        "ce_cost_pct": 0.15,
+        "loss_damage_mult": 1.2,
+        "loss_ce_mult": 1.2,
+        "counter_dmg_pct": 0
+      },
+      "counter": {
+        "name": "Phản lãnh địa",
+        "emoji": "🌀",
+        "power_mult": 0.95,
+        "ce_cost_pct": 0.08,
+        "loss_damage_mult": 0.5,
+        "loss_ce_mult": 0.5,
+        "counter_dmg_pct": 0.06
+      },
+      "simple": {
+        "name": "Lãnh địa đơn giản",
+        "emoji": "⚪",
+        "power_mult": 0.8,
+        "ce_cost_pct": 0.03,
+        "loss_damage_mult": 0.4,
+        "loss_ce_mult": 0.3,
+        "counter_dmg_pct": 0
+      }
+    }
+  },
+  "levels": {
+    "max": 20,
+    "stat_per_level": 0.02,
+    "xp_per_level": 100,
+    "xp_win": 60,
+    "xp_loss": 25,
+    "points_win": 25,
+    "points_loss": -8,
+    "gold_win": 30000,
+    "gold_loss": 8000,
+    "solo_mult": 0.4,
+    "min_rounds": 3
+  },
+  "rarity": {
+    "common": {
+      "name": "Thường",
+      "emoji": "⚪",
+      "price": 0
+    },
+    "rare": {
+      "name": "Hiếm",
+      "emoji": "🔵",
+      "price": 150000
+    },
+    "epic": {
+      "name": "Cực hiếm",
+      "emoji": "🟣",
+      "price": 500000
+    },
+    "legendary": {
+      "name": "Huyền thoại",
+      "emoji": "🟡",
+      "price": 1200000
+    }
+  }
+}

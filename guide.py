@@ -68,7 +68,7 @@ def p_batdau():
             "**👥 Game nhiều người** (Cướp Ngân Hàng, Đại Chiến TG I, Phá Án, Chú Thuật Hồi Chiến, Chứng Khoán)\n"
             "→ Sảnh chờ ở kênh chung. Chủ phòng bấm **Bắt đầu**, bot mở phòng riêng và tự thêm người chơi vào. Kênh chung được trả tự do để mở ván khác.\n\n"
             "**🙋 Game 1 người** (Xì Dách, Đào Vàng, Tài Xỉu, Quay Hũ, Đoán Số)\n"
-            "→ Lần đầu bạn gõ lệnh, bot mở **phòng riêng của bạn**; các game 1 người sau đó dùng lại đúng phòng đó. Cứ gõ lệnh ngay trong phòng.\n\n"
+            "→ Không tách phòng, chơi thẳng tại kênh bạn gõ lệnh.\n\n"
             "**🏇 Đua Ngựa** là sảnh cược chung cả kênh nên không tách phòng. **🐾 Thú cưng** là lệnh quản lý cá nhân nên dùng ở kênh nào cũng được.\n\n"
             "**Quản lý phòng**\n"
             "• `!huy` gõ ngay trong phòng để huỷ ván (người mở, Admin hoặc người có quyền Quản lý tin nhắn).\n"
@@ -297,7 +297,7 @@ def index_embed():
     lines = [f"{emo} **{name}** — {desc}\n　`!huongdan {code}`" for code, (emo, name, desc, _, _) in SECTIONS.items()]
     e = discord.Embed(title="📖 CẨM NANG BOT MINIGAME", color=COLOR,
                       description="Chọn mục ở menu bên dưới (mỗi mục chia thành nhiều trang, lật bằng **◀ ▶**).\n\n" + "\n".join(lines))
-    e.set_footer(text="🏠 Mục lục • Mọi game giờ mở trong phòng riêng, xem mục 🚪 để biết cách")
+    e.set_footer(text="🏠 Mục lục • Game nhiều người mở trong phòng riêng, xem mục 🚪 để biết cách")
     return e
 
 

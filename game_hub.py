@@ -9,7 +9,6 @@ Lệnh:
 Quy tắc tự huỷ: sảnh chờ / ván nào 5 phút không ai thao tác sẽ tự đóng (IDLE_TIMEOUT).
 """
 import asyncio
-import functools
 import time
 
 import discord
@@ -144,9 +143,16 @@ async def make_room(channel, name, user_ids):
 
 
 async def close_room(room, delay=180):
-    """Sau khi ván xong vài phút thì khoá + lưu trữ luồng cho gọn danh sách kênh."""
+    """Sau khi ván xong vài phút thì xoá phòng riêng (luồng). Không xoá được (thiếu quyền Manage Threads) thì khoá + lưu trữ."""
     await asyncio.sleep(delay)
-    for kw in ({"archived": True, "locked": True}, {"archived": True}):  # thiếu quyền khoá thì chỉ lưu trữ
+    try:
+        await room.delete(reason="Hết ván")
+        return
+    except discord.NotFound:
+        return
+    except discord.HTTPException:
+        pass
+    for kw in ({"archived": True, "locked": True}, {"archived": True}):
         try:
             await room.edit(**kw)
             return
@@ -163,39 +169,6 @@ async def enter_room(bot, channel, name, players):
         return channel, ""
     bot.hub.move(bot.active_games, channel.id, room)
     return room, f"\n🚪 **Phòng riêng:** {room.mention} — vào đó để chơi!"
-
-
-_user_rooms = {}  # (kênh gốc, user id) -> luồng riêng của người chơi cho các game 1 người
-_HELP_ARGS = (None, "luat", "help", "huongdan")
-
-
-def in_room(fn):
-    """Decorator cho game 1 người: chạy lệnh trong phòng riêng của người gõ (tự tạo, dùng lại cho mọi game).
-    Gõ luật/không kèm tham số thì không mở phòng."""
-    @functools.wraps(fn)
-    async def wrapper(self, ctx, *a, **k):
-        first = a[0] if a else k.get("bet")
-        if first is None or str(first).lower() in _HELP_ARGS[1:]:
-            return await fn(self, ctx, *a, **k)
-        ch = ctx.channel
-        if isinstance(ch, discord.TextChannel):
-            key = (ch.id, ctx.author.id)
-            th = _user_rooms.get(key)
-            if th is not None and ctx.guild.get_thread(th.id) is None:
-                th = None  # luồng đã bị xoá
-            fresh = th is None
-            if fresh:
-                th = await make_room(ch, f"phong-{ctx.author.display_name}"[:90], [ctx.author.id])
-                if th.id != ch.id:
-                    _user_rooms[key] = th
-            if th.id != ch.id:
-                ctx.channel = th  # mọi ctx.send của game sẽ vào phòng riêng
-                try:
-                    await ch.send(f"🚪 {ctx.author.mention} chơi tại phòng riêng {th.mention}", delete_after=20)
-                except discord.HTTPException:
-                    pass
-        return await fn(self, ctx, *a, **k)
-    return wrapper
 
 
 # ==========================================

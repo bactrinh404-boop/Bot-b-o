@@ -19,7 +19,7 @@ from discord.ext import commands
 from typing import Optional
 
 import casino_images as ci
-from game_hub import IDLE_TIMEOUT, in_room, wait_message_or_cancel
+from game_hub import IDLE_TIMEOUT, wait_message_or_cancel
 from game_images import HAS_PIL, to_file
 from xidach_game import parse_bet
 
@@ -123,7 +123,6 @@ class CasinoCog(commands.Cog):
     # ==========================================
     @commands.command(name="taixiu", aliases=["tx"])
     @commands.cooldown(1, 4, commands.BucketType.user)
-    @in_room
     async def taixiu(self, ctx, bet: str = None, side: str = None):
         usage = "!taixiu 50k tai"
         if bet is None or side is None:
@@ -191,7 +190,6 @@ class CasinoCog(commands.Cog):
     # ==========================================
     @commands.command(name="quayhu", aliases=["slot", "slots", "hu"])
     @commands.cooldown(1, 4, commands.BucketType.user)
-    @in_room
     async def quayhu(self, ctx, bet: str = None):
         usage = "!quayhu 50k"
         if bet is None or bet.lower() in ("luat", "help", "huongdan"):
@@ -300,7 +298,6 @@ class CasinoCog(commands.Cog):
     # ==========================================
     @commands.command(name="doanso", aliases=["guess", "ds"])
     @commands.cooldown(1, 4, commands.BucketType.user)
-    @in_room
     async def doanso(self, ctx, bet: str = None):
         usage = "!doanso 50k"
         if bet is None or bet.lower() in ("luat", "help", "huongdan"):

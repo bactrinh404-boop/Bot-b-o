@@ -1,0 +1,72 @@
+{
+  "_huong_dan": [
+    "Chỉ NHÚNG LINK (https). KHÔNG tải về/re-upload. Xoá link = gỡ nội dung ngay. Để trống thì bot dùng ảnh/GIF TỰ VẼ (artgen) nên vẫn rất đẹp.",
+    "domains.<id>.gif: danh sách GIF lãnh địa - nhận link GIF trực tiếp HOẶC trang Klipy (https://klipy.com/gifs/<slug> hay klipy:<slug>, cần KLIPY_API_KEY).",
+    "moves.<move_id>.gif: GIF chiêu. characters.<id>.image/thumb: ảnh to/nhỏ (hiện ở thẻ nhân vật & thumbnail lượt đấu).",
+    "Dùng lệnh cho nhanh: !jjk setgif lanhdia hakari <link>  |  !jjk xoagif lanhdia hakari",
+    "gif_search: tự tìm GIF theo từ khoá. provider: klipy (mặc định, cần KLIPY_API_KEY) | giphy (GIPHY_API_KEY). Tenor đã ngừng từ 30/06/2026.",
+    "clash.<id1>+<id2>.gif: GIF xung đột lãnh địa riêng cho một cặp (id xếp theo abc, vd gojo+sukuna). Cặp nào không có thì bot dùng ảnh tự vẽ."
+  ],
+  "gif_search": {
+    "enabled": false,
+    "provider": "klipy",
+    "domain_query": "{name} domain expansion jujutsu kaisen",
+    "timeout": 4,
+    "cache_hours": 6
+  },
+  "fallback": {
+    "domain_emoji": "🌌",
+    "character_emoji": "🧿"
+  },
+  "characters": {},
+  "domains": {
+    "hakari": {
+      "gif": [
+        "https://klipy.com/gifs/hakari-domain"
+      ]
+    },
+    "geto": {
+      "gif": [
+        "https://klipy.com/gifs/kenjaku-geto-suguru-1"
+      ]
+    },
+    "sukuna": {
+      "gif": [
+        "https://klipy.com/gifs/jujutsu-kaisen-182"
+      ]
+    },
+    "gojo": {
+      "gif": [
+        "https://klipy.com/gifs/manga-gojo-domain-transformation"
+      ]
+    },
+    "yuta": {
+      "gif": [
+        "https://klipy.com/gifs/domain-expansion-yuta"
+      ]
+    },
+    "mahito": {
+      "gif": [
+        "https://klipy.com/gifs/mahito-domain-expansion-2"
+      ]
+    },
+    "jogo": {
+      "gif": [
+        "https://klipy.com/gifs/jogo-domain-expansion"
+      ]
+    },
+    "megumi": {
+      "gif": [
+        "https://klipy.com/gifs/jjk-s3-ep-11-2"
+      ]
+    }
+  },
+  "moves": {},
+  "clash": {
+    "gojo+sukuna": {
+      "gif": [
+        "https://klipy.com/gifs/gojo-68"
+      ]
+    }
+  }
+}
