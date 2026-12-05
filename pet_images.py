@@ -1533,6 +1533,20 @@ def reveal_frames(code, banner, shiny=False, acc=None, egg=None, scene="dem", we
     return frames, ms
 
 
+def depart_frames(code, label, shiny=False, acc=None, scene="rung", weather=None):
+    """Khung xuất phát thám hiểm: thú chạy nhún từ trái sang phải rồi khuất khỏi cảnh (10 khung). → (frames, ms)"""
+    pet, frames = sprite_scaled(code, 88, shiny, acc), []
+    for i in range(10):
+        f = _scene_bg(scene).copy()
+        _weather_fx(f, weather, i)
+        x, hop = int(_lerp(20, 420, min(1, i / 8) ** 1.5)), 10 if i % 2 else 0
+        ImageDraw.Draw(f).ellipse([x + 14, 191, x + 74, 201], fill=(0, 0, 0))
+        f.alpha_composite(pet, (x, 108 - hop))
+        _label(ImageDraw.Draw(f), (200, 28), label, 18, (255, 255, 255))
+        frames.append(f)
+    return frames, [110] * 9 + [700]
+
+
 def card_bob_frames(code, **kw):
     """Khung thẻ !xem với thú nhún nhẹ: cùng pet_card, chỉ dịch sprite theo y. → (frames, ms)"""
     ys = (0, -3, -6, -3, 0, 0)
