@@ -634,13 +634,28 @@ async def reveal_file(p, banner, egg=None, rare=None):
         return None
 
 
-async def send_reveal(interaction, msg, pet, banner):
-    """Trả lời (ẩn) msg; thú hiếm kèm GIF lộ diện. Dữ liệu đã ghi xong trước khi gọi."""
-    if pet and want_anim(rare_pet(pet)):
+async def send_msg_gif(interaction, msg, ok, rare, make):
+    """Trả lời (ẩn) msg; ok (có đối tượng để dựng hình) và want_anim(rare) thì defer (dựng GIF mất thời gian) rồi gửi kèm GIF từ `make()` (coroutine → File | None).
+    Dữ liệu đã ghi xong trước khi gọi."""
+    if ok and want_anim(rare):
         await interaction.response.defer(ephemeral=True)
-        f = await reveal_file(pet, banner)
+        f = await make()
         return await interaction.followup.send(msg, ephemeral=True, **({"file": f} if f else {}))
     await interaction.response.send_message(msg, ephemeral=True)
+
+
+async def send_reveal(interaction, msg, pet, banner):
+    await send_msg_gif(interaction, msg, bool(pet), bool(pet) and rare_pet(pet), lambda: reveal_file(pet, banner))
+
+
+async def depart_file(p, dest):
+    try:
+        label = "XUẤT PHÁT • " + DESTS[dest][0].split(" ", 1)[1]   # bỏ emoji đầu tên (phông không vẽ được)
+        return gif_file(await asyncio.to_thread(lambda: PI.gif_bytes(*PI.depart_frames(
+            p["sp"], label, p.get("shiny", False), p.get("acc"), DEST_SCENE[dest], weather_at()))), "di.gif")
+    except Exception as ex:
+        print(f"⚠️ Lỗi dựng GIF: {ex}")
+        return None
 
 
 def week_id(day=None):
@@ -1420,7 +1435,10 @@ class FeedView(OwnedView):
         async def cb(interaction):
             if self.pid is None:
                 return await interaction.response.send_message("Chọn thú trước đã.", ephemeral=True)
-            await interaction.response.send_message(self.cog.do_feed(self.user.id, self.pid, food), ephemeral=True)
+            msg = self.cog.do_feed(self.user.id, self.pid, food)
+            p = find_pet(self.cog.prof(self.user.id), self.pid) if "🆙" in msg else None
+            # "hiếm" = lên cấp mốc (10/20/30/40/50); ANIM_MODE="always" thì mọi lần lên cấp
+            await send_msg_gif(interaction, msg, bool(p), bool(p) and p["lv"] % 10 == 0, lambda: reveal_file(p, f"LÊN CẤP {p['lv']}", rare=True))
         return cb
 
 
@@ -1464,8 +1482,10 @@ class ExploreView(OwnedView):
     async def go(self, interaction, button):
         if not self.pids:
             return await interaction.response.send_message("Chọn thú trước đã.", ephemeral=True)
-        await interaction.response.send_message(self.cog.do_dispatch(self.user.id, self.pids, self.dest), ephemeral=True)
-        self.pids = []
+        msg = self.cog.do_dispatch(self.user.id, self.pids, self.dest)
+        p = find_pet(self.cog.prof(self.user.id), self.pids[0]) if msg.startswith("🧭") else None
+        dest, self.pids = self.dest, []
+        await send_msg_gif(interaction, msg, bool(p), dest in EVENT_DEST, lambda: depart_file(p, dest))   # rare = điểm sự kiện
 
     @discord.ui.button(label="Thu hoạch", style=discord.ButtonStyle.primary, emoji="💰", row=2)
     async def collect(self, interaction, button):
