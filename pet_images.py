@@ -28,6 +28,19 @@ RARITY = {
 RARITY_ORDER = ["C", "R", "E", "L", "M"]
 
 
+LV_TITLES = ((30, "Huyền Thoại"), (20, "Tinh Anh"), (10, "Chiến Binh"), (1, "Tân Binh"))
+AWAKEN_LVS = (10, 20, 30)   # mốc thức tỉnh: mỗi mốc +5% vàng thám hiểm vĩnh viễn
+
+
+def lv_title(lv):
+    return next(name for need, name in LV_TITLES if lv >= need)
+
+
+def awaken_tier(lv):
+    """Số mốc thức tỉnh (10/20/30) đã qua: 0–3. Tính thẳng từ cấp nên thú cũ tự có."""
+    return sum(lv >= m for m in AWAKEN_LVS)
+
+
 def _p(main, shade, light, accent):
     return {"main": main, "shade": shade, "light": light, "accent": accent}
 
@@ -744,15 +757,28 @@ def _star5(d, cx, cy, r, fill, outline=None):
 
 
 SHINY_GOLD = (255, 215, 90)
+AWAKEN_COLORS = ((None), (205, 127, 50), (200, 212, 228), (120, 235, 255))   # đồng • bạc • xanh sáng
 
 
-def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=None, lines=None):
-    """Thẻ thú. shiny/star/acc hiển thị bản đặc biệt; lines = tối đa 3 dòng chữ phụ (chỉ số...)."""
+def frame_style(shiny, awk, rcol):
+    """Khung ô thú ở chuồng → (màu viền, độ dày, màu dải trên, có hào quang ngoài?).
+    Viền: Shiny = vàng; ngược lại theo mức thức tỉnh. Dải trên: theo mức thức tỉnh, chưa thức tỉnh thì theo độ hiếm."""
+    strip = AWAKEN_COLORS[awk] or rcol
+    if shiny:
+        return SHINY_GOLD, 3, strip, awk == 3
+    if awk:
+        return AWAKEN_COLORS[awk], 3, strip, awk == 3
+    return mix(BG_BOT, rcol, 0.6), 2, strip, False
+
+
+def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=None, lines=None, xp=None):
+    """Thẻ thú. shiny/star/acc hiển thị bản đặc biệt; lines = tối đa 3 dòng chữ phụ (chỉ số...).
+    xp=(hiện có, cần) → hiện danh hiệu + thanh XP (cần = 0: đã max cấp) và thẻ cao hơn."""
     if not HAS_PIL:
         return None
     spec = SPECIES[code]
     rname, rcol, mult = RARITY[spec["r"]]
-    W, H = 560, 330
+    W, H = 560, 350 if xp else 330
     tier = RARITY_ORDER.index(spec["r"])
     img = gradient(W, H, mix(BG_TOP, rcol, 0.22), mix(BG_BOT, rcol, 0.08)).convert("RGBA")
     if tier >= 2:
@@ -781,7 +807,14 @@ def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=No
     d.text((314, 122), T(rname), font=get_font(16), fill=(255, 255, 255), anchor="lm")
     d.text((300, 168), f"Cấp {lv}", font=get_font(24), fill=AMBER)
     d.text((300, 206), T(f"Thu nhập thám hiểm x{mult:g}"), font=get_font(16, False), fill=(214, 222, 236))
-    d.text((300, 232), T("Cho ăn để lên cấp, rồi đi thám hiểm."), font=get_font(13, False), fill=(150, 165, 188))
+    if xp:
+        awk, (cur, need) = awaken_tier(lv), xp
+        d.text((300, 232), T(lv_title(lv) + (f" • Thức tỉnh {awk}" if awk else "")), font=get_font(14),
+               fill=AWAKEN_COLORS[awk] or (150, 165, 188))
+        bar(d, 300, 254, 220, 10, 1.0 if not need else cur / need, (110, 190, 255))
+        d.text((300, 270), T(f"XP {cur:,}/{need:,}" if need else "Cấp tối đa"), font=get_font(12, False), fill=(170, 184, 206))
+    else:
+        d.text((300, 232), T("Cho ăn để lên cấp, rồi đi thám hiểm."), font=get_font(13, False), fill=(150, 165, 188))
     if shiny:
         px = 300 + int(text_w(d, T(rname), get_font(16))) + 44
         rounded(d, [px, 106, px + 92, 138], r=16, fill=mix(BG_BOT, SHINY_GOLD, 0.45), outline=SHINY_GOLD, width=2)
@@ -790,7 +823,7 @@ def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=No
         for i in range(MAX_STAR):
             _star5(d, 410 + i * 26, 182, 10, SHINY_GOLD if i < star else (58, 66, 88), outline=INK)
     for i, ln in enumerate((lines or [])[:3]):
-        d.text((300, 262 + i * 22), T(ln), font=get_font(14), fill=(120, 230, 150))
+        d.text((300, (288 if xp else 262) + i * 20), T(ln), font=get_font(14), fill=(120, 230, 150))
     return img
 
 
@@ -823,8 +856,11 @@ def pet_roster(pets, eggs, slots, money):
         rname, rcol, _ = RARITY[spec["r"]]
         x0 = 14 + (i % cols) * cw
         y0 = 90 + (i // cols) * ch
-        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, rcol, 0.16), outline=SHINY_GOLD if shiny else mix(BG_BOT, rcol, 0.6), width=3 if shiny else 2)
-        d.rectangle([x0 + 18, y0 + 4, x0 + cw - 18, y0 + 7], fill=SHINY_GOLD if shiny else rcol)
+        edge, ew, strip, glow = frame_style(shiny, awaken_tier(lv), rcol)
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, rcol, 0.16), outline=edge, width=ew)
+        if glow:
+            rounded(d, [x0 + 1, y0 + 1, x0 + cw - 1, y0 + ch - 1], r=16, outline=mix(BG_BOT, AWAKEN_COLORS[3], 0.45), width=1)
+        d.rectangle([x0 + 18, y0 + 4, x0 + cw - 18, y0 + 7], fill=strip)
         img.alpha_composite(sprite_scaled(code, 96, shiny, acc), (x0 + (cw - 96) // 2, y0 + 14))
         d = ImageDraw.Draw(img)
         for k in range(star if star > 1 else 0):
