@@ -4,7 +4,8 @@ import discord
 from discord.ext import commands, tasks
 from discord.ui import View, Select, Button
 import random, json, os, asyncio, time, io
-from threading import Thread
+import threading, hashlib, atexit
+from threading import Thread, Condition
 from flask import Flask
 from collections import defaultdict
 
@@ -73,8 +74,125 @@ DB_FILE = "fishing_v6_data.json"
 data = {}
 ACTIVE_GAMES = set()
 
+# ------------------------------------------
+# MongoDB (lưu bền vững; file JSON + backup Discord vẫn giữ làm dự phòng)
+# Cần biến môi trường MONGODB_URI (vd mongodb+srv://user:pass@cluster.mongodb.net)
+# Tuỳ chọn: MONGO_DB_NAME (mặc định "gamebot")
+# ------------------------------------------
+MONGO_URI = os.getenv("MONGODB_URI") or os.getenv("MONGO_URI")
+MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "gamebot")
+MONGO_COLLECTION = "users"
+mongo_col = None
+MONGO_LOADED = False          # True nếu dữ liệu đã nạp từ Mongo lúc khởi động
+_mongo_cond = Condition()
+_mongo_pending = None         # chuỗi JSON mới nhất đang chờ ghi (ghi đè bản cũ, chỉ giữ bản mới nhất)
+_mongo_hashes = {}            # uid -> hash bản đã ghi lên Mongo (để chỉ ghi người chơi có thay đổi)
+_mongo_write_lock = threading.Lock()
+
+def _h(v):
+    return hashlib.md5(json.dumps(v, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+def init_mongo():
+    """Kết nối Mongo. Trả về True nếu dùng được."""
+    global mongo_col
+    if not MONGO_URI:
+        print("ℹ️ Chưa có MONGODB_URI → dùng file JSON + backup Discord.")
+        return False
+    try:
+        from pymongo import MongoClient
+        client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=8000)
+        client.admin.command("ping")
+        mongo_col = client[MONGO_DB_NAME][MONGO_COLLECTION]
+        print(f"🍃 Đã kết nối MongoDB (db: {MONGO_DB_NAME}).")
+        return True
+    except Exception as e:
+        mongo_col = None
+        print(f"⚠️ Không kết nối được MongoDB: {e} → dùng file JSON + backup Discord.")
+        return False
+
+def _mongo_sync(payload):
+    """Ghi bản chụp dữ liệu lên Mongo: chỉ upsert người thay đổi, xoá người đã bị xoá."""
+    if mongo_col is None:
+        return
+    from pymongo import ReplaceOne, DeleteMany
+    with _mongo_write_lock:
+        snap = json.loads(payload)
+        ops, new_hashes = [], {}
+        for uid, v in snap.items():
+            hv = _h(v)
+            if _mongo_hashes.get(uid) != hv:
+                ops.append(ReplaceOne({"_id": uid}, {"_id": uid, "d": v}, upsert=True))
+                new_hashes[uid] = hv
+        removed = [uid for uid in _mongo_hashes if uid not in snap]
+        if removed:
+            ops.append(DeleteMany({"_id": {"$in": removed}}))
+        if ops:
+            mongo_col.bulk_write(ops, ordered=False)
+        _mongo_hashes.update(new_hashes)
+        for uid in removed:
+            _mongo_hashes.pop(uid, None)
+
+def _mongo_worker():
+    global _mongo_pending
+    while True:
+        with _mongo_cond:
+            while _mongo_pending is None:
+                _mongo_cond.wait()
+            payload, _mongo_pending = _mongo_pending, None
+        try:
+            _mongo_sync(payload)
+            time.sleep(2)  # gom nhiều lần lưu liên tiếp thành 1 lần ghi
+        except Exception as e:
+            print(f"⚠️ Lỗi ghi MongoDB: {e} (sẽ thử lại)")
+            with _mongo_cond:
+                if _mongo_pending is None:
+                    _mongo_pending = payload
+            time.sleep(5)
+
+def mongo_queue(payload):
+    global _mongo_pending
+    if mongo_col is None:
+        return
+    with _mongo_cond:
+        _mongo_pending = payload
+        _mongo_cond.notify()
+
+def _mongo_flush_on_exit():
+    global _mongo_pending
+    with _mongo_cond:
+        payload, _mongo_pending = _mongo_pending, None
+    if payload is not None:
+        try:
+            _mongo_sync(payload)
+        except Exception as e:
+            print(f"⚠️ Không flush được Mongo lúc thoát: {e}")
+
+def _start_mongo_worker():
+    Thread(target=_mongo_worker, daemon=True).start()
+    atexit.register(_mongo_flush_on_exit)
+
 def load_local_db():
-    global data
+    global data, mongo_col, MONGO_LOADED
+    # 1) Ưu tiên MongoDB
+    if init_mongo():
+        try:
+            loaded = {}
+            for doc in mongo_col.find({}):
+                loaded[doc["_id"]] = doc.get("d", {})
+                _mongo_hashes[doc["_id"]] = _h(doc.get("d", {}))
+            _start_mongo_worker()
+            if loaded:
+                data.clear()
+                data.update(loaded)
+                MONGO_LOADED = True
+                print(f"🍃 Đã load dữ liệu từ MongoDB ({len(data)} người chơi).")
+                return
+            print("🍃 MongoDB đang trống → sẽ chuyển dữ liệu hiện có lên.")
+        except Exception as e:
+            print(f"⚠️ Lỗi đọc MongoDB: {e} → tắt Mongo phiên này để tránh ghi đè nhầm.")
+            mongo_col = None
+
+    # 2) Dự phòng: file JSON local
     if not os.path.exists(DB_FILE):
         with open(DB_FILE, "w", encoding="utf-8") as f:
             json.dump({}, f)
@@ -87,7 +205,15 @@ def load_local_db():
         print(f"⚠️ Lỗi đọc file Local DB: {e}")
     print(f"📂 Đã load dữ liệu Local ({len(data)} người chơi).")
 
+    # 3) Mongo trống mà local có dữ liệu → chuyển lên Mongo (di cư 1 lần)
+    if mongo_col is not None and data:
+        mongo_queue(json.dumps(data, ensure_ascii=False))
+        print(f"📤 Đã đưa {len(data)} người chơi từ Local lên MongoDB.")
+
 async def load_data_from_discord(bot_instance):
+    if MONGO_LOADED:
+        print("🍃 Dữ liệu đã lấy từ MongoDB → bỏ qua khôi phục từ Discord.")
+        return
     channel = bot_instance.get_channel(ID_KENH_BACKUP)
     if not channel:
         print("⚠️ Không tìm thấy kênh Backup! Dùng dữ liệu Local.")
@@ -105,23 +231,30 @@ async def load_data_from_discord(bot_instance):
                         data.update(loaded)
                         with open(DB_FILE, "w", encoding="utf-8") as f:
                             json.dump(data, f, indent=4, ensure_ascii=False)
+                        mongo_queue(json.dumps(data, ensure_ascii=False))  # đồng bộ bản khôi phục lên Mongo
                         print(f"✅ Đã khôi phục dữ liệu từ Discord! (Users: {len(data)})")
                         return
     except Exception as e:
         print(f"⚠️ Lỗi load data Discord: {e}. Sử dụng dữ liệu Local.")
 
 def save_local():
-    """Ghi file DB cục bộ (nhanh, an toàn: ghi file tạm rồi đổi tên). Dùng cho minigame lặp lại nhiều."""
+    """Ghi file DB cục bộ (ghi file tạm rồi đổi tên) + xếp hàng ghi lên MongoDB (chạy nền, không chặn bot)."""
+    try:
+        payload = json.dumps(data, indent=4, ensure_ascii=False)
+    except Exception as e:
+        print(f"Lỗi save local: {e}")
+        return
     try:
         tmp = DB_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
+            f.write(payload)
         os.replace(tmp, DB_FILE)
     except Exception as e:
         print(f"Lỗi save local: {e}")
+    mongo_queue(payload)
 
 async def save_system():
-    """Ghi local + gửi bản backup lên Discord. Dùng cho sự kiện lớn (hết trận, nâng cấp)."""
+    """Ghi local + Mongo + gửi bản backup lên Discord. Dùng cho sự kiện lớn (hết trận, nâng cấp)."""
     save_local()
     channel = bot.get_channel(ID_KENH_BACKUP)
     if channel:
