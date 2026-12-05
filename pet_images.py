@@ -1306,11 +1306,19 @@ def accessory_shop_image(items, page=1, pages=1):
     return img.convert("RGB")
 
 
-def zoo_image(owned):
-    """owned: tập mã loài đã từng sở hữu. Loài chưa có hiện bóng xám."""
+ZOO_PER = 20   # loài mỗi trang của sổ sưu tầm (4 hàng × 5 cột): ảnh đủ to để đọc trên điện thoại
+
+
+def zoo_codes():
+    return sorted(SPECIES, key=lambda c: (RARITY_ORDER.index(SPECIES[c]["r"]), c))
+
+
+def zoo_image(owned, page=None):
+    """owned: tập mã loài đã từng sở hữu. Loài chưa có hiện bóng xám. page (từ 0) = chỉ vẽ ZOO_PER loài của trang đó; None = tất cả."""
     if not HAS_PIL:
         return None
-    codes = sorted(SPECIES, key=lambda c: (RARITY_ORDER.index(SPECIES[c]["r"]), c))
+    all_codes = zoo_codes()
+    codes = all_codes if page is None else all_codes[page * ZOO_PER:][:ZOO_PER]
     cols, cw, ch = 5, 150, 150
     rows = math.ceil(len(codes) / cols)
     chip_rows = math.ceil(len(RARITY_ORDER) / 5)   # 5 chip/hàng (C-M một hàng như cũ, X-Z hàng thứ hai)
@@ -1319,12 +1327,13 @@ def zoo_image(owned):
     img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, W, 6], fill=AMBER)
-    have = sum(1 for c in codes if c in owned)
+    have = sum(1 for c in all_codes if c in owned)
     shadow_text(d, (22, 18), T("Bộ sưu tập thú cưng"), get_font(28), (255, 255, 255))
-    d.text((24, 58), T(f"Đã sưu tầm {have}/{len(codes)} loài"), font=get_font(15, False), fill=(170, 184, 206))
+    pg = "" if page is None else f" • trang {page + 1}/{math.ceil(len(all_codes) / ZOO_PER)}"
+    d.text((24, 58), T(f"Đã sưu tầm {have}/{len(all_codes)} loài{pg}"), font=get_font(15, False), fill=(170, 184, 206))
     for i, r in enumerate(RARITY_ORDER):
-        tot = sum(1 for c in codes if SPECIES[c]["r"] == r)
-        got = sum(1 for c in codes if SPECIES[c]["r"] == r and c in owned)
+        tot = sum(1 for c in all_codes if SPECIES[c]["r"] == r)
+        got = sum(1 for c in all_codes if SPECIES[c]["r"] == r and c in owned)
         rname, rcol, _ = RARITY[r]
         x, y = 24 + (i % 5) * 150, 84 + (i // 5) * 32
         rounded(d, [x, y, x + 136, y + 24], r=12, fill=mix(BG_BOT, rcol, 0.35), outline=rcol, width=2 if got == tot else 1)
@@ -1347,6 +1356,32 @@ def zoo_image(owned):
         d.text((x0 + cw // 2, y0 + 122), label, font=fit_font(d, label, 15, cw - 16),
                fill=(255, 255, 255) if got else (92, 104, 128), anchor="mm")
         d.text((x0 + cw // 2, y0 + 140), T(rname), font=get_font(12, False), fill=rcol if got else (80, 92, 116), anchor="mm")
+    return img.convert("RGB")
+
+
+def top_image(title, subtitle, rows):
+    """Bảng xếp hạng dạng ảnh. rows = [(tên, giá trị dạng chữ, mã loài thú mạnh nhất | None, shiny)] đã xếp hạng, tối đa 10."""
+    if not HAS_PIL:
+        return None
+    W, rh = 560, 64
+    img = gradient(W, 96 + max(1, len(rows)) * rh + 14, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    shadow_text(d, (22, 18), T(title), get_font(26), (255, 255, 255))
+    d.text((24, 56), T(subtitle), font=get_font(14, False), fill=(170, 184, 206))
+    medal = ((255, 205, 80), (200, 212, 228), (214, 140, 80))
+    for i, (name, val, code, shiny) in enumerate(rows):
+        y, col = 90 + i * rh, medal[i] if i < 3 else (90, 104, 130)
+        rounded(d, [14, y + 3, W - 14, y + rh - 3], r=14, fill=mix(BG_BOT, col, 0.22 if i < 3 else 0.08), outline=mix(BG_BOT, col, 0.7 if i < 3 else 0.25), width=2)
+        d.ellipse([26, y + 14, 62, y + 50], fill=col)
+        d.text((44, y + 32), str(i + 1), font=get_font(18), fill=INK, anchor="mm")
+        if code in SPECIES:
+            img.alpha_composite(sprite_scaled(code, 52, shiny), (76, y + 6))
+            d = ImageDraw.Draw(img)
+        d.text((140, y + rh // 2), T(name, 18), font=fit_font(d, T(name, 18), 18, 250), fill=(255, 255, 255), anchor="lm")
+        d.text((W - 28, y + rh // 2), T(val), font=get_font(18), fill=AMBER if i < 3 else (225, 232, 245), anchor="rm")
+    if not rows:
+        d.text((W // 2, 130), T("Chưa có ai."), font=get_font(18, False), fill=(170, 184, 206), anchor="mm")
     return img.convert("RGB")
 
 
