@@ -1658,7 +1658,10 @@ class HelpSelect(Select):
             discord.SelectOption(label="🔧 Nâng Cấp Công Nghệ", description="Cách dùng vàng nâng cấp sức mạnh", emoji="🚜", value="congnghe"),
             discord.SelectOption(label="🃏 Luật Xì Dách", description="Đấu Nhà Cái, Xì Bàng, Ngũ Linh, Gấp đôi", emoji="🃏", value="xidach"),
             discord.SelectOption(label="⛏️ Luật Đào Vàng", description="Dò mìn trên lưới 4x5, rút tiền lúc nào cũng được", emoji="⛏️", value="daovang"),
-            discord.SelectOption(label="🐾 Nuôi Thú Cưng & Thám Hiểm", description="Trứng, cho ăn, thám hiểm, phụ kiện, nâng sao, chợ thú", emoji="🐾", value="thucung"),
+            discord.SelectOption(label="🐾 Nuôi Thú Cưng & Thám Hiểm", description="Trứng, cho ăn, săn thú, thám hiểm, phụ kiện, nâng sao, chợ thú", emoji="🐾", value="thucung"),
+            discord.SelectOption(label="🏇 Đua Ngựa", description="6 ngựa mỗi cuộc, sảnh cược 1 giờ, cược tối đa 100M", emoji="🏇", value="duangua"),
+            discord.SelectOption(label="🕵️ Phá Án", description="Điều tra 5 manh mối, thảo luận rồi bỏ phiếu chọn thủ phạm", emoji="🕵️", value="phaan"),
+            discord.SelectOption(label="🎰 Tài Xỉu • Quay Hũ • Đoán Số", description="Ba game cược nhanh chơi một mình", emoji="🎰", value="casino"),
             discord.SelectOption(label="🌌 Chú Thuật Hồi Chiến (JJK)", description="Đấu theo lượt, lãnh địa, boss co-op", emoji="🌌", value="jjk"),
             discord.SelectOption(label="📈 Chứng Khoán Hư Cấu", description="6 cổ phiếu, tin thật/giả, mật báo, bán khống, phòng riêng", emoji="📈", value="chungkhoan"),
             discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
@@ -1712,14 +1715,17 @@ class HelpSelect(Select):
         elif val == "thucung":
             embed.title = "🐾 NUÔI THÚ CƯNG & THÁM HIỂM"
             embed.description = (
-                "Mua trứng → ấp (10 phút – 3 giờ) → nở ra thú **5 độ hiếm** → cho ăn lên cấp (tối đa 30) → "
-                "cử đi **thám hiểm 1–12 giờ** lấy vàng. Thú hiếm + cấp cao + đồ nâng cấp = nhiều vàng hơn.\n"
-                "🎁 Mỗi ngày có **1 trứng thường miễn phí**. Tiến độ ấp/thám hiểm lưu theo thời gian thật, bot khởi động lại không mất.\n\n"
+                "Mua trứng → ấp (10 phút – 3 giờ) → nở ra thú **5 độ hiếm** → cho ăn lên cấp (tối đa **50**) → "
+                "cử đi **thám hiểm 1–12 giờ** lấy vàng, hoặc **săn thú** nhanh mỗi phút. Thú hiếm + cấp cao + đồ nâng cấp = nhiều vàng hơn.\n"
+                "🎁 Mỗi ngày có **1 trứng miễn phí**. Nhận liên tiếp mỗi ngày để tăng **chuỗi 🔥** (thưởng vàng tăng dần tới ngày 7, ngày thứ 7 ra **Trứng Bạc**); bỏ một ngày thì chuỗi về 1. "
+                "Tiến độ ấp/thám hiểm lưu theo thời gian thật, bot khởi động lại không mất.\n"
+                "🏅 **Danh hiệu & thức tỉnh:** Lv 10 / 20 / 30 thú đổi danh hiệu và được **thức tỉnh** (viền thẻ đổi màu, +5% vàng thám hiểm mỗi mốc).\n\n"
                 "**📜 Các lệnh:**\n"
                 "• **`!thucung`** (`!pet`, `!tc`) — Mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ\n"
+                "• **`!santhu [số #]`** (`!hunt`) — Đi săn nhanh, hồi **60 giây**: nhận vàng + XP, có thể nhặt Bánh Quy, phụ kiện hoặc Trứng Bạc. Bỏ trống số # thì dùng thú cấp cao nhất đang rảnh (thú đang thám hiểm không săn được; thú max cấp vẫn nhận vàng)\n"
                 "• **`!chothu`** — Mở thẳng Chợ Thú, xem & mua thú người khác rao bán\n"
                 "• **`!banthu <số #> <giá>`** — Đăng bán nhanh, ví dụ `!banthu 3 50m` (thuế chợ 5%, tối đa 5 tin)\n"
-                "• **`!xem <số #> [@người]`** — Xem thẻ thú để khoe\n"
+                "• **`!xem <số #> [@người]`** — Xem thẻ thú để khoe (có danh hiệu và thanh XP)\n"
                 "• **`!mac <số #> <mã phụ kiện>`** — Mặc phụ kiện (mã xem ở `!phukien`)\n"
                 "• **`!thao <số #> <hat|back|aura>`** — Tháo phụ kiện\n"
                 "• **`!nangsao <số #>`** — Hiến thú trùng loài để thêm ★ (+10% vàng mỗi sao, tối đa ★5)\n"
@@ -1727,6 +1733,31 @@ class HelpSelect(Select):
                 "• **`!toppet`** — Bảng xếp hạng thú cưng\n"
                 "• **`!phukien`** — Cửa hàng phụ kiện cho thú\n\n"
                 "**🔧 Đồ nâng cấp:** 🎒 Balo (+vàng) • 🧭 La Bàn (đi nhanh hơn) • 🍀 Bùa May Mắn (giảm rủi ro) • 🏠 Mở Rộng Chuồng (+2 chỗ nuôi)"
+            )
+        elif val == "duangua":
+            embed.title = "🏇 LUẬT ĐUA NGỰA"
+            embed.description = (
+                "• Gõ **`!duangua`** để mở một cuộc đua: mỗi cuộc có **6 ngựa**, mỗi con một tỉ lệ ăn riêng.\n"
+                "• **Sảnh cược mở 1 giờ**, cược tối đa **100M/người**, trong lúc chờ bạn vẫn chơi game khác song song.\n"
+                "• Ngựa của bạn về nhất thì ăn theo tỉ lệ, cược trượt thì mất tiền cược.\n"
+                "• Admin mở không giới hạn; người thường mở **1 cuộc mỗi 2 giờ**.\n"
+                "• Gõ **`!huy`** để huỷ sảnh đang mở (người mở, Admin hoặc người có quyền Quản lý tin nhắn)."
+            )
+        elif val == "phaan":
+            embed.title = "🕵️ LUẬT PHÁ ÁN"
+            embed.description = (
+                "• Gõ **`!phaan`** để mở sảnh cho **1–8 người** (phe thiện cùng điều tra).\n"
+                "• Có **5 manh mối**; mỗi vai chỉ đọc chính xác **một loại** manh mối, nên phải chia sẻ và ghép lại.\n"
+                "• Thảo luận xong cả đội **bỏ phiếu chọn thủ phạm**.\n"
+                "• Càng nhiều người đoán trúng, thưởng càng cao.\n"
+                "• Không ai thao tác **5 phút** thì ván tự đóng; gõ **`!huy`** để huỷ giữa chừng."
+            )
+        elif val == "casino":
+            embed.title = "🎰 TÀI XỈU • QUAY HŨ • ĐOÁN SỐ"
+            embed.description = (
+                "**🎲 `!taixiu <cược> <tai|xiu>`** — Lắc 3 xúc xắc: tổng **11–17 là Tài**, **4–10 là Xỉu**. Ra bộ ba (bão) thì nhà cái ăn hết.\n\n"
+                "**🎰 `!quayhu <cược>`** — Quay 3 cuộn biểu tượng. Ba 7️⃣ trúng **Jackpot x100**!\n\n"
+                "**🔢 `!doanso <cược>`** — Bot nghĩ một số từ **1–100**, bạn có **6 lượt** đoán. Đoán càng nhanh thưởng càng lớn."
             )
         elif val == "jjk":
             try:
@@ -1752,7 +1783,11 @@ class HelpSelect(Select):
                 "`!xidach <cược>` — Xì Dách đấu Nhà Cái (có ảnh bàn bài)\n"
                 "`!daovang <cược> [mìn]` — Đào Vàng / dò mìn\n"
                 "`!chungkhoan` (hoặc `!ck`) — Chứng Khoán Hư Cấu: sảnh chờ, phòng riêng, 10 vòng; `!bxhck` xem cao thủ\n"
+                "`!duangua` — Đua Ngựa: sảnh cược 1 giờ, 6 ngựa mỗi cuộc\n"
+                "`!phaan` — Phá Án: cả đội điều tra 5 manh mối, bỏ phiếu chọn thủ phạm\n"
+                "`!taixiu <cược> <tai|xiu>` • `!quayhu <cược>` • `!doanso <cược>` — Tài Xỉu, Quay Hũ, Đoán Số\n"
                 "`!thucung` (hoặc `!pet`, `!tc`) — Nuôi thú cưng & thám hiểm lấy vàng\n"
+                "`!santhu [số #]` (hoặc `!hunt`) — Đi săn nhanh bằng thú (hồi 60 giây)\n"
                 "`!chothu` • `!banthu <số #> <giá>` — Chợ thú: xem / đăng bán thú\n"
                 "`!xem <số #>` • `!mac` • `!thao` • `!phukien` — Thẻ thú & phụ kiện\n"
                 "`!nangsao <số #>` • `!bosuutap` • `!toppet` — Nâng sao, bộ sưu tập, xếp hạng thú\n"
@@ -1763,6 +1798,8 @@ class HelpSelect(Select):
                 "`!nangcap` — Nâng cấp công nghệ quân sự (Pháo binh, Thiết giáp...)\n"
                 "`!bangxephang` — Bảng xếp hạng dạng ảnh (đổi mục bằng menu)\n"
                 "`!tonghoplenh` — Tổng hợp toàn bộ lệnh (kèm file .txt)\n"
+                "`!trochoi` — Danh sách toàn bộ trò chơi (bấm chọn để xem cách chơi)\n"
+                "`!huy` — Huỷ ván/sảnh chờ đang mở trong kênh\n"
                 "`!huongdan` — Mở cẩm nang hướng dẫn này"
             )
         await interaction.response.edit_message(embed=embed, view=self.view)
@@ -1829,7 +1866,7 @@ async def nangcap(ctx):
 async def huongdan(ctx):
     embed = discord.Embed(
         title="📖 CẨM NANG HƯỚNG DẪN BOT MINIGAME",
-        description="Gõ `!cuopnganhang`, `!daichien`, `!xidach`, `!daovang`, `!thucung`... Chọn mục bên dưới để xem chi tiết:",
+        description="Gõ `!cuopnganhang`, `!daichien`, `!xidach`, `!daovang`, `!thucung`, `!duangua`, `!phaan`... Chọn mục bên dưới để xem chi tiết:",
         color=0x00a8ff
     )
     await ctx.send(embed=embed, view=HelpView())
