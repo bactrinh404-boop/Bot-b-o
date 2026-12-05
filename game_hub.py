@@ -126,9 +126,10 @@ GAMES = {
     "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
-                "Mua trứng, ấp ra thú 5 độ hiếm, cho ăn lên cấp (tối đa 50, có danh hiệu & thức tỉnh ở Lv 10/20/30) "
-                "rồi cử đi thám hiểm 1–12 giờ lấy vàng, hoặc `!santhu` đi săn nhanh mỗi phút. "
-                "Có đồ nâng cấp, phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí (nhận liên tiếp được thưởng chuỗi, ngày thứ 7 ra Trứng Bạc)."),
+                "Mua trứng, ấp ra thú (Thường → Thần Thoại), cho ăn lên cấp (tối đa 50, có danh hiệu & thức tỉnh ở Lv 10/20/30) "
+                "rồi cử đi thám hiểm 1 phút – 12 giờ lấy vàng, hoặc `!santhu` đi săn nhanh mỗi phút (có hoạt ảnh). "
+                "Thời tiết chung cả server, thú hoang, thú Giới Hạn theo vùng + thời tiết, mảnh linh hồn, lai tạo, nhiệm vụ ngày/tuần. "
+                "Có đồ nâng cấp, 82 phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí (nhận liên tiếp được thưởng chuỗi, ngày thứ 7 ra Trứng Bạc)."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
               "Càng nhiều người đoán trúng, thưởng càng cao."),
@@ -146,6 +147,8 @@ GAME_EXTRA = {
         ("!mac <số #> <mã phụ kiện>", "mặc phụ kiện cho thú  *(alias: !wear)*"),
         ("!thao <số #> <hat|back|aura>", "tháo phụ kiện khỏi thú  *(alias: !unwear)*"),
         ("!nangsao <số #>", "hiến thú trùng loài để thêm ★ (+10% vàng/sao)  *(alias: !starup)*"),
+        ("!ghep [mã phụ kiện]", "ghép 3 món trùng thành bản ✦ (+30% chỉ số)  *(alias: !merge)*"),
+        ("!nhiemvu", "nhiệm vụ ngày/tuần, xong được trả vàng  *(alias: !quest, !nv)*"),
         ("!bosuutap", "bộ sưu tập thú, nhận thưởng khi đủ bộ  *(alias: !zoo, !bst)*"),
         ("!toppet", "bảng xếp hạng thú cưng  *(alias: !xephangpet, !petrank)*"),
         ("!phukien", "cửa hàng phụ kiện cho thú  *(alias: !shopphukien, !petgear)*"),
@@ -168,9 +171,13 @@ class GameSelect(Select):
         e = discord.Embed(title=f"{emo} {name}", color=0x3498db, description=(
             f"{desc}\n\n**Lệnh mở game:** `{cmd}`\n**Số người:** {who}\n"
             f"**Huỷ giữa chừng:** `!huy` • Không ai chơi **5 phút** thì game tự đóng."))
-        ex = extra_lines(self.values[0])
-        if ex:
-            e.add_field(name="📜 Các lệnh của game này", value=ex[:1024], inline=False)
+        ex = extra_lines(self.values[0]).split("\n")
+        if ex != [""]:
+            # shortcut: chia đôi nếu dài hơn 1 field (1024 ký tự); game có >2 field lệnh phụ thì cần chia theo độ dài thực
+            cut = len(ex) // 2 if sum(map(len, ex)) + len(ex) > 1024 else len(ex)
+            for i, part in enumerate((ex[:cut], ex[cut:])):
+                if part:
+                    e.add_field(name="📜 Các lệnh của game này" if i == 0 else "\u200b", value="\n".join(part), inline=False)
         await interaction.response.send_message(embed=e, ephemeral=True)
 
 
