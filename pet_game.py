@@ -32,6 +32,8 @@ SHINY_RATE, MAX_STAR, DROP_RATE = 0.02, 5, 0.015   # shiny 2%/lần nở • sao
 # Đợt 4: gear
 MERGE_N, MERGE_FEE = 3, 0.5            # ghép 3 món trùng → bản ✦ (×1,3 chỉ số), phí = 50% giá món: chỗ tiêu vàng của gear
 TIME_CUT_MAX, WILD_BOOST_MAX = 0.30, 1.0   # trần giảm thời gian đi (thú) • trần cộng tỉ lệ gặp thú hoang (+100%): chặn thu nhập/số thú tăng vô hạn khi chồng gear
+# Bán ngay cho tiệm: giá cố định theo hạng, luôn thấp hơn giá trị kỳ vọng của trứng (không lời khi mua trứng rồi bán ngay) → chợ vẫn là nơi bán giá cao
+SELL_NOW = {"C": 20_000, "R": 80_000, "E": 400_000, "L": 3_000_000, "M": 25_000_000}   # X/Z (Giới Hạn) không bán ngay: phải rao chợ
 MARKET_TAX = 0.05                        # thuế khi bán — nơi tiêu vàng của chợ
 PRICE_MIN, PRICE_MAX, MAX_LISTINGS = 10_000, 5_000_000_000, 5
 
@@ -106,7 +108,7 @@ ANIM_MODE = "rare"
 DEST_SCENE = {"suoi": "rung", "dong": "rung", "bai": "sanho", "rung": "rung", "sanho": "sanho", "hang": "hang", "nuituyet": "tuyet",
               "samac": "sa", "nuilua": "lua", "dao": "sanho", "may": "may", "tinhvan": "dem", "dainguyen": "sa", "vucsau": "sanho",
               "thienha": "dem", "longdia": "lua", "hukhong": "dem", "matbao": "may", "saoroi": "dem", "vucvong": "may", "nguyet": "dem"}
-QUEST_UNIT = {"trip": 6_000, "hunt": 1_000, "feed": 4_000, "hatch": 15_000}     # vàng cho mỗi đơn vị mục tiêu, nhân (1 + cấp cao nhất // 10): 1×..6×
+QUEST_UNIT = {"trip": 60_000, "hunt": 10_000, "feed": 40_000, "hatch": 150_000}   # vàng cho mỗi đơn vị mục tiêu (đã ×10), nhân (1 + cấp cao nhất // 10): 1×..6×
 QUEST_NAME = {"trip": "Thu hoạch thám hiểm thành công", "hunt": "Đi săn (!santhu)", "feed": "Cho thú ăn", "hatch": "Nở trứng"}
 QUEST_WEEK_MULT = 2                      # nhiệm vụ tuần trả gấp đôi trên mỗi đơn vị
 DAILY_POOL = (("trip", 3), ("trip", 5), ("hunt", 10), ("hunt", 20), ("feed", 3), ("feed", 6), ("hatch", 1), ("hatch", 2))
@@ -920,6 +922,27 @@ class PetCog(commands.Cog):
         self.bot.save_local()
         return f"🆙 **{name}** lên **cấp {lv + 1}/{mx}** ({desc} mỗi cấp). Còn {u['money']:,} Vàng."
 
+    def sell_now_price(self, p):
+        """Giá tiệm trả: cơ bản theo hạng, +3%/cấp, +25%/sao; 0 = không nhận (thú Giới Hạn)."""
+        return int(SELL_NOW.get(SP[p["sp"]]["r"], 0) * (1 + 0.03 * (p["lv"] - 1)) * (1 + 0.25 * (p.get("star", 1) - 1)))
+
+    def do_sell_now(self, uid, pid):
+        u = self.prof(uid)
+        p = find_pet(u, pid)
+        if p is None:
+            return "❌ Không có thú mang số # đó."
+        if is_away(p):
+            return "❌ Thú đang thám hiểm — chờ nó về đã."
+        price = self.sell_now_price(p)
+        if not price:
+            return "❌ Thú **Giới Hạn** quý hiếm, tiệm không mua — hãy rao ở Chợ Thú."
+        strip_acc(u, p)   # phụ kiện về kho
+        u["pets"].remove(p)
+        u["money"] += price
+        self.bot.money_src[int(uid)] = (f"Thú Cưng · bán ngay {SP[p['sp']]['name']}", time.time())
+        self.bot.save_local()
+        return f"💰 Đã bán ngay **{pet_title(p)}** Cấp {p['lv']} cho tiệm — nhận **{price:,} Vàng**. (Rao ở Chợ Thú thường được giá cao hơn.)"
+
     def do_list(self, uid, pid, price):
         u = self.prof(uid)
         p = find_pet(u, pid)
@@ -1146,6 +1169,17 @@ class PetCog(commands.Cog):
             return await ctx.send("Cách dùng: `!banthu <số #> <giá>` — ví dụ `!banthu 3 50m`.")
         await ctx.send(self.do_list(ctx.author.id, pid, v))
 
+    @commands.command(name="banngay", aliases=["sellnow"])
+    async def banngay(self, ctx, pid: int = None, ok: str = None):
+        p = None if pid is None else find_pet(self.prof(ctx.author.id), pid)
+        if p is None:
+            return await ctx.send("Cách dùng: `!banngay <số #>` — bán thẳng thú cho tiệm, nhận vàng ngay (không thuế, giá thấp hơn chợ).")
+        if (ok or "").lower() != "ok":   # bán là không hoàn lại → xem giá trước, gõ thêm `ok` để chốt
+            price = self.sell_now_price(p)
+            return await ctx.send(f"Tiệm trả **{price:,} Vàng** cho **{pet_title(p)}** Cấp {p['lv']}. Chốt bán: `!banngay {pid} ok`"
+                                  if price else "❌ Thú **Giới Hạn** quý hiếm, tiệm không mua — hãy rao ở Chợ Thú.")
+        await ctx.send(self.do_sell_now(ctx.author.id, pid))
+
     @commands.command(name="xem", aliases=["thexem", "petcard"])
     async def xem(self, ctx, pid: int = None, member: discord.Member = None):
         if pid is None:
@@ -1204,7 +1238,7 @@ class PetCog(commands.Cog):
             return await ctx.send("Cách dùng: `!nangsao <số #>` — hiến các thú trùng loài để thêm ★ (+10% vàng/sao).")
         await ctx.send(self.do_star(ctx.author.id, pid))
 
-    @commands.command(name="santhu", aliases=["hunt"])
+    @commands.command(name="santhu")
     async def santhu(self, ctx, pid: int = None):
         info = {}
         msg = self.do_hunt(ctx.author.id, pid, info=info)   # quay thưởng + ghi dữ liệu xong rồi mới dựng hình
@@ -1237,26 +1271,21 @@ class PetCog(commands.Cog):
         lines.append(f"**Mốc số loài** (không tính Giới Hạn): {dex_count(u)}" + (f" • mốc kế **{nxt[0]}** loài → +{nxt[1]:,} Vàng" if nxt else " ✅ đã nhận hết mốc"))
         e = discord.Embed(title="📖 BỘ SƯU TẬP THÚ CƯNG", color=0xffc45a,
                           description=(reward + "\n\n" if reward.startswith("🏆") else "") + "\n".join(lines))
-        kw = {}
+        kw, view = {}, ZooView(self, ctx.author, set(u["pet_dex"]))
         if HAS_PIL:
             try:
                 e.set_image(url="attachment://zoo.png")
-                kw["file"] = to_file(await asyncio.to_thread(PI.zoo_image, set(u["pet_dex"])), "zoo.png")
+                kw["file"], kw["view"] = await view.file(), view
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ bộ sưu tập: {ex}")
-        await ctx.send(embed=e, **kw)
+        view.message = await ctx.send(embed=e, **kw)
 
     @commands.command(name="toppet", aliases=["xephangpet", "petrank"])
     @commands.cooldown(1, 5, commands.BucketType.user)
     async def toppet(self, ctx):
-        e = discord.Embed(title="🏆 BẢNG XẾP HẠNG THÚ CƯNG", color=0xffc45a)
-        for key, title, fmt in (("lv", "⭐ Thú cấp cao nhất", lambda v: f"Cấp {v}"),
-                                ("zoo", "📖 Bộ sưu tập", lambda v: f"{v}/{len(SP)} loài"),
-                                ("gold", "💰 Vàng kiếm từ thám hiểm", lambda v: f"{v:,}")):
-            rows = top_rows(self.bot.db, key)[:5]
-            e.add_field(name=title, inline=False,
-                        value="\n".join(f"**{i}.** {n} — {fmt(v)}" for i, (_, n, v) in enumerate(rows, 1)) or "Chưa có ai.")
-        await ctx.send(embed=e)
+        view = TopView(self, ctx.author)
+        e, f = await view.render()
+        view.message = await ctx.send(embed=e, **({"file": f, "view": view} if f else {}))
 
     @commands.command(name="phukien", aliases=["shopphukien", "petgear"])
     async def phukien(self, ctx):
@@ -1273,6 +1302,42 @@ class OwnedView(View):
     def __init__(self, cog, user):
         super().__init__(timeout=IDLE_TIMEOUT)
         self.cog, self.user, self.message = cog, user, None
+        self.times, self.note = 1, ""   # times: số lần lặp mỗi cú bấm (×1/×5/×10/×25); note: dòng kết quả hiện ngay trên màn, khỏi sinh tin nhắn mới
+
+    def times_button(self, row):
+        self.tb = Button(label=f"Số lần: ×{self.times}", style=discord.ButtonStyle.secondary, emoji="🔁", row=row)
+        self.tb.callback = self.cycle
+        return self.tb
+
+    async def cycle(self, interaction):
+        self.times = {1: 5, 5: 10, 10: 25}.get(self.times, 1)
+        self.tb.label = f"Số lần: ×{self.times}"
+        await self.refresh(interaction)
+
+    def repeat(self, fn):
+        """Gọi fn() (trả chữ, ❌ = lỗi, ✨ = đã tối đa) tối đa self.times lần, dừng ở lần lỗi đầu tiên. → (dòng kết quả, list lần thành công)."""
+        ok, stop = [], None
+        for _ in range(self.times):
+            m = fn()
+            if m[0] in "❌✨":
+                stop = m
+                break
+            ok.append(m)
+        if not ok:
+            return stop, ok
+        extra = [x for m in ok[:-1] for x in m.split("\n")[1:]]   # dòng thưởng nhiệm vụ của các lần trước vẫn hiện
+        return (f"×{len(ok)} " if len(ok) > 1 else "") + "\n".join(ok[-1].split("\n") + extra) + (f"\n{stop}" if stop else ""), ok
+
+    async def refresh(self, interaction, note=None):
+        """Vẽ lại màn tại chỗ (sửa chính tin nhắn này)."""
+        if note is not None:
+            self.note = note
+        if hasattr(self, "build"):
+            self.build()
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+    def head(self):
+        return f"{self.note}\n\n" if self.note else ""
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.user.id:
@@ -1359,16 +1424,18 @@ class EggView(OwnedView):
             for c, e in PI.EGGS.items()])
         sel.callback = self.buy
         self.add_item(sel)
+        self.add_item(self.times_button(2))
 
     def embed(self):
         lines = []
         for c, e in PI.EGGS.items():
             odds = " • ".join(f"{PI.RARITY[r][0]} {w}%" for r, w in e["odds"].items())
             lines.append(f"**{e['name']}** — {e['cost']:,} Vàng, ấp {fmt_dur(e['secs'])}\n└ {odds}")
-        return discord.Embed(title="🥚 CỬA HÀNG TRỨNG", color=0x7fd1ae, description="\n\n".join(lines))
+        return discord.Embed(title="🥚 CỬA HÀNG TRỨNG", color=0x7fd1ae, description=self.head() + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n\n" + "\n\n".join(lines))
 
     async def buy(self, interaction):
-        await interaction.response.send_message(self.cog.do_buy_egg(self.user.id, interaction.data["values"][0]), ephemeral=True)
+        code = interaction.data["values"][0]
+        await self.refresh(interaction, self.repeat(lambda: self.cog.do_buy_egg(self.user.id, code))[0])
 
     @discord.ui.button(label="Nhận trứng miễn phí hôm nay", style=discord.ButtonStyle.success, emoji="🎁", row=1)
     async def free(self, interaction, button):
@@ -1407,63 +1474,88 @@ class FeedView(OwnedView):
     def __init__(self, cog, user):
         super().__init__(cog, user)
         self.pid = None
-        u = cog.prof(user.id)
-        opts = [discord.SelectOption(label=f"#{p['id']} {SP[p['sp']]['name']} • Cấp {p['lv']}"[:100], value=str(p["id"]))
-                for p in u["pets"] if p["lv"] < MAX_LV][:25]
-        self.has_pets = bool(opts)
-        if opts:
-            sel = Select(placeholder="Chọn thú muốn cho ăn", options=opts)
-            sel.callback = self.pick
-            self.add_item(sel)
-            for i, (code, (name, cost, xp)) in enumerate(FOODS.items()):
-                b = Button(label=f"{name} {cost:,} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1 + i // 5)
-                b.callback = self.make_feed(code)
-                self.add_item(b)
+        self.has_pets = bool(self.pets())
+        self.build()
+
+    def pets(self):
+        return [p for p in self.cog.prof(self.user.id)["pets"] if p["lv"] < MAX_LV][:25]
+
+    def build(self):
+        self.clear_items()
+        pets = self.pets()
+        if not pets:
+            return
+        sel = Select(placeholder="Chọn thú muốn cho ăn", options=[
+            discord.SelectOption(label=f"#{p['id']} {SP[p['sp']]['name']} • Cấp {p['lv']}"[:100], value=str(p["id"]), default=p["id"] == self.pid)
+            for p in pets])
+        sel.callback = self.pick
+        self.add_item(sel)
+        for i, (code, (name, cost, xp)) in enumerate(FOODS.items()):
+            b = Button(label=f"{name} {cost:,} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1 + i // 5)
+            b.callback = self.make_feed(code)
+            self.add_item(b)
+        self.add_item(self.times_button(3))
 
     def embed(self):
+        p = find_pet(self.cog.prof(self.user.id), self.pid)
+        pick = "" if p is None or p["lv"] >= MAX_LV else (
+            f"Đang chọn **#{p['id']} {SP[p['sp']]['name']}** Cấp {p['lv']} — còn {xp_need(p['lv']) - p['xp']:,} XP để lên cấp {p['lv'] + 1}\n")
         return discord.Embed(title="🍖 CHO ĂN", color=0xe98a4f, description=(
-            f"Chọn thú rồi bấm món ăn. Cấp tối đa **{MAX_LV}**; mỗi cấp cần nhiều XP hơn cấp trước.\n"
+            self.head() + pick + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n"
+            f"Chọn thú rồi bấm món ăn (🔁 để cho ăn nhiều lần một cú bấm). Cấp tối đa **{MAX_LV}**.\n"
             + "\n".join(f"{n} — {c:,} Vàng → +{x} XP" for n, c, x in FOODS.values())))
 
     async def pick(self, interaction):
         self.pid = int(interaction.data["values"][0])
-        p = find_pet(self.cog.prof(self.user.id), self.pid)
-        need = "" if p is None else f" — cần {xp_need(p['lv']) - p['xp']:,} XP để lên cấp {p['lv'] + 1}"
-        await interaction.response.send_message(f"Đã chọn **#{self.pid}**{need}.", ephemeral=True)
+        await self.refresh(interaction)
 
     def make_feed(self, food):
         async def cb(interaction):
             if self.pid is None:
                 return await interaction.response.send_message("Chọn thú trước đã.", ephemeral=True)
-            msg = self.cog.do_feed(self.user.id, self.pid, food)
-            p = find_pet(self.cog.prof(self.user.id), self.pid) if "🆙" in msg else None
-            # "hiếm" = lên cấp mốc (10/20/30/40/50); ANIM_MODE="always" thì mọi lần lên cấp
-            await send_msg_gif(interaction, msg, bool(p), bool(p) and p["lv"] % 10 == 0, lambda: reveal_file(p, f"LÊN CẤP {p['lv']}", rare=True))
+            note, ok = self.repeat(lambda: self.cog.do_feed(self.user.id, self.pid, food))
+            p = find_pet(self.cog.prof(self.user.id), self.pid)
+            anim = any("🆙" in m for m in ok) and p is not None and want_anim(p["lv"] % 10 == 0)   # "hiếm" = lên cấp mốc 10/20/30/40/50
+            await self.refresh(interaction, note)
+            if anim and (gf := await reveal_file(p, f"LÊN CẤP {p['lv']}", rare=True)):
+                await interaction.followup.send(file=gf, ephemeral=True)
         return cb
 
 
 class ExploreView(OwnedView):
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        self.dest, self.pids = "rung", []
-        u = cog.prof(user.id)
-        d = Select(placeholder="Chọn điểm đến (mặc định: Rừng Rậm)", options=[
-            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{base:,}", value=c,
+        self.dest, self.pids, self.sels = "rung", [], []
+        self.build()
+
+    def idle(self):
+        return [p for p in self.cog.prof(self.user.id)["pets"] if not is_away(p)][:25]
+
+    def build(self):
+        """Dựng lại hai menu (giữ lựa chọn đang chọn làm mặc định) — nút bấm giữ nguyên."""
+        for x in self.sels:
+            self.remove_item(x)
+        u, idle = self.cog.prof(self.user.id), self.idle()
+        self.pids = [i for i in self.pids if any(p["id"] == i for p in idle)]
+        d = Select(placeholder=f"Điểm đến: {DESTS[self.dest][0]}", options=[
+            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{base:,}", value=c, default=c == self.dest,
                                  description=f"Rủi ro về tay trắng {max(0, risk - 0.02 * u['pet_up'].get('bua', 0)):.0%}{weather_tag(c)}")
             for c, (n, _, base, risk) in DESTS.items() if c not in EVENT_DEST or weather_at() == EVENT_DEST[c]])
         d.callback = self.pick_dest
-        self.add_item(d)
-        idle = [p for p in u["pets"] if not is_away(p)][:25]
+        self.sels = [d]
         if idle:
             s = Select(placeholder="Chọn thú đi (nhiều con cũng được)", min_values=1, max_values=len(idle), options=[
-                discord.SelectOption(label=f"#{p['id']} {SP[p['sp']]['name']} • Cấp {p['lv']}"[:100], value=str(p["id"]))
+                discord.SelectOption(label=f"#{p['id']} {SP[p['sp']]['name']} • Cấp {p['lv']}"[:100], value=str(p["id"]), default=p["id"] in self.pids)
                 for p in idle])
             s.callback = self.pick_pets
-            self.add_item(s)
+            self.sels.append(s)
+        for x in self.sels:
+            self.add_item(x)
 
     def embed(self):
         return discord.Embed(title="🧭 THÁM HIỂM", color=0x4fa3e9, description=(
-            "Chọn điểm đến + thú rồi bấm **Xuất phát**. Về đúng giờ thì bấm **Thu hoạch**.\n"
+            self.head() + f"Điểm đến: **{DESTS[self.dest][0]}** • Thú sẽ đi: **{len(self.pids)}**\n"
+            "Chọn điểm đến + thú (hoặc **Tất cả thú rảnh**) rồi bấm **Xuất phát**. Về đúng giờ thì bấm **Thu hoạch**.\n"
             "Thú hiếm, cấp cao, Balo và Bùa may mắn cho nhiều vàng hơn. Đi hụt chỉ mất công, không mất thú.\n"
             "Thời tiết lúc **xuất phát** quyết định buff vàng và thú Giới Hạn của chuyến đó; chuyến thành công còn có thể gặp thú hoang hoặc nhặt mảnh linh hồn.\n"
             f"{weather_line()}\n\n"
@@ -1472,11 +1564,16 @@ class ExploreView(OwnedView):
 
     async def pick_dest(self, interaction):
         self.dest = interaction.data["values"][0]
-        await interaction.response.send_message(f"Điểm đến: **{DESTS[self.dest][0]}**.", ephemeral=True)
+        await self.refresh(interaction)
 
     async def pick_pets(self, interaction):
         self.pids = [int(x) for x in interaction.data["values"]]
-        await interaction.response.send_message(f"Đã chọn **{len(self.pids)}** thú.", ephemeral=True)
+        await self.refresh(interaction)
+
+    @discord.ui.button(label="Tất cả thú rảnh", style=discord.ButtonStyle.secondary, emoji="🐾", row=2)
+    async def all_idle(self, interaction, button):
+        self.pids = [p["id"] for p in self.idle()]
+        await self.refresh(interaction)
 
     @discord.ui.button(label="Xuất phát", style=discord.ButtonStyle.success, emoji="🚀", row=2)
     async def go(self, interaction, button):
@@ -1484,8 +1581,12 @@ class ExploreView(OwnedView):
             return await interaction.response.send_message("Chọn thú trước đã.", ephemeral=True)
         msg = self.cog.do_dispatch(self.user.id, self.pids, self.dest)
         p = find_pet(self.cog.prof(self.user.id), self.pids[0]) if msg.startswith("🧭") else None
-        dest, self.pids = self.dest, []
-        await send_msg_gif(interaction, msg, bool(p), dest in EVENT_DEST, lambda: depart_file(p, dest))   # rare = điểm sự kiện
+        dest = self.dest
+        if p:
+            self.pids = []
+        await self.refresh(interaction, msg)   # kết quả hiện trên màn, menu thú cập nhật (thú đã đi biến khỏi danh sách)
+        if p and want_anim(dest in EVENT_DEST) and (gf := await depart_file(p, dest)):   # rare = điểm sự kiện
+            await interaction.followup.send(file=gf, ephemeral=True)
 
     @discord.ui.button(label="Thu hoạch", style=discord.ButtonStyle.primary, emoji="💰", row=2)
     async def collect(self, interaction, button):
@@ -1515,7 +1616,11 @@ class ExploreView(OwnedView):
 class UpgradeView(OwnedView):
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        u = cog.prof(user.id)
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        u = self.cog.prof(self.user.id)
         sel = Select(placeholder="Chọn món muốn nâng cấp", options=[
             discord.SelectOption(
                 label=f"{n} • cấp {u['pet_up'].get(c, 0)}/{mx}"[:100], value=c,
@@ -1523,13 +1628,16 @@ class UpgradeView(OwnedView):
             for c, (n, desc, _, mx) in UPGRADES.items()])
         sel.callback = self.buy
         self.add_item(sel)
+        self.add_item(self.times_button(1))
 
     def embed(self):
-        return discord.Embed(title="🛒 ĐỒ NÂNG CẤP", color=0xb08cff, description="\n".join(
-            f"**{n}** — {d} mỗi cấp • tối đa {mx} cấp • giá cấp k: {b:,} × (k+1)²" for n, d, b, mx in UPGRADES.values()))
+        u = self.cog.prof(self.user.id)
+        return discord.Embed(title="🛒 ĐỒ NÂNG CẤP", color=0xb08cff, description=self.head() + f"💰 Bạn có **{u['money']:,}** Vàng • chọn món là nâng ngay (🔁 để nâng nhiều cấp một lần)\n\n" + "\n".join(
+            f"**{n}** — cấp {u['pet_up'].get(c, 0)}/{mx} • {d} mỗi cấp • giá cấp k: {b:,} × (k+1)²" for c, (n, d, b, mx) in UPGRADES.items()))
 
     async def buy(self, interaction):
-        await interaction.response.send_message(self.cog.do_upgrade(self.user.id, interaction.data["values"][0]), ephemeral=True)
+        code = interaction.data["values"][0]
+        await self.refresh(interaction, self.repeat(lambda: self.cog.do_upgrade(self.user.id, code))[0])
 
 
 class SoulView(OwnedView):
@@ -1616,6 +1724,92 @@ async def shout_rare(interaction, user, pets):
                 pass
 
 
+TOP_BOARDS = {"lv": ("⭐ Thú cấp cao nhất", lambda v: f"Cấp {v}"),
+              "zoo": ("📖 Bộ sưu tập", lambda v: f"{v}/{len(SP)} loài"),
+              "gold": ("💰 Vàng kiếm từ thám hiểm", lambda v: f"{v:,}")}
+
+
+class ZooView(OwnedView):
+    """Sổ sưu tầm theo trang (PI.ZOO_PER loài/trang): ◀ ▶ hoặc menu nhảy thẳng tới hạng muốn xem."""
+    def __init__(self, cog, user, owned):
+        super().__init__(cog, user)
+        self.owned, self.page = owned, 0
+        self.pages = -(-len(SP) // PI.ZOO_PER)
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        codes = PI.zoo_codes()
+        sel = Select(placeholder="Nhảy tới hạng...", row=0, options=[
+            discord.SelectOption(label=f"{PI.RARITY[r][0]} {sum(1 for c in SP if SP[c]['r'] == r and c in self.owned)}/{sum(1 for s in SP.values() if s['r'] == r)}",
+                                 value=str(next(i for i, c in enumerate(codes) if SP[c]["r"] == r) // PI.ZOO_PER)) for r in PI.RARITY_ORDER])
+        sel.callback = self.jump
+        self.add_item(sel)
+        for label, step, dis in (("◀ Trước", -1, self.page == 0), ("Sau ▶", 1, self.page == self.pages - 1)):
+            b = Button(label=label, style=discord.ButtonStyle.secondary, row=1, disabled=dis)
+            b.callback = self.make_turn(step)
+            self.add_item(b)
+
+    async def file(self):
+        return to_file(await asyncio.to_thread(PI.zoo_image, self.owned, self.page), "zoo.png")
+
+    async def show(self, interaction):
+        self.build()
+        await interaction.response.defer()
+        await interaction.edit_original_response(attachments=[await self.file()], view=self)
+
+    def make_turn(self, step):
+        async def cb(interaction):
+            self.page = max(0, min(self.pages - 1, self.page + step))
+            await self.show(interaction)
+        return cb
+
+    async def jump(self, interaction):
+        self.page = int(interaction.data["values"][0])
+        await self.show(interaction)
+
+
+class TopView(OwnedView):
+    """Bảng xếp hạng có ảnh (top 10, sprite thú mạnh nhất của từng người); menu đổi bảng."""
+    def __init__(self, cog, user):
+        super().__init__(cog, user)
+        self.key = "lv"
+        sel = Select(placeholder="Chọn bảng xếp hạng...", options=[
+            discord.SelectOption(label=t, value=k, default=k == "lv") for k, (t, _) in TOP_BOARDS.items()])
+        sel.callback = self.pick
+        self.add_item(sel)
+
+    def rows(self):
+        db, fmt = self.cog.bot.db, TOP_BOARDS[self.key][1]
+        out = []
+        for uid, name, v in top_rows(db, self.key):
+            u = db.get(uid) or db.get(int(uid)) or {}   # khóa hồ sơ là chuỗi hoặc số tùy bot
+            best = max(u.get("pets", []), key=lambda p: (p["lv"], PI.RARITY[SP[p["sp"]]["r"]][2]), default=None)
+            out.append((name, fmt(v), best and best["sp"], bool(best and best.get("shiny"))))
+        return out
+
+    async def render(self):
+        """→ (embed, file | None); không có Pillow thì embed dạng chữ."""
+        title, rows = TOP_BOARDS[self.key][0], self.rows()
+        e = discord.Embed(title="🏆 BẢNG XẾP HẠNG THÚ CƯNG", color=0xffc45a)
+        if HAS_PIL:
+            try:
+                e.set_image(url="attachment://top.png")
+                return e, to_file(await asyncio.to_thread(PI.top_image, title.split(" ", 1)[1], "Top 10 • chọn bảng khác ở menu bên dưới", rows), "top.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ bảng xếp hạng: {ex}")
+        e.description = f"**{title}**\n" + ("\n".join(f"**{i}.** {n} — {v}" for i, (n, v, _, _) in enumerate(rows, 1)) or "Chưa có ai.")
+        return e, None
+
+    async def pick(self, interaction):
+        self.key = interaction.data["values"][0]
+        for o in self.children[0].options:
+            o.default = o.value == self.key
+        await interaction.response.defer()
+        e, f = await self.render()
+        await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+
+
 SHOP_PAGE = 6
 
 
@@ -1623,11 +1817,19 @@ class AccessoryShopView(OwnedView):
     """Shop có ảnh từng món, mỗi trang SHOP_PAGE món."""
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        self.page, self.pages = 0, -(-len(PI.SHOP_ACC) // SHOP_PAGE)
+        self.page, self.fast = 0, False   # fast = "xem nhanh": danh sách chữ, 25 món/trang (menu mua tối đa 25 mục)
         self.build()
 
+    @property
+    def size(self):
+        return 25 if self.fast else SHOP_PAGE
+
+    @property
+    def pages(self):
+        return -(-len(PI.SHOP_ACC) // self.size)
+
     def items(self):
-        return list(PI.SHOP_ACC.items())[self.page * SHOP_PAGE:][:SHOP_PAGE]
+        return list(PI.SHOP_ACC.items())[self.page * self.size:][:self.size]
 
     def build(self):
         self.clear_items()
@@ -1640,6 +1842,9 @@ class AccessoryShopView(OwnedView):
             b = Button(label=label, style=discord.ButtonStyle.secondary, row=1, disabled=dis)
             b.callback = self.make_turn(step)
             self.add_item(b)
+        b = Button(label="Xem ảnh" if self.fast else "Xem nhanh", style=discord.ButtonStyle.primary, emoji="🖼️" if self.fast else "⚡", row=1)
+        b.callback = self.toggle
+        self.add_item(b)
 
     async def render(self):
         """→ (embed, file|None) của trang hiện tại."""
@@ -1648,6 +1853,10 @@ class AccessoryShopView(OwnedView):
         own = ", ".join(f"{PI.ACCESSORIES[c]['name']} ×{n}" for c, n in u["pet_gear"].items() if n > 0 and c in PI.ACCESSORIES)
         e = discord.Embed(title=f"👑 SHOP PHỤ KIỆN — trang {self.page + 1}/{self.pages}", color=0xc77dff)
         e.add_field(name="Kho của bạn", value=(own or "Trống")[:1000], inline=False)
+        if self.fast:
+            e.description = "\n".join(f"`{c}` **{n}** — {l1} • {l2} • **{pr}**" for c, n, l1, l2, pr in (
+                (c, a["name"], SLOT_NAME[a["slot"]], acc_tag(c, a), f"{a['price']:,}") for c, a in self.items()))
+            return e, None
         e.set_footer(text=f"Mặc/tháo bằng nút Trang bị ở chuồng • hoặc !mac <số #> <mã> / !thao <số #> <hat|back|aura> • có {MERGE_N} món trùng: !ghep <mã> → bản ✦")
         if HAS_PIL:
             try:
@@ -1658,14 +1867,21 @@ class AccessoryShopView(OwnedView):
         e.description = "\n".join(f"`{c}` **{n}** — {l1} • {l2}" for c, n, l1, l2 in rows)
         return e, None
 
+    async def show(self, interaction):
+        self.build()
+        await interaction.response.defer()
+        e, f = await self.render()
+        await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+
     def make_turn(self, step):
         async def cb(interaction):
             self.page = max(0, min(self.pages - 1, self.page + step))
-            self.build()
-            await interaction.response.defer()
-            e, f = await self.render()
-            await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+            await self.show(interaction)
         return cb
+
+    async def toggle(self, interaction):
+        self.fast, self.page = not self.fast, 0
+        await self.show(interaction)
 
     async def buy(self, interaction):
         await interaction.response.send_message(self.cog.do_buy_acc(self.user.id, interaction.data["values"][0]), ephemeral=True)
@@ -1826,6 +2042,13 @@ class MarketView(OwnedView):
                 for sid, L in self.rows if sid != mine] or [discord.SelectOption(label="(chỉ có tin của bạn)", value="-")])
             sel.callback = self.pick
             self.add_item(sel)
+        sellable = [p for p in cog.prof(user.id)["pets"] if cog.sell_now_price(p) and not is_away(p)][:25]
+        if sellable:
+            sel3 = Select(placeholder="Bán ngay cho tiệm (chọn là bán!)", row=3, options=[
+                discord.SelectOption(label=f"#{p['id']} {pet_title(p)} Cấp {p['lv']} • {cog.sell_now_price(p):,}"[:100], value=str(p["id"]))
+                for p in sellable])
+            sel3.callback = self.sell_now
+            self.add_item(sel3)
         own = cog.prof(user.id)["pet_listings"]
         if own:
             sel2 = Select(placeholder="Gỡ thú đang rao bán của bạn", row=1, options=[
@@ -1845,6 +2068,9 @@ class MarketView(OwnedView):
     async def pick(self, interaction):
         self.lid = interaction.data["values"][0]
         await interaction.response.send_message("Đã chọn — bấm **Mua** để chốt." if self.lid != "-" else "Chưa có tin của người khác.", ephemeral=True)
+
+    async def sell_now(self, interaction):
+        await interaction.response.send_message(self.cog.do_sell_now(self.user.id, int(interaction.data["values"][0])), ephemeral=True)
 
     async def unlist(self, interaction):
         await interaction.response.send_message(self.cog.do_unlist(self.user.id, interaction.data["values"][0]), ephemeral=True)
