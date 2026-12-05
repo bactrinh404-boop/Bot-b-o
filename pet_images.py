@@ -945,7 +945,8 @@ def zoo_image(owned):
             sp = sil
         img.alpha_composite(sp, (x0 + (cw - 96) // 2, y0 + 14))
         d = ImageDraw.Draw(img)
-        d.text((x0 + cw // 2, y0 + 122), T(spec["name"], 18) if got else "???", font=get_font(15),
+        label = T(spec["name"], 18) if got else "???"
+        d.text((x0 + cw // 2, y0 + 122), label, font=fit_font(d, label, 15, cw - 16),
                fill=(255, 255, 255) if got else (92, 104, 128), anchor="mm")
         d.text((x0 + cw // 2, y0 + 140), T(rname), font=get_font(12, False), fill=rcol if got else (80, 92, 116), anchor="mm")
     return img.convert("RGB")
