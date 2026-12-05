@@ -7,7 +7,7 @@ import time
 import discord
 from discord.ui import Button, Select, View
 
-from game_hub import wait_or_cancel
+from game_hub import make_room, wait_or_cancel
 
 from . import artgen, assets, domain, store, ui
 from . import config as C
@@ -246,8 +246,19 @@ class Lobby:
         match = Match(fighters, self.mode)
         humans = list(self.players)
         self.release(keep_hub=True)
-        runner = MatchRunner(self.cog, self.channel, self.message, match, self.session, humans)
-        self.cog.runners[self.channel.id] = runner
+        channel, message = self.channel, self.message
+        room = await make_room(channel, "chu-thuat-hoi-chien", [int(u) for u in humans])
+        if room.id != channel.id:
+            try:  # bảng trận nằm trong phòng riêng; tin sảnh chỉ còn lối dẫn vào
+                message = await room.send(embed=discord.Embed(title="🔔 Chuẩn bị trận đấu...", color=0x8e44ad))
+                await self.message.edit(embed=discord.Embed(title="🏯 Phòng Chú Thuật", color=0x8e44ad,
+                                                            description=f"▶️ Trận đã bắt đầu tại {room.mention}"), view=None)
+                self.bot.hub.move(self.bot.active_games, channel.id, room)
+                channel = room
+            except discord.HTTPException:
+                message = self.message
+        runner = MatchRunner(self.cog, channel, message, match, self.session, humans)
+        self.cog.runners[channel.id] = runner
         self.session.cancel_cb = runner.cancel_cb
         for u in humans:
             self.cog.busy.add(u)
@@ -419,6 +430,9 @@ class MatchRunner:
         self.last_edit = 0.0
         self.last_action = time.time()
         self.file_fail = 0
+        self._lk = asyncio.Lock()   # edit và bump không chạy chồng nhau
+        self._cur = None            # (embed, view, files) của bảng đang hiện, để gửi lại khi bump
+        self._bump_task = None
         try:  # không có quyền Đính kèm tệp -> dùng giao diện chữ
             self.no_files = not channel.permissions_for(channel.guild.me).attach_files
         except Exception:
@@ -439,6 +453,39 @@ class MatchRunner:
 
     async def edit(self, embed, view=None, files=None):
         """files: None = xoá tệp cũ • KEEP = giữ nguyên • [(tên, bytes), ...] = thay bằng tệp mới."""
+        async with self._lk:
+            await self._edit(embed, view, files)
+            self._cur = (embed, view, self._cur[2] if (files is KEEP and self._cur) else (None if files is KEEP else files))
+
+    def note_chat(self):
+        """Có người chat trong phòng: đưa bảng trận xuống cuối để khỏi bị trôi (gom nhiều tin chat thành một lần)."""
+        if self._bump_task is None and self._cur and not self.cancelled:
+            self._bump_task = self.cog.spawn(self._bump())
+
+    async def _bump(self):
+        try:
+            await asyncio.sleep(C.bal("turn.bump_delay", 2.5))
+            async with self._lk:
+                if self.cancelled or not self._cur or self.channel.last_message_id == self.message.id:
+                    return
+                embed, view, files = self._cur
+                if view is not None and view.is_finished():
+                    view = None
+                old = self.message
+                try:
+                    self.message = await self.channel.send(embed=embed, view=view, files=[] if self.no_files else _files(files))
+                except discord.HTTPException as e:
+                    print(f"⚠️ JJK bump lỗi: {e}")
+                    return
+                self.last_edit = time.monotonic()
+                try:
+                    await old.delete()
+                except discord.HTTPException:
+                    pass
+        finally:
+            self._bump_task = None
+
+    async def _edit(self, embed, view=None, files=None):
         gap = C.bal("turn.edit_gap", 1.2)
         wait = gap - (time.monotonic() - self.last_edit)
         if wait > 0:

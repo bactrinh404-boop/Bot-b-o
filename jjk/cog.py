@@ -206,6 +206,14 @@ class JJKCog(commands.Cog):
         await ctx.send(("✅ " if ok else "⛔ ") + msg)
 
     @commands.Cog.listener()
+    async def on_message(self, message):
+        if message.author.bot:
+            return
+        r = self.runners.get(message.channel.id)
+        if r:
+            r.note_chat()
+
+    @commands.Cog.listener()
     async def on_member_remove(self, member):
         uid = str(member.id)
         for r in list(self.runners.values()):

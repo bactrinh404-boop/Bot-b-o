@@ -57,7 +57,8 @@
     "button_gap": 0.8,
     "max_rounds": 60,
     "edit_gap": 1.2,
-    "ai_pause": 1.4
+    "ai_pause": 1.4,
+    "bump_delay": 2.5
   },
   "combat": {
     "base_crit": 0.08,
