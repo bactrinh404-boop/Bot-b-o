@@ -26,7 +26,7 @@ from game_images import HAS_PIL, to_file
 import pet_images as PI
 
 SP = PI.SPECIES
-BASE_SLOTS, EGG_SLOTS, MAX_LV = 5, 3, 30
+BASE_SLOTS, EGG_SLOTS, MAX_LV = 5, 3, 50
 SHINY_RATE, MAX_STAR, DROP_RATE = 0.02, 5, 0.015   # shiny 2%/lần nở • sao tối đa • tỉ lệ rơi phụ kiện/chuyến (chuyến ngắn ~6 lần nên chia 6)
 MARKET_TAX = 0.05                        # thuế khi bán — nơi tiêu vàng của chợ
 PRICE_MIN, PRICE_MAX, MAX_LISTINGS = 10_000, 5_000_000_000, 5
@@ -88,7 +88,7 @@ def parse_gold(text):
 def pstate(u):
     for k, v in (("pets", []), ("pet_eggs", []), ("pet_up", {}), ("pet_seq", 0), ("pet_free", 0),
                  ("pet_listings", []), ("pet_msgs", []), ("pet_gear", {}), ("pet_dex", []),
-                 ("pet_zoo_claimed", []), ("pet_hatched", 0)):
+                 ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0)):
         u.setdefault(k, v)
     now = time.time()
     for e in u["pet_eggs"]:
@@ -220,6 +220,12 @@ def bonus_lines(p):
     return [" • ".join(x) for x in (a, c) if x]
 
 
+def card_kwargs(p):
+    """Tham số hình thú cho PI.pet_card ở !xem: shiny/sao/phụ kiện + thanh XP (cần = 0 nếu đã max cấp)."""
+    shiny, star, acc = look_of(p)
+    return {"shiny": shiny, "star": star, "acc": acc, "xp": (p.get("xp", 0), xp_need(p["lv"]) if p["lv"] < MAX_LV else 0)}
+
+
 def look_of(pet):
     """(shiny, sao, phụ kiện) để vẽ ảnh; pet cũ trả (False, 1, {})."""
     return (bool(pet.get("shiny")), pet.get("star", 1), dict(pet.get("acc") or {}))
@@ -237,7 +243,8 @@ def pet_bonus(pet):
             gold_acc += a["val"]
         else:
             b[a["stat"]] += a["val"]
-    b["gold"] = (1.5 if pet.get("shiny") else 1.0) * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1 + gold_acc)
+    b["gold"] = ((1.5 if pet.get("shiny") else 1.0) * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1 + gold_acc)
+                 * (1 + 0.05 * PI.awaken_tier(pet.get("lv", 1))))
     return b
 
 
@@ -315,6 +322,27 @@ def star_up(u, pid):
     return f"⭐ **{SP[p['sp']]['name']}** lên ★{star + 1}! (hiến {star} thú trùng loài, +10% vàng thám hiểm mỗi sao)"
 
 
+HUNT_CD = 60   # giây giữa hai lần !santhu
+STREAK_GOLD = 20_000   # vàng thưởng mỗi ngày trong chuỗi (tối đa 7 ngày)
+
+
+def streak_text(u):
+    t = today()
+    if u["pet_free"] == t:
+        return f"Trứng miễn phí: đã nhận hôm nay • chuỗi 🔥 {u['pet_streak']} ngày."
+    if u["pet_free"] == t - 1:
+        return f"🎁 **Trứng miễn phí hôm nay đang chờ bạn!** Nhận để chuỗi lên 🔥 {u['pet_streak'] + 1} ngày."
+    return "🎁 **Trứng miễn phí hôm nay đang chờ bạn!** (bắt đầu chuỗi mới)"
+
+
+def hunt_reward(pet, rng=random):
+    """Thưởng một lần săn: XP và vàng cố định theo cấp; một lần quay duy nhất chia loại rơi:
+    1% Trứng Bạc • 2% phụ kiện • 10% Bánh Quy • còn lại không rơi."""
+    roll = rng.random()
+    drop = "egg" if roll < 0.01 else "acc" if roll < 0.03 else "cookie" if roll < 0.13 else None
+    return {"xp": 2 + pet["lv"] // 10, "gold": 200 + 10 * pet["lv"], "drop": drop}
+
+
 def roll_drop(rng=random):
     """Phụ kiện rơi sau chuyến thám hiểm thành công → mã phụ kiện | None."""
     return rng.choice(list(PI.ACCESSORIES)) if rng.random() < DROP_RATE else None
@@ -380,10 +408,15 @@ class PetCog(commands.Cog):
             return "⏳ Hôm nay bạn nhận trứng miễn phí rồi — mai quay lại nhé!"
         if len(u["pet_eggs"]) >= EGG_SLOTS:
             return "❌ Lò ấp đầy, nở trứng trước đã."
-        u["pet_free"] = today()
-        u["pet_eggs"].append({"t": "thuong", "ready": time.time() + PI.EGGS["thuong"]["secs"]})
+        streak = u["pet_streak"] + 1 if u["pet_free"] == today() - 1 else 1   # nhận hôm qua → nối chuỗi, bỏ ngày → về 1
+        egg, gold = ("bac" if streak % 7 == 0 else "thuong"), min(streak, 7) * STREAK_GOLD
+        u["pet_streak"], u["pet_free"] = streak, today()
+        u["pet_eggs"].append({"t": egg, "ready": time.time() + PI.EGGS[egg]["secs"]})
+        u["money"] += gold
+        self.bot.money_src[int(uid)] = ("Thú Cưng · chuỗi ngày", time.time())
         self.bot.save_local()
-        return f"🎁 Nhận **Trứng Thường miễn phí** hôm nay! Nở sau {fmt_dur(PI.EGGS['thuong']['secs'])}."
+        return (f"🎁 Nhận **{PI.EGGS[egg]['name']} miễn phí** + **{gold:,} Vàng** — chuỗi 🔥 **{streak}** ngày! "
+                f"Nở sau {fmt_dur(PI.EGGS[egg]['secs'])}." + ("" if egg == "bac" else f" (Ngày {streak + 7 - streak % 7} được Trứng Bạc.)"))
 
     def do_hatch_ready(self, uid):
         """→ (list[pet mới], thông báo lỗi hoặc None)."""
@@ -555,6 +588,50 @@ class PetCog(commands.Cog):
     def do_star(self, uid, pid):
         return self._saved(star_up(self.prof(uid), pid))
 
+    def do_hunt(self, uid, pid=None, rng=random):
+        u, now = self.prof(uid), time.time()
+        wait = u["pet_hunt_at"] + HUNT_CD - now
+        if wait > 0:
+            return f"⏳ Thú đang nghỉ lấy sức — săn tiếp sau **{int(wait) + 1} giây**."
+        if pid is None:
+            idle = [p for p in u["pets"] if not is_away(p)]
+            if not idle:
+                return "❌ Bạn chưa có thú nào rảnh để đi săn."
+            p = max(idle, key=lambda q: q["lv"])
+        else:
+            p = find_pet(u, pid)
+            if p is None:
+                return "❌ Không tìm thấy thú mang số # đó."
+            if is_away(p):
+                return "❌ Thú này đang đi thám hiểm, chưa săn được."
+        r, notes, xp = hunt_reward(p, rng), [], 0
+        base_xp = r["xp"]
+        if r["drop"] == "cookie":
+            base_xp += FOODS["quy"][2]
+            notes.append(f"🍪 nhặt được Bánh Quy, ăn luôn (+{FOODS['quy'][2]} XP)")
+        elif r["drop"] == "acc":
+            aid = rng.choice(list(PI.ACCESSORIES))
+            _gear_add(u, aid)
+            notes.append(f"🎁 nhặt được **{PI.ACCESSORIES[aid]['name']}**")
+        elif r["drop"] == "egg":
+            if len(u["pet_eggs"]) < EGG_SLOTS:
+                u["pet_eggs"].append({"t": "bac", "ready": now + PI.EGGS["bac"]["secs"]})
+                notes.append("🥚 nhặt được **Trứng Bạc** (đã cho vào lò ấp)")
+            else:
+                notes.append("🥚 thấy một Trứng Bạc nhưng Lò ấp đầy nên bỏ lại")
+        up = 0
+        if p["lv"] < MAX_LV:
+            xp = feed_xp(p, base_xp)
+            up = add_xp(p, xp)
+        u["money"] += r["gold"]
+        u["pet_hunt_at"] = now
+        self.bot.money_src[int(uid)] = ("Thú Cưng · săn thú", now)
+        self.bot.save_local()
+        msg = f"🏹 **{SP[p['sp']]['name']}** đi săn: +{r['gold']:,} Vàng" + (f", +{xp} XP" if xp else "") + "."
+        if up:
+            msg += f" 🆙 **Lên cấp {p['lv']}!**"
+        return msg + "".join("\n" + n for n in notes)
+
     def do_claim_zoo(self, uid):
         u = self.prof(uid)
         sync_dex(u)
@@ -575,7 +652,7 @@ class PetCog(commands.Cog):
         eggs = [(e["t"], max(0.0, 1 - max(0, e["ready"] - now) / PI.EGGS[e["t"]]["secs"]), e["ready"] <= now) for e in u["pet_eggs"]]
         e = discord.Embed(title="🐾 NUÔI THÚ CƯNG & THÁM HIỂM", color=0xffc45a)
         ups = " • ".join(f"{UPGRADES[c][0].split(' ', 1)[0]} {u['pet_up'].get(c, 0)}" for c in UPGRADES)
-        free = "🎁 **Trứng miễn phí hôm nay đang chờ bạn!**" if u["pet_free"] != today() else "Trứng miễn phí: đã nhận hôm nay."
+        free = streak_text(u)
         e.description = (f"💰 **{u['money']:,} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
                          f"{free}\nNâng cấp: {ups}")
         if u["pet_msgs"]:
@@ -632,15 +709,14 @@ class PetCog(commands.Cog):
             return await ctx.send("❌ Không tìm thấy thú mang số # đó.")
         gear = ", ".join(PI.ACCESSORIES[a]["name"] for a in (p.get("acc") or {}).values() if a in PI.ACCESSORIES)
         lines = bonus_lines(p) + ([f"Mặc: {gear}"] if gear else [])
-        e = discord.Embed(title=f"🐾 {pet_title(p)} — Cấp {p['lv']}", color=0xffc45a)
+        e = discord.Embed(title=f"🐾 {pet_title(p)} — Cấp {p['lv']} • {PI.lv_title(p['lv'])}", color=0xffc45a)
         e.set_footer(text=f"Chủ nhân: {owner.display_name}")
         kw = {}
         if HAS_PIL:
             try:
-                shiny, star, acc = look_of(p)
                 e.set_image(url="attachment://the.png")
                 kw["file"] = to_file(await asyncio.to_thread(
-                    PI.pet_card, p["sp"], p["lv"], f"Thú của {owner.display_name}"[:28], shiny, star, acc, lines), "the.png")
+                    lambda: PI.pet_card(p["sp"], p["lv"], f"Thú của {owner.display_name}"[:28], lines=lines, **card_kwargs(p))), "the.png")
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ thẻ thú: {ex}")
         if "file" not in kw:
@@ -664,6 +740,10 @@ class PetCog(commands.Cog):
         if pid is None:
             return await ctx.send("Cách dùng: `!nangsao <số #>` — hiến các thú trùng loài để thêm ★ (+10% vàng/sao).")
         await ctx.send(self.do_star(ctx.author.id, pid))
+
+    @commands.command(name="santhu", aliases=["hunt"])
+    async def santhu(self, ctx, pid: int = None):
+        await ctx.send(self.do_hunt(ctx.author.id, pid))
 
     @commands.command(name="bosuutap", aliases=["zoo", "bst"])
     @commands.cooldown(1, 5, commands.BucketType.user)
@@ -842,7 +922,7 @@ class FeedView(OwnedView):
 
     def embed(self):
         return discord.Embed(title="🍖 CHO ĂN", color=0xe98a4f, description=(
-            "Chọn thú rồi bấm món ăn. Cấp tối đa **30**; mỗi cấp cần nhiều XP hơn cấp trước.\n"
+            f"Chọn thú rồi bấm món ăn. Cấp tối đa **{MAX_LV}**; mỗi cấp cần nhiều XP hơn cấp trước.\n"
             + "\n".join(f"{n} — {c:,} Vàng → +{x} XP" for n, c, x in FOODS.values())))
 
     async def pick(self, interaction):
