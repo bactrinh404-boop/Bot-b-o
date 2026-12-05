@@ -13,6 +13,7 @@ Dữ liệu nằm trong hồ sơ người chơi (pets, pet_eggs, pet_up, pet_lis
 Thời gian lưu bằng mốc timestamp → bot restart không mất tiến độ ấp trứng / thám hiểm.
 """
 import asyncio
+import io
 import random
 import string
 import time
@@ -28,6 +29,9 @@ import pet_images as PI
 SP = PI.SPECIES
 BASE_SLOTS, EGG_SLOTS, MAX_LV = 5, 3, 50
 SHINY_RATE, MAX_STAR, DROP_RATE = 0.02, 5, 0.015   # shiny 2%/lần nở • sao tối đa • tỉ lệ rơi phụ kiện/chuyến (chuyến ngắn ~6 lần nên chia 6)
+# Đợt 4: gear
+MERGE_N, MERGE_FEE = 3, 0.5            # ghép 3 món trùng → bản ✦ (×1,3 chỉ số), phí = 50% giá món: chỗ tiêu vàng của gear
+TIME_CUT_MAX, WILD_BOOST_MAX = 0.30, 1.0   # trần giảm thời gian đi (thú) • trần cộng tỉ lệ gặp thú hoang (+100%): chặn thu nhập/số thú tăng vô hạn khi chồng gear
 MARKET_TAX = 0.05                        # thuế khi bán — nơi tiêu vàng của chợ
 PRICE_MIN, PRICE_MAX, MAX_LISTINGS = 10_000, 5_000_000_000, 5
 
@@ -37,16 +41,76 @@ FOODS = {"carot": ("🥕 Cà Rốt", 8_000, 18), "quy": ("🍪 Bánh Quy", 20_00
          "trai": ("🍎 Trái Thần", 500_000, 2000), "mat": ("🍯 Mật Ong Vàng", 1_000_000, 4500),
          "keo": ("💎 Kẹo Pha Lê", 3_000_000, 15_000), "rong": ("🐉 Thịt Rồng", 10_000_000, 55_000)}
 # (tên, giây đi, vàng gốc, rủi ro về tay trắng)
-DESTS = {"rung": ("🌲 Rừng Rậm", 10 * 60, 4_200, 0.05), "sanho": ("🌊 Bãi San Hô", 20 * 60, 9_300, 0.07),
+DESTS = {"suoi": ("🏞️ Suối Nhỏ", 60, 350, 0.02), "dong": ("🌾 Đồng Cỏ", 3 * 60, 1_100, 0.03),
+         "bai": ("🏖️ Bãi Biển", 5 * 60, 1_900, 0.04),
+         "rung": ("🌲 Rừng Rậm", 10 * 60, 4_200, 0.05), "sanho": ("🌊 Bãi San Hô", 20 * 60, 9_300, 0.07),
          "hang": ("🕳️ Hang Động Pha Lê", 30 * 60, 16_700, 0.10), "nuituyet": ("⛰️ Núi Tuyết", 45 * 60, 28_500, 0.12),
          "samac": ("🏜️ Sa Mạc Cổ Đại", 3600, 43_300, 0.15), "nuilua": ("🌋 Núi Lửa", 5400, 72_000, 0.18),
          "dao": ("🏝️ Đảo Thần Bí", 2 * 3600, 108_000, 0.22), "may": ("☁️ Thành Phố Mây", 3 * 3600, 180_000, 0.25),
-         "tinhvan": ("🌌 Cổng Tinh Vân", 4 * 3600, 280_000, 0.30)}
+         "tinhvan": ("🌌 Cổng Tinh Vân", 4 * 3600, 280_000, 0.30),
+         "dainguyen": ("🏛️ Đền Thần Cổ", 5 * 3600, 400_000, 0.35), "vucsau": ("🌊 Vực Biển Sâu", 6 * 3600, 540_000, 0.38),
+         "thienha": ("🪐 Thiên Hà Xa", 8 * 3600, 800_000, 0.42), "longdia": ("🐲 Long Địa", 10 * 3600, 1_100_000, 0.45),
+         "hukhong": ("🕳️ Cõi Hư Không", 12 * 3600, 1_500_000, 0.48),
+         # điểm sự kiện: chỉ xuất phát được khi thời tiết hiện tại đúng (xem EVENT_DEST); đi ≤ 2 giờ nên gọn trong một khối thời tiết
+         "matbao": ("⛈️ Mắt Bão", 5400, 120_000, 0.20), "saoroi": ("🌠 Bãi Sao Rơi", 2 * 3600, 160_000, 0.20),
+         "vucvong": ("🌈 Vườn Cầu Vồng", 3600, 100_000, 0.15), "nguyet": ("🌘 Điện Nguyệt Thực", 2 * 3600, 300_000, 0.20)}
+EVENT_DEST = {"matbao": "bao", "saoroi": "saobang", "vucvong": "cauvong", "nguyet": "nguyetthuc"}   # điểm → thời tiết mở cửa
 # (tên, mô tả mỗi cấp, giá cơ bản, cấp tối đa) — giá cấp k = giá * (k+1)^2
 UPGRADES = {"balo": ("🎒 Balo Thám Hiểm", "+8% vàng", 2_000_000, 5),
             "laban": ("🧭 La Bàn Cổ", "-6% thời gian đi", 3_000_000, 5),
             "bua": ("🍀 Bùa May Mắn", "-2% rủi ro, +3% kho báu x2", 2_500_000, 5),
             "chuong": ("🏠 Mở Rộng Chuồng", "+2 chỗ nuôi", 5_000_000, 5)}
+
+# ---- Đợt 1: thời tiết • thú hoang • mảnh linh hồn • thú Giới Hạn • lai tạo ----
+# Thời tiết toàn server: tính thẳng từ đồng hồ (khối 3 giờ giờ VN) nên không lưu DB và mọi người thấy như nhau.
+WEATHER_BLOCK, WEATHER_DEBUFF = 3 * 3600, 0.85
+# mã: (tên, trọng số %, vùng được buff, hệ số buff, vùng bị debuff | None) — tổng trọng số 100; nguyệt thực + cầu vồng hiếm
+WEATHER = {"nang": ("☀️ Nắng", 28, "rung", 1.15, "nuituyet"), "mua": ("🌧️ Mưa", 20, "sanho", 1.15, "samac"),
+           "suongmu": ("🌫️ Sương mù", 13, "hang", 1.20, "rung"), "tuyet": ("❄️ Tuyết", 12, "nuituyet", 1.20, "nuilua"),
+           "bao": ("⛈️ Bão", 12, "may", 1.20, "dao"), "saobang": ("🌠 Mưa sao băng", 10, "tinhvan", 1.25, "may"),
+           "cauvong": ("🌈 Cầu vồng", 3, "dao", 1.50, None), "nguyetthuc": ("🌘 Nguyệt thực", 2, "nuilua", 1.50, None)}
+SEASON_DAYS = 30                         # một mùa Giới Hạn = 30 ngày
+LIMITED_RATE = {"X": 0.04, "Z": 0.02}    # /chuyến thành công đúng vùng + thời tiết của loài đó
+LIMITED_CAP = {"X": 8, "Z": 3}           # tối đa số con MỖI LOÀI, MỖI MÙA, toàn server
+ANNOUNCE = ("L", "M", "X", "Z")          # nhận được hạng này thì báo cả kênh
+WILD_PER_HOUR = 0.005                    # xác suất gặp thú hoang /chuyến thành công = 0,5% × số giờ đi (trần 5%) — tỉ lệ theo giờ để chuyến 1 phút không spam được
+KIND_BONUS = 1.10                        # thú có "hệ" (kind) hợp vùng (DEST_KINDS) được +10% vàng ở vùng đó
+KIND_NAME = {"cat": "Mèo", "dog": "Chó", "bird": "Chim", "bunny": "Thỏ", "turtle": "Rùa", "dragon": "Rồng"}
+HUNT_SHARD_RATE = 0.04                   # /lần !santhu rơi 1 mảnh (hạng Hiếm, vùng bậc thấp)
+# "hệ" (kind) thích vùng nào: quyết định loài thú hoang / mảnh rơi ở vùng đó
+DEST_KINDS = {"rung": ("bunny", "bird"), "sanho": ("turtle", "bird"), "hang": ("dog", "turtle"),
+              "nuituyet": ("cat", "dog"), "samac": ("cat", "turtle"), "nuilua": ("dragon", "dog"),
+              "dao": ("bird", "turtle", "dragon"), "may": ("bird", "dragon"), "tinhvan": ("dragon", "bird", "dog"),
+              "suoi": ("turtle", "bird"), "dong": ("bunny", "dog"), "bai": ("turtle", "cat"),
+              "dainguyen": ("cat", "dog", "bird"), "vucsau": ("turtle", "dragon"), "thienha": ("bird", "dragon", "cat"),
+              "longdia": ("dragon", "dog"), "hukhong": ("dragon", "cat", "bird"),
+              "matbao": ("bird", "dragon"), "saoroi": ("cat", "bird"), "vucvong": ("bunny", "bird", "dragon"), "nguyet": ("cat", "dragon")}
+SHARD_RARITY = {"rung": "R", "sanho": "R", "hang": "R", "nuituyet": "E", "samac": "E", "nuilua": "E",
+                "dao": "L", "may": "L", "tinhvan": "M", "suoi": "R", "dong": "R", "bai": "R", "dainguyen": "E",
+                "vucsau": "L", "thienha": "L", "longdia": "M", "hukhong": "M",
+                "matbao": "E", "saoroi": "L", "vucvong": "L", "nguyet": "M"}            # vùng nào rơi mảnh hạng nào
+SHARD_NEED = {"R": 12, "E": 25, "L": 50, "M": 100}                 # đủ ngần này mảnh → triệu hồi chắc chắn
+SUMMON_FEE = {"R": 1_500_000, "E": 15_000_000, "L": 100_000_000, "M": 600_000_000}   # chỗ tiêu vàng
+# lai 2 thú CÙNG hạng: (phí, {hạng ra: %}); thứ tự = (giữ hạng, lên hạng); không bao giờ ra M/Giới Hạn
+BREED = {"C": (500_000, {"C": 55, "R": 45}), "R": (4_000_000, {"R": 60, "E": 40}), "E": (30_000_000, {"E": 70, "L": 30})}
+BREED_SAME = 10                          # hai con trùng loài: +10 điểm % chuyển từ "giữ hạng" sang "lên hạng"
+
+# ---- Đợt 3: kinh tế (nhiệm vụ • mốc bộ sưu tập • vé sự kiện • thưởng săn) ----
+HUNT_BASE, HUNT_PER_LV = 800, 25         # vàng săn = (800 + 25×cấp) × √hệ số độ hiếm (trước Đợt 3: 200 + 10×cấp, không phân hạng); phần cố định lớn → lợi nhiều ở đầu game, cuối game không đáng kể
+EVENT_TICKET = 0.20                      # vé điểm sự kiện = 20% vàng gốc mỗi thú (đã nhân độ hiếm + cấp): thu lại phần "premium" của sự kiện, tự lớn theo người chơi
+LIMITED = ("X", "Z")                     # hạng Giới Hạn: không tính vào mốc số loài vì bị khóa suất theo mùa
+ZOO_MILESTONES = {10: 1_000_000, 25: 8_000_000, 40: 40_000_000, 55: 150_000_000, 70: 600_000_000}   # số loài (không Giới Hạn) trong sổ → thưởng một lần
+# Đợt 5 — hoạt ảnh GIF. "rare": chỉ chiếu GIF khi rơi đồ/thú hiếm (săn thường = ảnh tĩnh nhỏ) • "always": luôn GIF • "off": chỉ chữ
+ANIM_MODE = "rare"
+# vùng → cảnh nền của hoạt ảnh (khóa của PI.SCENES)
+DEST_SCENE = {"suoi": "rung", "dong": "rung", "bai": "sanho", "rung": "rung", "sanho": "sanho", "hang": "hang", "nuituyet": "tuyet",
+              "samac": "sa", "nuilua": "lua", "dao": "sanho", "may": "may", "tinhvan": "dem", "dainguyen": "sa", "vucsau": "sanho",
+              "thienha": "dem", "longdia": "lua", "hukhong": "dem", "matbao": "may", "saoroi": "dem", "vucvong": "may", "nguyet": "dem"}
+QUEST_UNIT = {"trip": 6_000, "hunt": 1_000, "feed": 4_000, "hatch": 15_000}     # vàng cho mỗi đơn vị mục tiêu, nhân (1 + cấp cao nhất // 10): 1×..6×
+QUEST_NAME = {"trip": "Thu hoạch thám hiểm thành công", "hunt": "Đi săn (!santhu)", "feed": "Cho thú ăn", "hatch": "Nở trứng"}
+QUEST_WEEK_MULT = 2                      # nhiệm vụ tuần trả gấp đôi trên mỗi đơn vị
+DAILY_POOL = (("trip", 3), ("trip", 5), ("hunt", 10), ("hunt", 20), ("feed", 3), ("feed", 6), ("hatch", 1), ("hatch", 2))
+WEEKLY_POOL = (("trip", 20), ("trip", 35), ("hunt", 80), ("hunt", 140), ("feed", 25), ("hatch", 6))
 
 
 # ==========================================
@@ -88,7 +152,8 @@ def parse_gold(text):
 def pstate(u):
     for k, v in (("pets", []), ("pet_eggs", []), ("pet_up", {}), ("pet_seq", 0), ("pet_free", 0),
                  ("pet_listings", []), ("pet_msgs", []), ("pet_gear", {}), ("pet_dex", []),
-                 ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0)):
+                 ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0),
+                 ("pet_shards", {}), ("pet_ltd", []), ("pet_quest", {})):
         u.setdefault(k, v)
     now = time.time()
     for e in u["pet_eggs"]:
@@ -118,16 +183,20 @@ def sync_dex(u):
             u["pet_dex"].append(sp)
 
 
+def new_pet(u, sp, rng=random):
+    """Tạo thú cấp 1 (chưa cho vào chuồng) — dùng chung cho nở trứng, thú hoang, triệu hồi, lai tạo."""
+    u["pet_seq"] += 1
+    return {"id": u["pet_seq"], "sp": sp, "lv": 1, "xp": 0, "away": None,
+            "shiny": rng.random() < SHINY_RATE, "star": 1, "acc": {"hat": None, "back": None, "aura": None}}
+
+
 def hatch(u, egg_code, rng=random):
     odds = PI.EGGS[egg_code]["odds"]
     r = rng.choices(list(odds), list(odds.values()))[0]
-    sp = rng.choice([c for c, s in SP.items() if s["r"] == r])
-    u["pet_seq"] += 1
-    pet = {"id": u["pet_seq"], "sp": sp, "lv": 1, "xp": 0, "away": None,
-           "shiny": rng.random() < SHINY_RATE, "star": 1, "acc": {"hat": None, "back": None, "aura": None}}
+    pet = new_pet(u, rng.choice([c for c, s in SP.items() if s["r"] == r]), rng)
     if egg_code == "bi_an":  # quà Bí Ẩn: 50% một phụ kiện, 50% +5 cấp
         if rng.random() < 0.5:
-            gift = rng.choice(list(PI.ACCESSORIES))
+            gift = PI.random_acc(rng)
             u["pet_gear"][gift] = u["pet_gear"].get(gift, 0) + 1
             u["pet_msgs"].append(f"🎁 Trứng Bí Ẩn tặng kèm **{PI.ACCESSORIES[gift]['name']}**!")
         else:
@@ -153,7 +222,7 @@ def add_xp(pet, n):
     return gained
 
 
-ZOO_REWARDS = {"C": 2_000_000, "R": 10_000_000, "E": 50_000_000}   # thưởng một lần khi đủ toàn bộ loài của hạng
+ZOO_REWARDS = {"C": 2_000_000, "R": 10_000_000, "E": 50_000_000, "L": 500_000_000, "M": 2_000_000_000}   # thưởng một lần khi đủ toàn bộ loài của hạng (X/Z không có)
 
 
 def zoo_progress(u):
@@ -170,6 +239,22 @@ def claim_zoo(u):
         have, total = zoo_progress(u)[r]
         if have == total and r not in u["pet_zoo_claimed"]:
             u["pet_zoo_claimed"].append(r)
+            u["money"] += gold
+            got += gold
+    return got
+
+
+def dex_count(u):
+    """Số loài (không tính Giới Hạn) đã có trong sổ Zoo."""
+    return sum(1 for c in set(u["pet_dex"]) if c in SP and SP[c]["r"] not in LIMITED)
+
+
+def claim_milestones(u):
+    """Nhận thưởng các mốc số loài vừa đạt (mỗi mốc một lần, lưu "n10".. chung pet_zoo_claimed) → số vàng nhận được."""
+    n, got = dex_count(u), 0
+    for k, gold in ZOO_MILESTONES.items():
+        if n >= k and f"n{k}" not in u["pet_zoo_claimed"]:
+            u["pet_zoo_claimed"].append(f"n{k}")
             u["money"] += gold
             got += gold
     return got
@@ -194,11 +279,28 @@ def top_rows(db, key):
 
 
 SLOT_NAME = {"hat": "Mũ", "back": "Lưng", "aura": "Hào quang"}
-STAT_TEXT = {"gold": "vàng thám hiểm", "xp": "XP nhận thêm", "time": "thời gian đi", "treasure": "tỉ lệ kho báu x2"}
+STAT_TEXT = {"gold": "vàng thám hiểm", "xp": "XP nhận thêm", "time": "thời gian đi", "treasure": "tỉ lệ kho báu x2",
+             "safe": "rủi ro về tay trắng", "wild": "tỉ lệ gặp thú hoang", "drop": "tỉ lệ rơi phụ kiện"}
+
+
+def pct(v):
+    return f"{round(v * 100, 1):g}"   # 0.1 → "10", 0.015 → "1.5"
 
 
 def acc_desc(a):
-    return f"{'-' if a['stat'] == 'time' else '+'}{round(a['val'] * 100)}% {STAT_TEXT[a['stat']]}"
+    return f"{'-' if a['stat'] in ('time', 'safe') else '+'}{pct(a['val'])}% {STAT_TEXT[a['stat']]}"
+
+
+def set_id(acc):
+    """Mã bộ nếu 3 slot đang mặc đủ 3 món (bản thường hoặc ✦) của cùng một bộ, ngược lại None."""
+    ids = [(PI.ACCESSORIES.get((acc or {}).get(s)) or {}).get("from", (acc or {}).get(s)) for s in SLOT_NAME]
+    return next((k for k, st in PI.SETS.items() if ids == [st[s] for s in SLOT_NAME]), None)
+
+
+def acc_tag(c, a):
+    """Mô tả một món kèm tên bộ (nếu thuộc bộ nào)."""
+    sid = PI.SET_OF.get(a.get("from", c))
+    return acc_desc(a) + (f" • {PI.SETS[sid]['name']}" if sid else "")
 
 
 def pet_title(p):
@@ -207,17 +309,25 @@ def pet_title(p):
 
 
 def bonus_lines(p):
-    """Tối đa 2 dòng chỉ số cộng thêm; thú không có gì → []."""
-    b, a, c = pet_bonus(p), [], []
+    """Tối đa 4 dòng chỉ số cộng thêm (đã gồm chỉ số của bộ nếu đủ bộ); thú không có gì → []."""
+    b, a, c, d, e = pet_bonus(p), [], [], [], []
     if b["gold"] > 1:
         a.append(f"Vàng +{round((b['gold'] - 1) * 100)}%")
     if b["xp"]:
         a.append(f"XP +{round(b['xp'] * 100)}%")
     if b["time"]:
-        c.append(f"Thời gian đi -{round(b['time'] * 100)}%")
+        c.append(f"Thời gian đi -{pct(min(b['time'], TIME_CUT_MAX))}%")
     if b["treasure"]:
         c.append(f"Kho báu x2 +{round(b['treasure'] * 100)}%")
-    return [" • ".join(x) for x in (a, c) if x]
+    if b["safe"]:
+        d.append(f"Tay trắng -{pct(b['safe'])}%")
+    if b["wild"]:
+        d.append(f"Thú hoang +{round(min(b['wild'], WILD_BOOST_MAX) * 100)}%")
+    if b["drop"]:
+        e.append(f"Rơi đồ +{round(b['drop'] * 100)}%")
+    if (sid := set_id(p.get("acc"))):
+        e.append(f"Đủ {PI.SETS[sid]['name']}")
+    return [" • ".join(x) for x in (a, c, d, e) if x]
 
 
 def card_kwargs(p):
@@ -232,17 +342,17 @@ def look_of(pet):
 
 
 def pet_bonus(pet):
-    """Chỉ số cộng thêm của một thú: gold = hệ số nhân; xp/time/treasure = phần trăm cộng dồn (0.1 = 10%)."""
-    b = {"gold": 1.0, "xp": 0.0, "time": 0.0, "treasure": 0.0}
+    """Chỉ số cộng thêm của một thú: gold = hệ số nhân; còn lại (xp/time/treasure/safe/wild/drop) = phần trăm cộng dồn (0.1 = 10%)."""
+    b = {"gold": 1.0, "xp": 0.0, "time": 0.0, "treasure": 0.0, "safe": 0.0, "wild": 0.0, "drop": 0.0}
     gold_acc = 0.0
-    for aid in (pet.get("acc") or {}).values():
-        a = PI.ACCESSORIES.get(aid)
-        if a is None:
-            continue
-        if a["stat"] == "gold":
-            gold_acc += a["val"]
+    fx = [(a["stat"], a["val"]) for aid in (pet.get("acc") or {}).values() if (a := PI.ACCESSORIES.get(aid))]
+    if (sid := set_id(pet.get("acc"))):
+        fx.append((PI.SETS[sid]["stat"], PI.SETS[sid]["val"]))
+    for stat, val in fx:
+        if stat == "gold":
+            gold_acc += val
         else:
-            b[a["stat"]] += a["val"]
+            b[stat] += val
     b["gold"] = ((1.5 if pet.get("shiny") else 1.0) * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1 + gold_acc)
                  * (1 + 0.05 * PI.awaken_tier(pet.get("lv", 1))))
     return b
@@ -280,7 +390,8 @@ def equip(u, pid, acc_id):
     if u["pet_gear"][acc_id] == 0:
         del u["pet_gear"][acc_id]
     acc[a["slot"]] = acc_id
-    return f"✅ **{SP[p['sp']]['name']}** đã mặc **{a['name']}**."
+    sid = set_id(acc)
+    return f"✅ **{SP[p['sp']]['name']}** đã mặc **{a['name']}**." + (f" 🎽 Đủ **{PI.SETS[sid]['name']}**: {acc_desc(PI.SETS[sid])}!" if sid else "")
 
 
 def unequip(u, pid, slot):
@@ -295,6 +406,25 @@ def unequip(u, pid, slot):
     p["acc"][slot] = None
     _gear_add(u, aid)
     return f"✅ Đã tháo **{PI.ACCESSORIES[aid]['name']}** về kho."
+
+
+def merge_gear(u, acc_id):
+    """Ghép MERGE_N món trùng trong kho + phí → 1 bản ✦ (không ghép tiếp bản ✦). Kiểm tra rồi ghi liền nhau."""
+    a = PI.SHOP_ACC.get(acc_id)
+    if a is None:
+        return "❌ Chỉ ghép được phụ kiện thường (mã ở `!phukien`), bản ✦ không ghép tiếp."
+    have, fee = u["pet_gear"].get(acc_id, 0), int(a["price"] * MERGE_FEE)
+    if have < MERGE_N:
+        return f"❌ Cần **{MERGE_N}** món **{a['name']}** trong kho (bạn có {have}). Món đang mặc phải tháo ra trước."
+    if u["money"] < fee:
+        return f"❌ Phí ghép **{fee:,} Vàng** (bạn có {u['money']:,})."
+    u["money"] -= fee
+    u["pet_gear"][acc_id] -= MERGE_N
+    if u["pet_gear"][acc_id] == 0:
+        del u["pet_gear"][acc_id]
+    _gear_add(u, acc_id + "_p")
+    b = PI.ACCESSORIES[acc_id + "_p"]
+    return f"✅ Ghép {MERGE_N} **{a['name']}** → **{b['name']}** ({acc_desc(b)}). Phí -{fee:,} Vàng, còn {u['money']:,}."
 
 
 def star_plan(u, pid):
@@ -322,6 +452,136 @@ def star_up(u, pid):
     return f"⭐ **{SP[p['sp']]['name']}** lên ★{star + 1}! (hiến {star} thú trùng loài, +10% vàng thám hiểm mỗi sao)"
 
 
+def weather_at(t=None):
+    """Mã thời tiết của khối giờ chứa t (mặc định: bây giờ). Cùng khối → cùng kết quả."""
+    block = int(((time.time() if t is None else t) + 7 * 3600) // WEATHER_BLOCK)
+    return random.Random(block).choices(list(WEATHER), [w[1] for w in WEATHER.values()])[0]
+
+
+def weather_mult(dest, w):
+    """Hệ số vàng của vùng dest dưới thời tiết w (w None/lạ = 1.0, vd chuyến đi từ trước Đợt 1)."""
+    if w not in WEATHER:
+        return 1.0
+    _, _, up, k, down = WEATHER[w]
+    return k if dest == up else WEATHER_DEBUFF if dest == down else 1.0
+
+
+def weather_line(t=None):
+    t = time.time() if t is None else t
+    w = weather_at(t)
+    name, _, up, k, down = WEATHER[w]
+    parts = [f"{name} (đổi sau {fmt_dur(WEATHER_BLOCK - int(t + 7 * 3600) % WEATHER_BLOCK)})", f"🔼 {DESTS[up][0]} +{round((k - 1) * 100)}%"]
+    if down:
+        parts.append(f"🔽 {DESTS[down][0]} -{round((1 - WEATHER_DEBUFF) * 100)}%")
+    ltd = sorted({DESTS[s["lim"][0]][0] for s in SP.values() if s.get("lim", (0, 0))[1] == w})
+    if ltd:
+        parts.append("✨ Thú Giới Hạn xuất hiện ở " + ", ".join(ltd))
+    return "🌦️ " + " • ".join(parts)
+
+
+def season():
+    return today() // SEASON_DAYS
+
+
+def ltd_count(db, sp, ssn):
+    """Số con loài sp đã rơi trong mùa ssn trên toàn server — đếm từ pet_ltd của mọi hồ sơ (bán/hiến thú không làm tăng suất)."""
+    return sum(1 for u in db.values() if isinstance(u, dict) for s, c in u.get("pet_ltd", []) if s == ssn and c == sp)
+
+
+def roll_limited(db, dest, weather, rng=random):
+    """Chuyến thành công → mã loài Giới Hạn | None. Chỉ loài đúng (vùng, thời tiết) và mùa này còn suất."""
+    for c, s in SP.items():
+        if s.get("lim") == (dest, weather) and rng.random() < LIMITED_RATE[s["r"]] and ltd_count(db, c, season()) < LIMITED_CAP[s["r"]]:
+            return c
+    return None
+
+
+def dest_pool(dest, r):
+    """Loài hạng r hợp với vùng (theo hệ); không có thì lấy mọi loài hạng r."""
+    return [c for c, s in SP.items() if s["r"] == r and s["kind"] in DEST_KINDS[dest]] or [c for c, s in SP.items() if s["r"] == r]
+
+
+def wild_odds(dest):
+    """Hạng thú hoang theo bậc vùng: bậc thấp toàn Thường/Hiếm, vùng sâu mới có Sử Thi/Huyền Thoại; không bao giờ Thần Thoại."""
+    secs = DESTS[dest][1]
+    return {"C": 85, "R": 15} if secs < 2700 else {"C": 40, "R": 50, "E": 10} if secs < 7200 else {"R": 55, "E": 40, "L": 5}
+
+
+def wild_rate(dest):
+    return min(0.05, WILD_PER_HOUR * DESTS[dest][1] / 3600)
+
+
+def roll_wild(dest, rng=random, boost=0.0):
+    """Chuyến thành công → mã loài thú hoang gặp được | None. boost = chỉ số "wild" của thú (tối đa +WILD_BOOST_MAX); không áp cho Giới Hạn."""
+    if rng.random() >= wild_rate(dest) * (1 + min(boost, WILD_BOOST_MAX)):
+        return None
+    odds = wild_odds(dest)
+    return rng.choice(dest_pool(dest, rng.choices(list(odds), list(odds.values()))[0]))
+
+
+def shard_rate(dest):
+    """Xác suất rơi 1 mảnh /chuyến thành công: tỉ lệ theo thời lượng (~0,12 mảnh/giờ, trần 0,9/chuyến) để chuyến ngắn không lợi hơn."""
+    return min(0.9, 0.12 * DESTS[dest][1] / 3600)
+
+
+def roll_shard(dest, rng=random):
+    """Chuyến thành công → mã loài rơi mảnh | None."""
+    return rng.choice(dest_pool(dest, SHARD_RARITY[dest])) if rng.random() < shard_rate(dest) else None
+
+
+def add_shard(u, sp, n=1):
+    u["pet_shards"][sp] = u["pet_shards"].get(sp, 0) + n
+
+
+def summon(u, sp, rng=random):
+    """Đổi đủ mảnh + phí lấy thú loài sp (chắc chắn, không may rủi) → (thông báo, thú | None)."""
+    r = SP[sp]["r"] if sp in SP else None
+    if r not in SHARD_NEED:
+        return "❌ Loài này không triệu hồi được bằng mảnh linh hồn.", None
+    need, fee, have = SHARD_NEED[r], SUMMON_FEE[r], u["pet_shards"].get(sp, 0)
+    if have < need:
+        return f"❌ **{SP[sp]['name']}** cần **{need}** mảnh (bạn có {have}).", None
+    if u["money"] < fee:
+        return f"❌ Phí triệu hồi **{fee:,} Vàng** (bạn có {u['money']:,}).", None
+    if len(u["pets"]) >= slots(u):
+        return f"🏠 Chuồng đầy ({slots(u)} chỗ) — bán bớt thú hoặc nâng cấp chuồng.", None
+    u["pet_shards"][sp] = have - need
+    u["money"] -= fee
+    pet = new_pet(u, sp, rng)
+    u["pets"].append(pet)
+    sync_dex(u)
+    return f"🔮 Triệu hồi thành công **{pet_title(pet)}**! (-{need} mảnh, -{fee:,} Vàng)", pet
+
+
+def breed(u, a, b, rng=random):
+    """Lai 2 thú cùng hạng (C/R/E, không Shiny, không đang đi) → 1 thú mới cấp 1; hai bố mẹ mất, phụ kiện về kho."""
+    pa, pb = find_pet(u, a), find_pet(u, b)
+    if a == b or pa is None or pb is None:
+        return "❌ Chọn đúng 2 thú khác nhau.", None
+    r = SP[pa["sp"]]["r"]
+    if r != SP[pb["sp"]]["r"] or r not in BREED:
+        return "❌ Cần 2 thú **cùng độ hiếm** Thường / Hiếm / Sử Thi.", None
+    if any(p.get("shiny") or is_away(p) for p in (pa, pb)):
+        return "❌ Thú Shiny hoặc đang thám hiểm không lai được.", None
+    fee, odds = BREED[r]
+    if u["money"] < fee:
+        return f"❌ Phí lai tạo **{fee:,} Vàng** (bạn có {u['money']:,}).", None
+    w = list(odds.values())
+    if pa["sp"] == pb["sp"]:
+        w[0], w[1] = w[0] - BREED_SAME, w[1] + BREED_SAME
+    rr = rng.choices(list(odds), w)[0]
+    kinds = {SP[pa["sp"]]["kind"], SP[pb["sp"]]["kind"]}
+    sp = rng.choice([c for c, s in SP.items() if s["r"] == rr and s["kind"] in kinds] or [c for c, s in SP.items() if s["r"] == rr])
+    for p in (pa, pb):
+        strip_acc(u, p)
+        u["pets"].remove(p)
+    u["money"] -= fee
+    pet = new_pet(u, sp, rng)
+    u["pets"].append(pet)
+    sync_dex(u)
+    return f"🧬 Lai tạo ra **{pet_title(pet)}**! (-{fee:,} Vàng, hai thú bố mẹ đã mất)", pet
+
+
 HUNT_CD = 60   # giây giữa hai lần !santhu
 STREAK_GOLD = 20_000   # vàng thưởng mỗi ngày trong chuỗi (tối đa 7 ngày)
 
@@ -336,34 +596,139 @@ def streak_text(u):
 
 
 def hunt_reward(pet, rng=random):
-    """Thưởng một lần săn: XP và vàng cố định theo cấp; một lần quay duy nhất chia loại rơi:
-    1% Trứng Bạc • 2% phụ kiện • 10% Bánh Quy • còn lại không rơi."""
-    roll = rng.random()
-    drop = "egg" if roll < 0.01 else "acc" if roll < 0.03 else "cookie" if roll < 0.13 else None
-    return {"xp": 2 + pet["lv"] // 10, "gold": 200 + 10 * pet["lv"], "drop": drop}
+    """Thưởng một lần săn: XP cố định theo cấp, vàng theo cấp + độ hiếm; một lần quay duy nhất chia loại rơi:
+    1% Trứng Bạc • 2% phụ kiện (×(1 + chỉ số drop)) • 10% Bánh Quy • còn lại không rơi."""
+    roll, acc_hi = rng.random(), 0.01 + 0.02 * (1 + pet_bonus(pet)["drop"])   # phụ kiện 2% × (1 + drop); Bánh Quy giữ 10%
+    drop = "egg" if roll < 0.01 else "acc" if roll < acc_hi else "cookie" if roll < acc_hi + 0.10 else None
+    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"]) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** 0.5
+    return {"xp": 2 + pet["lv"] // 10, "gold": int(gold), "drop": drop}
 
 
-def roll_drop(rng=random):
-    """Phụ kiện rơi sau chuyến thám hiểm thành công → mã phụ kiện | None."""
-    return rng.choice(list(PI.ACCESSORIES)) if rng.random() < DROP_RATE else None
+def want_anim(rare):
+    """Có chiếu GIF không? rare = sự kiện này thuộc loại hiếm (rơi đồ hiếm, thú L/M/Giới Hạn...)."""
+    return bool(HAS_PIL and (ANIM_MODE == "always" or (ANIM_MODE == "rare" and rare)))
 
 
-def roll_trip(pet, dest, up, rng=random):
-    """→ (vàng, 'ok' | 'treasure' | 'fail')."""
+def rare_pet(p):
+    return SP[p["sp"]]["r"] in ("L", "M") + LIMITED or bool(p.get("shiny"))
+
+
+def hunt_scene(pet):
+    """Cảnh săn: vùng bậc thấp đầu tiên hợp "hệ" của thú (rừng/san hô/hang), không có thì rừng."""
+    return DEST_SCENE[next((d for d in ("rung", "sanho", "hang") if SP[pet["sp"]]["kind"] in DEST_KINDS[d]), "rung")]
+
+
+def gif_file(data, name):
+    return discord.File(io.BytesIO(data), filename=name)
+
+
+async def reveal_file(p, banner, egg=None, rare=None):
+    """GIF lộ diện thú p (dựng ở thread riêng) | None nếu không cần chiếu hoặc lỗi. Gọi SAU khi đã ghi dữ liệu."""
+    if not want_anim(rare_pet(p) if rare is None else rare):
+        return None
+    try:
+        return gif_file(await asyncio.to_thread(lambda: PI.gif_bytes(*PI.reveal_frames(
+            p["sp"], banner, p.get("shiny", False), p.get("acc"), egg, "dem", weather_at()))), "lo.gif")
+    except Exception as ex:
+        print(f"⚠️ Lỗi dựng GIF: {ex}")
+        return None
+
+
+async def send_reveal(interaction, msg, pet, banner):
+    """Trả lời (ẩn) msg; thú hiếm kèm GIF lộ diện. Dữ liệu đã ghi xong trước khi gọi."""
+    if pet and want_anim(rare_pet(pet)):
+        await interaction.response.defer(ephemeral=True)
+        f = await reveal_file(pet, banner)
+        return await interaction.followup.send(msg, ephemeral=True, **({"file": f} if f else {}))
+    await interaction.response.send_message(msg, ephemeral=True)
+
+
+def week_id(day=None):
+    return ((today() if day is None else day) + 3) // 7   # ngày 0 (1/1/1970) là thứ Năm → tuần đổi vào thứ Hai giờ VN
+
+
+def quests(day=None):
+    """→ [(mã, loại, mục tiêu, là_tuần)]: 3 nhiệm vụ ngày + 2 nhiệm vụ tuần, khác loại nhau trong mỗi nhóm.
+    Tính thẳng từ ngày/tuần (như weather_at) nên không lưu DB, mọi người cùng bộ nhiệm vụ."""
+    day, out = today() if day is None else day, []
+    for tag, seed, pool, n in (("d", day, DAILY_POOL, 3), ("w", week_id(day), WEEKLY_POOL, 2)):
+        kinds = set()
+        for kind, goal in random.Random(f"{tag}{seed}").sample(pool, len(pool)):
+            if kind not in kinds and len(kinds) < n:
+                kinds.add(kind)
+                out.append((f"{tag}:{kind}:{goal}", kind, goal, tag == "w"))
+    return out
+
+
+def quest_gold(u, kind, goal, weekly):
+    """Thưởng theo tiến độ: cấp cao nhất 1–9 → ×1 … cấp 50 → ×6 (người mới được đủ dùng, cuối game không bị lạm phát)."""
+    scale = 1 + max((p["lv"] for p in u["pets"]), default=1) // 10
+    return QUEST_UNIT[kind] * goal * scale * (QUEST_WEEK_MULT if weekly else 1)
+
+
+def quest_sync(u):
+    """Reset tiến độ khi sang ngày/tuần mới (hồ sơ cũ chưa có pet_quest cũng chạy được) → dict trạng thái."""
+    q, d, w = u["pet_quest"], today(), week_id()
+    if q.get("d") != d:
+        q.update(d=d, p={})
+        q["paid"] = [x for x in q.get("paid", []) if x[0] == "w"]
+    if q.get("w") != w:
+        q.update(w=w, wp={})
+        q["paid"] = [x for x in q.get("paid", []) if x[0] != "w"]
+    q.setdefault("p", {}), q.setdefault("wp", {}), q.setdefault("paid", [])
+    return q
+
+
+def quest_add(u, kind, n=1):
+    """Cộng tiến độ; nhiệm vụ nào vừa đủ thì trả vàng NGAY (mỗi nhiệm vụ một lần) → list dòng thông báo.
+    Gọi trong cùng khối kiểm tra-ghi (đồng bộ) với hành động gây ra nó."""
+    q, lines = quest_sync(u), []
+    q["p"][kind] = q["p"].get(kind, 0) + n
+    q["wp"][kind] = q["wp"].get(kind, 0) + n
+    for qid, k, goal, weekly in quests():
+        if k == kind and qid not in q["paid"] and q["wp" if weekly else "p"][k] >= goal:
+            g = quest_gold(u, k, goal, weekly)
+            q["paid"].append(qid)
+            u["money"] += g
+            lines.append(f"📜 Xong nhiệm vụ {'tuần' if weekly else 'ngày'} **{QUEST_NAME[k]} {goal} lần** — +{g:,} Vàng")
+    return lines
+
+
+def quest_text(u):
+    q = quest_sync(u)
+    return "\n".join(f"{'✅' if qid in q['paid'] else '⬜'} {'📅 Tuần' if weekly else '☀️ Ngày'}: {QUEST_NAME[k]} "
+                     f"{min(q['wp' if weekly else 'p'].get(k, 0), goal)}/{goal} — {quest_gold(u, k, goal, weekly):,} Vàng"
+                     for qid, k, goal, weekly in quests())
+
+
+def ticket_fee(pets, dest):
+    """Vé vào điểm sự kiện cho cả đoàn (điểm thường = 0)."""
+    if dest not in EVENT_DEST:
+        return 0
+    return sum(int(EVENT_TICKET * DESTS[dest][2] * PI.RARITY[SP[p["sp"]]["r"]][2] * (1 + 0.04 * (p["lv"] - 1))) for p in pets)
+
+
+def roll_drop(rng=random, boost=0.0):
+    """Phụ kiện rơi sau chuyến thám hiểm thành công → mã phụ kiện | None. boost = chỉ số "drop" của thú (+% tỉ lệ rơi)."""
+    return PI.random_acc(rng) if rng.random() < DROP_RATE * (1 + boost) else None
+
+
+def roll_trip(pet, dest, up, rng=random, weather=None):
+    """→ (vàng, 'ok' | 'treasure' | 'fail'). weather = mã thời tiết lúc xuất phát (None = không ảnh hưởng)."""
     _, _, base, risk = DESTS[dest]
-    if rng.random() < max(0.0, risk - 0.02 * up.get("bua", 0)):
+    bonus = pet_bonus(pet)
+    if rng.random() < max(0.0, risk - 0.02 * up.get("bua", 0) - bonus["safe"]):   # safe: điểm % trừ thẳng vào rủi ro, sàn 0
         return 0, "fail"
     mult = PI.RARITY[SP[pet["sp"]]["r"]][2]
     gold = base * mult * (1 + 0.04 * (pet["lv"] - 1)) * (1 + 0.08 * up.get("balo", 0)) * rng.uniform(0.85, 1.25)
-    bonus = pet_bonus(pet)
-    gold *= bonus["gold"]
+    gold *= bonus["gold"] * weather_mult(dest, weather) * (KIND_BONUS if SP[pet["sp"]]["kind"] in DEST_KINDS[dest] else 1.0)
     if rng.random() < 0.08 + 0.03 * up.get("bua", 0) + bonus["treasure"]:
         return int(gold * 2), "treasure"
     return int(gold), "ok"
 
 
 def trip_seconds(dest, up, pets=()):
-    cut = max((pet_bonus(p)["time"] for p in pets), default=0.0)   # tối đa 24%/thú (3 slot) nên không cần trần
+    cut = min(TIME_CUT_MAX, max((pet_bonus(p)["time"] for p in pets), default=0.0))   # trần vì bản ✦/bộ có thể vượt 24% cũ
     return int(DESTS[dest][1] * (1 - 0.06 * up.get("laban", 0)) * (1 - cut))
 
 
@@ -418,8 +783,8 @@ class PetCog(commands.Cog):
         return (f"🎁 Nhận **{PI.EGGS[egg]['name']} miễn phí** + **{gold:,} Vàng** — chuỗi 🔥 **{streak}** ngày! "
                 f"Nở sau {fmt_dur(PI.EGGS[egg]['secs'])}." + ("" if egg == "bac" else f" (Ngày {streak + 7 - streak % 7} được Trứng Bạc.)"))
 
-    def do_hatch_ready(self, uid):
-        """→ (list[pet mới], thông báo lỗi hoặc None)."""
+    def do_hatch_ready(self, uid, eggs=None):
+        """→ (list[pet mới], thông báo lỗi hoặc None). eggs (list, tuỳ chọn) nhận mã trứng của từng thú, cùng thứ tự (cho GIF nở trứng)."""
         u, now, born, err = self.prof(uid), time.time(), [], None
         for egg in list(u["pet_eggs"]):
             if egg["ready"] > now:
@@ -429,7 +794,10 @@ class PetCog(commands.Cog):
                 break
             u["pet_eggs"].remove(egg)
             born.append(hatch(u, egg["t"]))
+            if eggs is not None:
+                eggs.append(egg["t"])
         if born:
+            u["pet_msgs"] += quest_add(u, "hatch", len(born))
             self.bot.save_local()
         return born, err
 
@@ -449,43 +817,79 @@ class PetCog(commands.Cog):
         self.bot.save_local()
         nm = SP[p["sp"]]["name"]
         extra = f" 🆙 **Lên cấp {p['lv']}!**" if up else ""
-        return f"{name} → **{nm}** +{gain} XP.{extra} (Cấp {p['lv']}, còn {u['money']:,} Vàng)"
+        qn = quest_add(u, "feed")
+        self.bot.save_local()
+        return f"{name} → **{nm}** +{gain} XP.{extra} (Cấp {p['lv']}, còn {u['money']:,} Vàng)" + "".join("\n" + x for x in qn)
 
     def do_dispatch(self, uid, pids, dest):
         u, up, now = self.prof(uid), self.prof(uid)["pet_up"], time.time()
         pets = [find_pet(u, i) for i in pids]
         if not pets or any(p is None or is_away(p) for p in pets):
             return "❌ Có thú đang đi thám hiểm hoặc không tồn tại."
+        if dest in EVENT_DEST and weather_at(now) != EVENT_DEST[dest]:
+            return f"❌ **{DESTS[dest][0]}** chỉ mở khi trời **{WEATHER[EVENT_DEST[dest]][0]}**."
+        fee = ticket_fee(pets, dest)
+        if u["money"] < fee:
+            return f"❌ Vé vào **{DESTS[dest][0]}** cho {len(pets)} thú là **{fee:,} Vàng** (bạn có {u['money']:,})."
+        u["money"] -= fee
         secs = trip_seconds(dest, up, pets)
         for p in pets:
-            p["away"] = {"d": dest, "end": now + secs}
+            p["away"] = {"d": dest, "end": now + secs, "w": weather_at(now)}   # "w" thiếu ở chuyến cũ → weather_mult coi như 1.0
         self.bot.save_local()
-        return f"🧭 **{len(pets)} thú** lên đường tới **{DESTS[dest][0]}** — về sau **{fmt_dur(secs)}**."
+        return f"🧭 **{len(pets)} thú** lên đường tới **{DESTS[dest][0]}** — về sau **{fmt_dur(secs)}**." + (f" Vé sự kiện: -{fee:,} Vàng." if fee else "")
 
     def do_collect(self, uid):
-        """→ (rows, total). rows: (code, lv, vàng, kết_quả)."""
+        """→ (rows, total, last, notes, shout). rows: (code, lv, vàng, kết_quả, look); notes: dòng thông báo thêm
+        (thú hoang, mảnh); shout: thú L/M/Giới Hạn vừa nhận để báo cả kênh."""
         u, now, rows, total, last = self.prof(uid), time.time(), [], 0, None
+        found, shards, notes, shout = [], {}, [], []
         for p in u["pets"]:
             a = p.get("away")
             if not a or a["end"] > now:
                 continue
-            gold, res = roll_trip(p, a["d"], u["pet_up"])
+            w = a.get("w")
+            gold, res = roll_trip(p, a["d"], u["pet_up"], weather=w)
             add_xp(p, DESTS[a["d"]][1] // (240 if res == "fail" else 120))   # = 30 XP/giờ (15 khi về tay trắng)
             p["away"] = None
             total += gold
             last = a["d"]
-            drop = roll_drop() if res != "fail" else None
+            pb = pet_bonus(p)
+            drop = roll_drop(boost=pb["drop"]) if res != "fail" else None
             if drop:
                 _gear_add(u, drop)
                 u["pet_msgs"].append(f"🎁 {SP[p['sp']]['name']} nhặt được **{PI.ACCESSORIES[drop]['name']}** khi thám hiểm!")
+            if res != "fail":
+                if (sh := roll_shard(a["d"])):
+                    shards[sh] = shards.get(sh, 0) + 1
+                if (lim := roll_limited(self.bot.db, a["d"], w)):
+                    u["pet_ltd"].append([season(), lim])   # ghi ngay để con sau trong cùng lượt thu hoạch đã tính suất
+                if (wild := lim or roll_wild(a["d"], boost=pb["wild"])):
+                    found.append((wild, bool(lim)))
             rows.append((p["sp"], p["lv"], gold, res, look_of(p)))
+        for sp, is_ltd in found:   # thêm sau vòng lặp để không sửa list đang duyệt
+            name = SP[sp]["name"]
+            # shortcut: thú Giới Hạn được vượt sức chứa chuồng (khỏi mất con hiếm vì chuồng đầy); cần giới hạn cứng thì chặn ở slots(u)
+            if is_ltd or len(u["pets"]) < slots(u):
+                pet = new_pet(u, sp)
+                u["pets"].append(pet)
+                sync_dex(u)
+                notes.append(f"{'✨' if is_ltd else '🐾'} Gặp **{pet_title(pet)}** hoang dã — đã vào chuồng!")
+                if SP[sp]["r"] in ANNOUNCE:
+                    shout.append(pet)
+            else:
+                notes.append(f"🐾 Gặp **{name}** hoang dã nhưng chuồng đầy nên nó bỏ đi.")
+        for sp, n in shards.items():
+            add_shard(u, sp, n)
+            notes.append(f"🔮 +{n} mảnh **{SP[sp]['name']}** ({u['pet_shards'][sp]}/{SHARD_NEED[SP[sp]['r']]})")
         if rows:
             u["money"] += total
+            if (okc := sum(1 for r in rows if r[3] != "fail")):
+                notes += quest_add(u, "trip", okc)
             u["pet_trips"] = u.get("pet_trips", 0) + len(rows)
             u["pet_gold"] = u.get("pet_gold", 0) + total
             self.bot.money_src[int(uid)] = (f"Thú Cưng · thám hiểm {DESTS[last][0]}", time.time())
             self.bot.save_local()
-        return rows, total, last
+        return rows, total, last, notes, shout
 
     def do_upgrade(self, uid, code):
         u = self.prof(uid)
@@ -564,7 +968,7 @@ class PetCog(commands.Cog):
 
     # ---------- hiển thị ----------
     def do_buy_acc(self, uid, acc_id):
-        u, a = self.prof(uid), PI.ACCESSORIES.get(acc_id)
+        u, a = self.prof(uid), PI.SHOP_ACC.get(acc_id)   # bản ✦ không bán
         if a is None:
             return "❌ Không có phụ kiện này."
         if u["money"] < a["price"]:
@@ -572,7 +976,7 @@ class PetCog(commands.Cog):
         u["money"] -= a["price"]
         _gear_add(u, acc_id)
         self.bot.save_local()
-        return f"✅ Đã mua **{a['name']}** ({acc_desc(a)}). Còn {u['money']:,} Vàng. Mặc ở nút **Trang bị** hoặc `!mac <số #> {acc_id}`."
+        return f"✅ Đã mua **{a['name']}** ({acc_tag(acc_id, a)}). Còn {u['money']:,} Vàng. Mặc ở nút **Trang bị** hoặc `!mac <số #> {acc_id}`."
 
     def _saved(self, msg):
         if msg[0] in "✅⭐":
@@ -585,10 +989,26 @@ class PetCog(commands.Cog):
     def do_unequip(self, uid, pid, slot):
         return self._saved(unequip(self.prof(uid), pid, slot))
 
+    def do_merge(self, uid, acc_id):
+        return self._saved(merge_gear(self.prof(uid), acc_id))
+
     def do_star(self, uid, pid):
         return self._saved(star_up(self.prof(uid), pid))
 
-    def do_hunt(self, uid, pid=None, rng=random):
+    def do_summon(self, uid, sp):
+        msg, pet = summon(self.prof(uid), sp)
+        if pet:
+            self.bot.save_local()
+        return msg, pet
+
+    def do_breed(self, uid, a, b):
+        msg, pet = breed(self.prof(uid), a, b)
+        if pet:
+            self.bot.save_local()
+        return msg, pet
+
+    def do_hunt(self, uid, pid=None, rng=random, info=None):
+        """info (dict, tuỳ chọn) nhận kết cục đã ghi để dựng hoạt ảnh: sp, shiny, acc, scene, rare, res{gold,drop,shard,up}."""
         u, now = self.prof(uid), time.time()
         wait = u["pet_hunt_at"] + HUNT_CD - now
         if wait > 0:
@@ -604,13 +1024,13 @@ class PetCog(commands.Cog):
                 return "❌ Không tìm thấy thú mang số # đó."
             if is_away(p):
                 return "❌ Thú này đang đi thám hiểm, chưa săn được."
-        r, notes, xp = hunt_reward(p, rng), [], 0
+        r, notes, xp, shard = hunt_reward(p, rng), [], 0, False
         base_xp = r["xp"]
         if r["drop"] == "cookie":
             base_xp += FOODS["quy"][2]
             notes.append(f"🍪 nhặt được Bánh Quy, ăn luôn (+{FOODS['quy'][2]} XP)")
         elif r["drop"] == "acc":
-            aid = rng.choice(list(PI.ACCESSORIES))
+            aid = PI.random_acc(rng)
             _gear_add(u, aid)
             notes.append(f"🎁 nhặt được **{PI.ACCESSORIES[aid]['name']}**")
         elif r["drop"] == "egg":
@@ -619,14 +1039,25 @@ class PetCog(commands.Cog):
                 notes.append("🥚 nhặt được **Trứng Bạc** (đã cho vào lò ấp)")
             else:
                 notes.append("🥚 thấy một Trứng Bạc nhưng Lò ấp đầy nên bỏ lại")
+                r["drop"] = None   # không nhận được → hoạt ảnh không chiếu trứng
+        if rng.random() < HUNT_SHARD_RATE:
+            sh = rng.choice(dest_pool(rng.choice(("rung", "sanho", "hang")), "R"))
+            add_shard(u, sh)
+            shard = True
+            notes.append(f"🔮 nhặt được 1 mảnh **{SP[sh]['name']}** ({u['pet_shards'][sh]}/{SHARD_NEED['R']})")
         up = 0
         if p["lv"] < MAX_LV:
             xp = feed_xp(p, base_xp)
             up = add_xp(p, xp)
         u["money"] += r["gold"]
+        notes += quest_add(u, "hunt")
         u["pet_hunt_at"] = now
         self.bot.money_src[int(uid)] = ("Thú Cưng · săn thú", now)
         self.bot.save_local()
+        if info is not None:
+            res = {"gold": r["gold"], "drop": r["drop"], "shard": shard, "up": p["lv"] if up else 0}
+            info.update(sp=p["sp"], shiny=p.get("shiny", False), acc=p.get("acc"), scene=hunt_scene(p), res=res,
+                        rare=res["drop"] in ("egg", "acc") or shard or SP[p["sp"]]["r"] in LIMITED)
         msg = f"🏹 **{SP[p['sp']]['name']}** đi săn: +{r['gold']:,} Vàng" + (f", +{xp} XP" if xp else "") + "."
         if up:
             msg += f" 🆙 **Lên cấp {p['lv']}!**"
@@ -635,7 +1066,7 @@ class PetCog(commands.Cog):
     def do_claim_zoo(self, uid):
         u = self.prof(uid)
         sync_dex(u)
-        got = claim_zoo(u)
+        got = claim_zoo(u) + claim_milestones(u)
         if not got:
             return "Chưa đủ bộ để nhận thưởng — sưu tầm thêm loài (xem `!bosuutap`)."
         self.bot.save_local()
@@ -654,7 +1085,8 @@ class PetCog(commands.Cog):
         ups = " • ".join(f"{UPGRADES[c][0].split(' ', 1)[0]} {u['pet_up'].get(c, 0)}" for c in UPGRADES)
         free = streak_text(u)
         e.description = (f"💰 **{u['money']:,} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
-                         f"{free}\nNâng cấp: {ups}")
+                         f"{free}\nNâng cấp: {ups}\n{weather_line()}\n"
+                         f"📜 Nhiệm vụ hôm nay/tuần: {len(quest_sync(u)['paid'])}/{len(quests())} xong • `!nhiemvu`")
         if u["pet_msgs"]:
             e.add_field(name="Tin mới", value="\n".join(u["pet_msgs"][-5:])[:1000], inline=False)
             u["pet_msgs"].clear()
@@ -714,9 +1146,15 @@ class PetCog(commands.Cog):
         kw = {}
         if HAS_PIL:
             try:
-                e.set_image(url="attachment://the.png")
-                kw["file"] = to_file(await asyncio.to_thread(
-                    lambda: PI.pet_card(p["sp"], p["lv"], f"Thú của {owner.display_name}"[:28], lines=lines, **card_kwargs(p))), "the.png")
+                title = f"Thú của {owner.display_name}"[:28]
+                if want_anim(rare_pet(p)):   # thú hiếm/Shiny: thẻ có thú nhún nhẹ
+                    e.set_image(url="attachment://the.gif")
+                    kw["file"] = gif_file(await asyncio.to_thread(lambda: PI.gif_bytes(*PI.card_bob_frames(
+                        p["sp"], lv=p["lv"], title=title, lines=lines, **card_kwargs(p)))), "the.gif")
+                else:
+                    e.set_image(url="attachment://the.png")
+                    kw["file"] = to_file(await asyncio.to_thread(
+                        lambda: PI.pet_card(p["sp"], p["lv"], title, lines=lines, **card_kwargs(p))), "the.png")
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ thẻ thú: {ex}")
         if "file" not in kw:
@@ -735,6 +1173,16 @@ class PetCog(commands.Cog):
             return await ctx.send("Cách dùng: `!thao <số #> <hat|back|aura>`.")
         await ctx.send(self.do_unequip(ctx.author.id, pid, slot.lower()))
 
+    @commands.command(name="ghep", aliases=["merge"])
+    async def ghep(self, ctx, acc_id: str = None):
+        if acc_id is None:
+            u = self.prof(ctx.author.id)
+            ok = [f"`{c}` {a['name']} ×{u['pet_gear'][c]} (phí {int(a['price'] * MERGE_FEE):,})"
+                  for c, a in PI.SHOP_ACC.items() if u["pet_gear"].get(c, 0) >= MERGE_N]
+            return await ctx.send(f"Cách dùng: `!ghep <mã phụ kiện>` — ghép {MERGE_N} món trùng thành bản ✦ mạnh hơn {round((PI.PREMIUM_MULT - 1) * 100)}%.\n"
+                                  + ("Đang ghép được: " + " • ".join(ok) if ok else "Chưa có món nào đủ số lượng."))
+        await ctx.send(self.do_merge(ctx.author.id, acc_id.lower()))
+
     @commands.command(name="nangsao", aliases=["starup"])
     async def nangsao(self, ctx, pid: int = None):
         if pid is None:
@@ -743,7 +1191,23 @@ class PetCog(commands.Cog):
 
     @commands.command(name="santhu", aliases=["hunt"])
     async def santhu(self, ctx, pid: int = None):
-        await ctx.send(self.do_hunt(ctx.author.id, pid))
+        info = {}
+        msg = self.do_hunt(ctx.author.id, pid, info=info)   # quay thưởng + ghi dữ liệu xong rồi mới dựng hình
+        kw = {}
+        if info and HAS_PIL and ANIM_MODE != "off":
+            try:
+                args = (info["sp"], info["res"], info["shiny"], info["acc"], info["scene"], weather_at())
+                if want_anim(info["rare"]):
+                    kw["file"] = gif_file(await asyncio.to_thread(lambda: PI.gif_bytes(*PI.hunt_frames(*args))), "san.gif")
+                else:   # săn thường: ảnh tĩnh nhỏ = khung cuối
+                    kw["file"] = to_file(await asyncio.to_thread(lambda: PI.hunt_frames(*args)[0][-1]), "san.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi dựng hoạt ảnh săn: {ex}")
+        await ctx.send(msg, **kw)
+
+    @commands.command(name="nhiemvu", aliases=["quest", "nv"])
+    async def nhiemvu(self, ctx):
+        await ctx.send(embed=quest_embed(self.prof(ctx.author.id)))
 
     @commands.command(name="bosuutap", aliases=["zoo", "bst"])
     @commands.cooldown(1, 5, commands.BucketType.user)
@@ -754,6 +1218,8 @@ class PetCog(commands.Cog):
         for r, (have, total) in zoo_progress(u).items():
             tag = (" ✅ đã nhận thưởng" if r in u["pet_zoo_claimed"] else f" • thưởng {ZOO_REWARDS[r]:,} Vàng") if r in ZOO_REWARDS else ""
             lines.append(f"**{PI.RARITY[r][0]}**: {have}/{total}{tag}")
+        nxt = next(((k, g) for k, g in ZOO_MILESTONES.items() if f"n{k}" not in u["pet_zoo_claimed"]), None)
+        lines.append(f"**Mốc số loài** (không tính Giới Hạn): {dex_count(u)}" + (f" • mốc kế **{nxt[0]}** loài → +{nxt[1]:,} Vàng" if nxt else " ✅ đã nhận hết mốc"))
         e = discord.Embed(title="📖 BỘ SƯU TẬP THÚ CƯNG", color=0xffc45a,
                           description=(reward + "\n\n" if reward.startswith("🏆") else "") + "\n".join(lines))
         kw = {}
@@ -847,6 +1313,22 @@ class PetHub(OwnedView):
         v = StarView(self.cog, self.user)
         await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
 
+    @discord.ui.button(label="Linh hồn", style=discord.ButtonStyle.secondary, emoji="🔮", row=2)
+    async def b_soul(self, interaction, button):
+        v = SoulView(self.cog, self.user)
+        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+
+    @discord.ui.button(label="Lai tạo", style=discord.ButtonStyle.secondary, emoji="🧬", row=2)
+    async def b_breed(self, interaction, button):
+        v = BreedView(self.cog, self.user)
+        if not v.can:
+            return await interaction.response.send_message("Cần ít nhất 2 thú cùng độ hiếm (Thường/Hiếm/Sử Thi, không Shiny, đang rảnh) để lai.", ephemeral=True)
+        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+
+    @discord.ui.button(label="Nhiệm vụ", style=discord.ButtonStyle.secondary, emoji="📜", row=2)
+    async def b_quest(self, interaction, button):
+        await interaction.response.send_message(embed=quest_embed(self.cog.prof(self.user.id)), ephemeral=True)
+
     @discord.ui.button(label="Làm mới", style=discord.ButtonStyle.secondary, emoji="🔄", row=1)
     async def b_refresh(self, interaction, button):
         await interaction.response.defer()
@@ -879,11 +1361,14 @@ class EggView(OwnedView):
 
     @discord.ui.button(label="Nở trứng đã sẵn sàng", style=discord.ButtonStyle.primary, emoji="🐣", row=1)
     async def hatch_btn(self, interaction, button):
-        born, err = self.cog.do_hatch_ready(self.user.id)
+        eggs = []
+        born, err = self.cog.do_hatch_ready(self.user.id, eggs)
         if not born:
             return await interaction.response.send_message(err or "⏳ Chưa có trứng nào nở — xem % ấp ở màn chuồng (🔄 Làm mới).", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
-        for p in born:
+        for p, egg in zip(born, eggs):
+            if (gf := await reveal_file(p, "NỞ TRỨNG", egg)):
+                await interaction.followup.send(file=gf, ephemeral=True)
             sp, rar = SP[p["sp"]], PI.RARITY[SP[p["sp"]]["r"]][0]
             e = discord.Embed(title=f"🐣 Nở ra {'✨ Shiny ' if p.get('shiny') else ''}{sp['name']} ({rar})!", color=0xffc45a)
             kw = {}
@@ -894,7 +1379,7 @@ class EggView(OwnedView):
                 except Exception as ex:
                     print(f"⚠️ Lỗi vẽ thẻ thú: {ex}")
             await interaction.followup.send(embed=e, ephemeral=True, **kw)
-            if sp["r"] in ("L", "M"):  # khoe cả kênh
+            if sp["r"] in ANNOUNCE:  # khoe cả kênh
                 try:
                     await interaction.channel.send(f"🎉 {self.user.mention} vừa ấp ra **{sp['name']}** — độ hiếm **{rar}**!")
                 except discord.HTTPException:
@@ -946,8 +1431,8 @@ class ExploreView(OwnedView):
         u = cog.prof(user.id)
         d = Select(placeholder="Chọn điểm đến (mặc định: Rừng Rậm)", options=[
             discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{base:,}", value=c,
-                                 description=f"Rủi ro về tay trắng {max(0, risk - 0.02 * u['pet_up'].get('bua', 0)):.0%}")
-            for c, (n, _, base, risk) in DESTS.items()])
+                                 description=f"Rủi ro về tay trắng {max(0, risk - 0.02 * u['pet_up'].get('bua', 0)):.0%}{weather_tag(c)}")
+            for c, (n, _, base, risk) in DESTS.items() if c not in EVENT_DEST or weather_at() == EVENT_DEST[c]])
         d.callback = self.pick_dest
         self.add_item(d)
         idle = [p for p in u["pets"] if not is_away(p)][:25]
@@ -961,8 +1446,11 @@ class ExploreView(OwnedView):
     def embed(self):
         return discord.Embed(title="🧭 THÁM HIỂM", color=0x4fa3e9, description=(
             "Chọn điểm đến + thú rồi bấm **Xuất phát**. Về đúng giờ thì bấm **Thu hoạch**.\n"
-            "Thú hiếm, cấp cao, Balo và Bùa may mắn cho nhiều vàng hơn. Đi hụt chỉ mất công, không mất thú.\n\n"
-            + "\n".join(f"**{n}** — {fmt_dur(s)}, ~{b:,} Vàng cho thú Thường cấp 1" for n, s, b, _ in DESTS.values())))
+            "Thú hiếm, cấp cao, Balo và Bùa may mắn cho nhiều vàng hơn. Đi hụt chỉ mất công, không mất thú.\n"
+            "Thời tiết lúc **xuất phát** quyết định buff vàng và thú Giới Hạn của chuyến đó; chuyến thành công còn có thể gặp thú hoang hoặc nhặt mảnh linh hồn.\n"
+            f"{weather_line()}\n\n"
+            + "\n".join(f"**{n}** — {fmt_dur(s)}, ~{b:,} Vàng cho thú Thường cấp 1 • hệ hợp: {'/'.join(KIND_NAME[k] for k in DEST_KINDS[c])} (+{round((KIND_BONUS - 1) * 100)}% vàng)"
+                         + (f" • chỉ khi {WEATHER[EVENT_DEST[c]][0]} • vé {round(EVENT_TICKET * 100)}% vàng/thú" if c in EVENT_DEST else "") for c, (n, s, b, _) in DESTS.items())))
 
     async def pick_dest(self, interaction):
         self.dest = interaction.data["values"][0]
@@ -982,12 +1470,12 @@ class ExploreView(OwnedView):
     @discord.ui.button(label="Thu hoạch", style=discord.ButtonStyle.primary, emoji="💰", row=2)
     async def collect(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
-        rows, total, last = self.cog.do_collect(self.user.id)
+        rows, total, last, notes, shout = self.cog.do_collect(self.user.id)
         if not rows:
             return await interaction.followup.send("Chưa có thú nào về tới nơi.", ephemeral=True)
         u = self.cog.prof(self.user.id)
         e = discord.Embed(title="💰 THÁM HIỂM VỀ", color=0xffc45a,
-                          description=f"Nhận **+{total:,} Vàng** — số dư **{u['money']:,}**.")
+                          description=f"Nhận **+{total:,} Vàng** — số dư **{u['money']:,}**." + "".join("\n" + n for n in notes))
         kw = {}
         if HAS_PIL:
             try:
@@ -998,6 +1486,10 @@ class ExploreView(OwnedView):
         if not kw:
             e.add_field(name="Chi tiết", value="\n".join(f"{SP[c]['name']} Cấp {l}: +{g:,}" for c, l, g, _ in rows)[:1000])
         await interaction.followup.send(embed=e, ephemeral=True, **kw)
+        for p in shout:   # thú hoang L/M/Giới Hạn: chiếu lộ diện
+            if (gf := await reveal_file(p, "GẶP THÚ HOANG")):
+                await interaction.followup.send(file=gf, ephemeral=True)
+        await shout_rare(interaction, self.user, shout)
 
 
 class UpgradeView(OwnedView):
@@ -1020,6 +1512,90 @@ class UpgradeView(OwnedView):
         await interaction.response.send_message(self.cog.do_upgrade(self.user.id, interaction.data["values"][0]), ephemeral=True)
 
 
+class SoulView(OwnedView):
+    def __init__(self, cog, user):
+        super().__init__(cog, user)
+        u = cog.prof(user.id)
+        self.have = sorted(((c, n) for c, n in u["pet_shards"].items() if n > 0 and c in SP and SP[c]["r"] in SHARD_NEED),
+                           key=lambda t: -t[1])[:25]
+        if self.have:
+            sel = Select(placeholder="Triệu hồi thú bằng mảnh linh hồn...", options=[
+                discord.SelectOption(label=f"{SP[c]['name']} • {n}/{SHARD_NEED[SP[c]['r']]} mảnh"[:100], value=c,
+                                     description=f"{PI.RARITY[SP[c]['r']][0]} • phí {SUMMON_FEE[SP[c]['r']]:,} Vàng"[:100])
+                for c, n in self.have])
+            sel.callback = self.pick
+            self.add_item(sel)
+
+    def embed(self):
+        rule = " • ".join(f"{PI.RARITY[r][0]} {SHARD_NEED[r]} mảnh + {SUMMON_FEE[r]:,}" for r in SHARD_NEED)
+        where = " • ".join(f"{DESTS[d][0]} → {PI.RARITY[r][0]}" for d, r in SHARD_RARITY.items())
+        have = "\n".join(f"**{SP[c]['name']}** ({PI.RARITY[SP[c]['r']][0]}): {n}/{SHARD_NEED[SP[c]['r']]}" for c, n in self.have)
+        return discord.Embed(title="🔮 MẢNH LINH HỒN", color=0xb08cff, description=(
+            "Thám hiểm thành công (và đôi khi đi săn) rơi mảnh linh hồn của loài hợp với vùng. Đủ mảnh + trả phí là **triệu hồi chắc chắn**, không cần may mắn.\n"
+            f"Cần: {rule}\nVùng rơi: {where}\n\n" + (have or "Bạn chưa có mảnh nào.")))
+
+    async def pick(self, interaction):
+        msg, pet = self.cog.do_summon(self.user.id, interaction.data["values"][0])
+        await send_reveal(interaction, msg, pet, "TRIỆU HỒI")
+        await shout_rare(interaction, self.user, [pet] if pet else [])
+
+
+class BreedView(OwnedView):
+    def __init__(self, cog, user):
+        super().__init__(cog, user)
+        self.pids = []
+        u = cog.prof(user.id)
+        ok = [p for p in u["pets"] if SP[p["sp"]]["r"] in BREED and not p.get("shiny") and not is_away(p)][:25]
+        self.can = len(ok) >= 2
+        if self.can:
+            sel = Select(placeholder="Chọn đúng 2 thú cùng độ hiếm", min_values=2, max_values=2, options=[
+                discord.SelectOption(label=f"#{p['id']} {SP[p['sp']]['name']} • Cấp {p['lv']}"[:100], value=str(p["id"]),
+                                     description=PI.RARITY[SP[p["sp"]]["r"]][0]) for p in ok])
+            sel.callback = self.pick
+            self.add_item(sel)
+
+    def embed(self):
+        rows = "\n".join(f"**{PI.RARITY[r][0]}** — phí {fee:,}: " + ", ".join(f"{PI.RARITY[k][0]} {v}%" for k, v in odds.items())
+                         for r, (fee, odds) in BREED.items())
+        return discord.Embed(title="🧬 LAI TẠO", color=0xe36fb0, description=(
+            "Ghép **2 thú cùng độ hiếm** ra 1 thú mới cấp 1 (hệ giống một trong hai bố mẹ). Hai bố mẹ **mất**, phụ kiện trả về kho.\n"
+            f"Hai con **trùng loài** được +{BREED_SAME}% cơ hội lên hạng. Không lai thú Shiny hoặc đang thám hiểm.\n\n{rows}"))
+
+    async def pick(self, interaction):
+        self.pids = [int(x) for x in interaction.data["values"]]
+        await interaction.response.send_message(f"Đã chọn **#{self.pids[0]}** và **#{self.pids[1]}** — bấm **Lai tạo** để xác nhận.", ephemeral=True)
+
+    @discord.ui.button(label="Lai tạo", style=discord.ButtonStyle.danger, emoji="🧬", row=1)
+    async def go(self, interaction, button):
+        if len(self.pids) != 2:
+            return await interaction.response.send_message("Chọn đủ 2 thú trước đã.", ephemeral=True)
+        msg, pet = self.cog.do_breed(self.user.id, *self.pids)
+        self.pids = []
+        await send_reveal(interaction, msg, pet, "LAI TẠO")
+        await shout_rare(interaction, self.user, [pet] if pet else [])
+
+
+def quest_embed(u):
+    return discord.Embed(title="📜 NHIỆM VỤ", color=0xffc45a, description=quest_text(u) + "\n\nXong là được trả vàng ngay. Ngày đổi 0h, tuần đổi sáng thứ Hai (giờ VN). Thưởng tăng theo cấp thú cao nhất của bạn.")
+
+
+def weather_tag(dest):
+    """Gắn vào mô tả vùng: 🔼/🔽 theo thời tiết hiện tại."""
+    k = weather_mult(dest, weather_at())
+    return " • 🔼 thời tiết" if k > 1 else " • 🔽 thời tiết" if k < 1 else ""
+
+
+async def shout_rare(interaction, user, pets):
+    """Báo cả kênh khi nhận thú L/M/Giới Hạn (ngoài đường nở trứng, vốn đã tự báo)."""
+    for p in pets:
+        sp = SP[p["sp"]]
+        if sp["r"] in ANNOUNCE:
+            try:
+                await interaction.channel.send(f"🎉 {user.mention} vừa nhận được **{sp['name']}** — độ hiếm **{PI.RARITY[sp['r']][0]}**!")
+            except discord.HTTPException:
+                pass
+
+
 SHOP_PAGE = 6
 
 
@@ -1027,17 +1603,17 @@ class AccessoryShopView(OwnedView):
     """Shop có ảnh từng món, mỗi trang SHOP_PAGE món."""
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        self.page, self.pages = 0, -(-len(PI.ACCESSORIES) // SHOP_PAGE)
+        self.page, self.pages = 0, -(-len(PI.SHOP_ACC) // SHOP_PAGE)
         self.build()
 
     def items(self):
-        return list(PI.ACCESSORIES.items())[self.page * SHOP_PAGE:][:SHOP_PAGE]
+        return list(PI.SHOP_ACC.items())[self.page * SHOP_PAGE:][:SHOP_PAGE]
 
     def build(self):
         self.clear_items()
         sel = Select(placeholder="Mua phụ kiện...", row=0, options=[
             discord.SelectOption(label=f"{a['name']} • {a['price']:,} Vàng"[:100], value=c,
-                                 description=f"{SLOT_NAME[a['slot']]} • {acc_desc(a)}"[:100]) for c, a in self.items()])
+                                 description=f"{SLOT_NAME[a['slot']]} • {acc_tag(c, a)}"[:100]) for c, a in self.items()])
         sel.callback = self.buy
         self.add_item(sel)
         for label, step, dis in (("◀ Trước", -1, self.page == 0), ("Sau ▶", 1, self.page == self.pages - 1)):
@@ -1048,11 +1624,11 @@ class AccessoryShopView(OwnedView):
     async def render(self):
         """→ (embed, file|None) của trang hiện tại."""
         u = self.cog.prof(self.user.id)
-        rows = [(c, a["name"], f"{SLOT_NAME[a['slot']]} • {acc_desc(a)}", f"{a['price']:,} Vàng") for c, a in self.items()]
+        rows = [(c, a["name"], f"{SLOT_NAME[a['slot']]} • {acc_tag(c, a)}", f"{a['price']:,} Vàng") for c, a in self.items()]
         own = ", ".join(f"{PI.ACCESSORIES[c]['name']} ×{n}" for c, n in u["pet_gear"].items() if n > 0 and c in PI.ACCESSORIES)
         e = discord.Embed(title=f"👑 SHOP PHỤ KIỆN — trang {self.page + 1}/{self.pages}", color=0xc77dff)
         e.add_field(name="Kho của bạn", value=(own or "Trống")[:1000], inline=False)
-        e.set_footer(text="Mặc/tháo bằng nút Trang bị ở chuồng • hoặc !mac <số #> <mã> / !thao <số #> <hat|back|aura>")
+        e.set_footer(text=f"Mặc/tháo bằng nút Trang bị ở chuồng • hoặc !mac <số #> <mã> / !thao <số #> <hat|back|aura> • có {MERGE_N} món trùng: !ghep <mã> → bản ✦")
         if HAS_PIL:
             try:
                 e.set_image(url="attachment://shop.png")
@@ -1102,9 +1678,12 @@ class EquipView(OwnedView):
             if p is None:
                 break
             worn = (p.get("acc") or {}).get(slot)
+            # shortcut: Select tối đa 25 mục → hiện 24 món mạnh nhất (bản ✦ trước, rồi giá cao); sở hữu >24 món/slot thì cần phân trang
+            mine = sorted(((c, a) for c, a in PI.ACCESSORIES.items() if a["slot"] == slot and u["pet_gear"].get(c, 0) > 0),
+                          key=lambda t: ("from" in t[1], t[1]["price"]), reverse=True)[:24]
             opts = [discord.SelectOption(label="Tháo", value="-", emoji="❌")] + [
-                discord.SelectOption(label=f"{a['name']} ×{u['pet_gear'][c]}"[:100], value=c, description=acc_desc(a))
-                for c, a in PI.ACCESSORIES.items() if a["slot"] == slot and u["pet_gear"].get(c, 0) > 0]
+                discord.SelectOption(label=f"{a['name']} ×{u['pet_gear'][c]}"[:100], value=c, description=acc_tag(c, a)[:100])
+                for c, a in mine]
             s = Select(placeholder=f"{SLOT_NAME[slot]}: {PI.ACCESSORIES[worn]['name'] if worn in PI.ACCESSORIES else 'trống'}",
                        options=opts, row=row)
             s.callback = self.make_pick(slot)
@@ -1193,6 +1772,9 @@ class StarView(OwnedView):
     async def confirm(self, interaction):
         self.note = self.cog.do_star(self.user.id, self.pid)
         await self.refresh(interaction)
+        if self.note.startswith("⭐") and (p := find_pet(self.cog.prof(self.user.id), self.pid)) \
+                and (gf := await reveal_file(p, f"LÊN ★{p['star']}", rare=True)):
+            await interaction.followup.send(file=gf, ephemeral=True)
 
 
 class SellModal(Modal, title="Đăng bán thú"):
