@@ -1306,6 +1306,28 @@ def accessory_shop_image(items, page=1, pages=1):
     return img.convert("RGB")
 
 
+def gear_guide_image(title, sub, cells):
+    """Ảnh hướng dẫn đồ: mỗi ô = (phụ kiện đang mặc {hat, back, aura}, tên, dòng 1, dòng 2) vẽ trên một chú mèo mặc thử."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 3, 230, 215
+    W, H = cols * cw + 28, 90 + math.ceil(len(cells) / cols) * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    shadow_text(d, (22, 18), T(title, 26), get_font(26), (255, 255, 255))
+    d.text((24, 58), T(sub), font=get_font(15, False), fill=(170, 184, 206))
+    for i, (acc, name, l1, l2) in enumerate(cells):
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, AMBER, 0.08), outline=mix(BG_BOT, AMBER, 0.4), width=2)
+        img.alpha_composite(sprite_scaled("meo_muop", 112, acc=acc), (x0 + (cw - 112) // 2, y0 + 10))
+        d = ImageDraw.Draw(img)
+        d.text((x0 + cw // 2, y0 + 140), T(name, 22), font=fit_font(d, T(name, 22), 15, cw - 20), fill=(255, 255, 255), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 165), T(l1, 34), font=fit_font(d, T(l1, 34), 13, cw - 20), fill=AMBER, anchor="mm")
+        d.text((x0 + cw // 2, y0 + 188), T(l2, 30), font=get_font(12, False), fill=(170, 184, 206), anchor="mm")
+    return img.convert("RGB")
+
+
 ZOO_PER = 20   # loài mỗi trang của sổ sưu tầm (4 hàng × 5 cột): ảnh đủ to để đọc trên điện thoại
 
 
