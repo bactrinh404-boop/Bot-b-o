@@ -126,8 +126,9 @@ GAMES = {
     "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
-                "Mua trứng, ấp ra thú 5 độ hiếm, cho ăn lên cấp rồi cử đi thám hiểm 1–12 giờ lấy vàng. "
-                "Có đồ nâng cấp, phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí."),
+                "Mua trứng, ấp ra thú 5 độ hiếm, cho ăn lên cấp (tối đa 50, có danh hiệu & thức tỉnh ở Lv 10/20/30) "
+                "rồi cử đi thám hiểm 1–12 giờ lấy vàng, hoặc `!santhu` đi săn nhanh mỗi phút. "
+                "Có đồ nâng cấp, phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí (nhận liên tiếp được thưởng chuỗi, ngày thứ 7 ra Trứng Bạc)."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
               "Càng nhiều người đoán trúng, thưởng càng cao."),
@@ -140,7 +141,8 @@ GAME_EXTRA = {
         ("!thucung", "mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ  *(alias: !pet, !pets, !tc)*"),
         ("!chothu", "mở thẳng Chợ Thú — xem & mua thú người khác rao bán  *(alias: !petmarket, !chopet)*"),
         ("!banthu <số #> <giá>", "đăng bán nhanh, vd `!banthu 3 50m` (thuế chợ 5%)  *(alias: !sellpet)*"),
-        ("!xem <số #> [@người]", "xem thẻ thú để khoe  *(alias: !thexem, !petcard)*"),
+        ("!xem <số #> [@người]", "xem thẻ thú để khoe (có danh hiệu, thanh XP)  *(alias: !thexem, !petcard)*"),
+        ("!santhu [số #]", "đi săn nhanh (hồi 60 giây): vàng + XP, có thể rơi Bánh Quy/phụ kiện/Trứng Bạc  *(alias: !hunt)*"),
         ("!mac <số #> <mã phụ kiện>", "mặc phụ kiện cho thú  *(alias: !wear)*"),
         ("!thao <số #> <hat|back|aura>", "tháo phụ kiện khỏi thú  *(alias: !unwear)*"),
         ("!nangsao <số #>", "hiến thú trùng loài để thêm ★ (+10% vàng/sao)  *(alias: !starup)*"),
