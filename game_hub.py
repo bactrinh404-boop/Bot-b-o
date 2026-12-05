@@ -126,10 +126,9 @@ GAMES = {
     "doanso": ("🔢", "Đoán Số", "!doanso <cược>", "1 người",
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
-                "Mua trứng, ấp ra thú (Thường → Thần Thoại), cho ăn lên cấp (tối đa 50, có danh hiệu & thức tỉnh ở Lv 10/20/30) "
-                "rồi cử đi thám hiểm 1 phút – 12 giờ lấy vàng, hoặc `!santhu` đi săn nhanh mỗi phút (có hoạt ảnh). "
-                "Thời tiết chung cả server, thú hoang, thú Giới Hạn theo vùng + thời tiết, mảnh linh hồn, lai tạo, nhiệm vụ ngày/tuần. "
-                "Có đồ nâng cấp, 82 phụ kiện, nâng sao, bộ sưu tập, chợ mua bán thú, mỗi ngày 1 trứng miễn phí (nhận liên tiếp được thưởng chuỗi, ngày thứ 7 ra Trứng Bạc)."),
+                "Mua trứng → ấp thú (Thường → Thần Thoại) → cho ăn lên cấp (50, **+25 cấp mỗi ★**) → cử đi thám hiểm lấy vàng hoặc `!santhu`.\n"
+                "Có thời tiết chung server, thú Giới Hạn, lai tạo, phụ kiện, nâng sao, chợ thú, nhiệm vụ. "
+                "Muốn kiếm đồ xịn: gõ `!kiemdo` (hướng dẫn có ảnh). Bấm ▶ để xem các lệnh."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
               "Càng nhiều người đoán trúng, thưởng càng cao."),
@@ -146,18 +145,47 @@ GAME_EXTRA = {
         ("!santhu [số #]", "đi săn nhanh (hồi 60 giây): vàng + XP, có thể rơi Bánh Quy/phụ kiện/Trứng Bạc  *(alias: !hunt)*"),
         ("!mac <số #> <mã phụ kiện>", "mặc phụ kiện cho thú  *(alias: !wear)*"),
         ("!thao <số #> <hat|back|aura>", "tháo phụ kiện khỏi thú  *(alias: !unwear)*"),
-        ("!nangsao <số #>", "hiến thú trùng loài để thêm ★ (+10% vàng/sao)  *(alias: !starup)*"),
+        ("!nangsao <số #>", "hiến thú trùng loài để thêm ★ (+10% vàng, +25 cấp tối đa/sao)  *(alias: !starup)*"),
         ("!ghep [mã phụ kiện]", "ghép 3 món trùng thành bản ✦ (+30% chỉ số)  *(alias: !merge)*"),
         ("!nhiemvu", "nhiệm vụ ngày/tuần, xong được trả vàng  *(alias: !quest, !nv)*"),
         ("!bosuutap", "bộ sưu tập thú, nhận thưởng khi đủ bộ  *(alias: !zoo, !bst)*"),
         ("!toppet", "bảng xếp hạng thú cưng  *(alias: !xephangpet, !petrank)*"),
         ("!phukien", "cửa hàng phụ kiện cho thú  *(alias: !shopphukien, !petgear)*"),
+        ("!kiemdo", "hướng dẫn kiếm đồ xịn có ảnh: nguồn đồ, món mạnh nhất, bản ✦, các bộ  *(alias: !dohay)*"),
     ],
 }
 
 
 def extra_lines(code):
     return "\n".join(f"• `{c}` — {d}" for c, d in GAME_EXTRA.get(code, []))
+
+
+CMDS_PER_PAGE = 5   # số lệnh phụ mỗi trang của menu chi tiết
+
+
+class PageView(View):
+    """Nhiều embed, lật bằng ◀ ▶ (dùng cho hướng dẫn dài)."""
+    def __init__(self, embeds):
+        super().__init__(timeout=300)
+        self.embeds, self.i = embeds, 0
+        self.sync()
+
+    def sync(self):
+        self.back.disabled, self.fwd.disabled = self.i == 0, self.i == len(self.embeds) - 1
+        self.embeds[self.i].set_footer(text=f"Trang {self.i + 1}/{len(self.embeds)}")
+
+    async def go(self, interaction, step):
+        self.i += step
+        self.sync()
+        await interaction.response.edit_message(embed=self.embeds[self.i], view=self)
+
+    @discord.ui.button(label="◀ Trước", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction, button):
+        await self.go(interaction, -1)
+
+    @discord.ui.button(label="Sau ▶", style=discord.ButtonStyle.secondary)
+    async def fwd(self, interaction, button):
+        await self.go(interaction, 1)
 
 
 class GameSelect(Select):
@@ -168,17 +196,16 @@ class GameSelect(Select):
 
     async def callback(self, interaction: discord.Interaction):
         emo, name, cmd, who, desc = GAMES[self.values[0]]
-        e = discord.Embed(title=f"{emo} {name}", color=0x3498db, description=(
+        first = discord.Embed(title=f"{emo} {name}", color=0x3498db, description=(
             f"{desc}\n\n**Lệnh mở game:** `{cmd}`\n**Số người:** {who}\n"
             f"**Huỷ giữa chừng:** `!huy` • Không ai chơi **5 phút** thì game tự đóng."))
-        ex = extra_lines(self.values[0]).split("\n")
-        if ex != [""]:
-            # shortcut: chia đôi nếu dài hơn 1 field (1024 ký tự); game có >2 field lệnh phụ thì cần chia theo độ dài thực
-            cut = len(ex) // 2 if sum(map(len, ex)) + len(ex) > 1024 else len(ex)
-            for i, part in enumerate((ex[:cut], ex[cut:])):
-                if part:
-                    e.add_field(name="📜 Các lệnh của game này" if i == 0 else "\u200b", value="\n".join(part), inline=False)
-        await interaction.response.send_message(embed=e, ephemeral=True)
+        ex = [x for x in extra_lines(self.values[0]).split("\n") if x]
+        embeds = [first] + [discord.Embed(title=f"{emo} {name} — lệnh", color=0x3498db, description="\n".join(ex[i:i + CMDS_PER_PAGE]))
+                            for i in range(0, len(ex), CMDS_PER_PAGE)]
+        if len(embeds) == 1:
+            return await interaction.response.send_message(embed=first, ephemeral=True)
+        view = PageView(embeds)
+        await interaction.response.send_message(embed=embeds[0], view=view, ephemeral=True)
 
 
 class GameMenuView(View):
