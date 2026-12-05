@@ -21,7 +21,7 @@ import discord
 from discord.ext import commands
 from discord.ui import View, Select, Button
 
-from game_hub import IDLE_TIMEOUT, wait_or_cancel
+from game_hub import IDLE_TIMEOUT, wait_or_cancel, enter_room
 from game_images import HAS_PIL, text_file, to_file
 import phaan_images as PI
 
@@ -272,7 +272,10 @@ class PhaAnLobby(View):
                 used.add(p["role"])
         advisors = [r for r in SPECIALISTS if r not in used]
         await interaction.response.edit_message(content="🕵️ **ĐANG MỞ HỒ SƠ VỤ ÁN...**", embed=None, view=None)
-        await run_case(self.bot, interaction.channel, self.players, advisors, self.diff_code)
+        room, note = await enter_room(self.bot, interaction.channel, "pha-an", self.players)  # sau khi đã phản hồi: tạo phòng có thể mất vài giây
+        if note:
+            await interaction.edit_original_response(content="🕵️ **ĐANG MỞ HỒ SƠ VỤ ÁN...**" + note)
+        await run_case(self.bot, room, self.players, advisors, self.diff_code)
 
     @discord.ui.button(label="Luật chơi", style=discord.ButtonStyle.primary, emoji="📖", row=2)
     async def rules_btn(self, interaction, button):

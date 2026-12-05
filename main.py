@@ -17,7 +17,7 @@ from ww1_graphics import (
     generate_battlefield_image, generate_role_card, generate_victory_image, build_ascii_status
 )
 from game_images import text_file
-from game_hub import GameHub, IDLE_TIMEOUT, wait_or_cancel
+from game_hub import GameHub, IDLE_TIMEOUT, wait_or_cancel, enter_room
 
 # ==========================================
 # [1] CẤU HÌNH SERVER & FLASK (KEEP ALIVE)
@@ -573,7 +573,10 @@ class WW1LobbyView(View):
                 all_p[1]["secret_role"] = "CONG_BINH"
 
         await interaction.response.edit_message(content="🎺 **CÒI BÁO ĐỘNG VANG LÊN! ĐANG PHÁT HỒ SƠ CHỨC VỤ VÀ TRIỂN KHAI QUÂN ĐỘI...**", embed=None, view=None)
-        await run_ww1_battle(interaction.channel, self.players, has_spy_mode)
+        room, note = await enter_room(bot, interaction.channel, "dai-chien-the-gioi-1", self.players)  # sau khi đã phản hồi: tạo phòng có thể mất vài giây
+        if note:
+            await interaction.edit_original_response(content="🎺 **CÒI BÁO ĐỘNG VANG LÊN! ĐANG PHÁT HỒ SƠ CHỨC VỤ VÀ TRIỂN KHAI QUÂN ĐỘI...**" + note)
+        await run_ww1_battle(room, self.players, has_spy_mode)
 
     @discord.ui.button(label="Luật & 6 Chức vụ", style=discord.ButtonStyle.primary, emoji="📖", row=2)
     async def rules_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1649,178 +1652,6 @@ class UpgradeView(View):
         super().__init__(timeout=120)
         self.add_item(UpgradeSelect(user_id))
 
-class HelpSelect(Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label="🏦 Luật Chơi Cướp Ngân Hàng (Nâng Cấp)", description="5 Địa điểm, 8 Nhân vật, Trang bị & Twist Phản Bội", emoji="💰", value="cuop"),
-            discord.SelectOption(label="⚔️ Luật Chơi Đại Chiến Thế Giới I", description="Cơ chế Ma Sói, Bỏ phiếu và 6 vai trò riêng", emoji="🪖", value="luat"),
-            discord.SelectOption(label="🏳️ 9 Quốc Gia & Tuyệt Chiêu", description="Kỹ năng riêng của từng đế quốc", emoji="🌍", value="quocgia"),
-            discord.SelectOption(label="🔧 Nâng Cấp Công Nghệ", description="Cách dùng vàng nâng cấp sức mạnh", emoji="🚜", value="congnghe"),
-            discord.SelectOption(label="🃏 Luật Xì Dách", description="Đấu Nhà Cái, Xì Bàng, Ngũ Linh, Gấp đôi", emoji="🃏", value="xidach"),
-            discord.SelectOption(label="⛏️ Luật Đào Vàng", description="Dò mìn trên lưới 4x5, rút tiền lúc nào cũng được", emoji="⛏️", value="daovang"),
-            discord.SelectOption(label="🐾 Nuôi Thú Cưng & Thám Hiểm", description="Trứng, cho ăn, săn thú, thám hiểm, phụ kiện, nâng sao, chợ thú", emoji="🐾", value="thucung"),
-            discord.SelectOption(label="🏇 Đua Ngựa", description="6 ngựa mỗi cuộc, sảnh cược 1 giờ, cược tối đa 100M", emoji="🏇", value="duangua"),
-            discord.SelectOption(label="🕵️ Phá Án", description="Điều tra 5 manh mối, thảo luận rồi bỏ phiếu chọn thủ phạm", emoji="🕵️", value="phaan"),
-            discord.SelectOption(label="🎰 Tài Xỉu • Quay Hũ • Đoán Số", description="Ba game cược nhanh chơi một mình", emoji="🎰", value="casino"),
-            discord.SelectOption(label="🌌 Chú Thuật Hồi Chiến (JJK)", description="Đấu theo lượt, lãnh địa, boss co-op", emoji="🌌", value="jjk"),
-            discord.SelectOption(label="📈 Chứng Khoán Hư Cấu", description="6 cổ phiếu, tin thật/giả, mật báo, bán khống, phòng riêng", emoji="📈", value="chungkhoan"),
-            discord.SelectOption(label="📜 Danh Sách Lệnh Tiếng Việt", description="Tất cả lệnh điều khiển bot", emoji="💻", value="lenh"),
-        ]
-        super().__init__(placeholder="🔻 Chọn mục bạn muốn xem hướng dẫn...", min_values=1, max_values=1, options=options)
-
-    async def callback(self, interaction: discord.Interaction):
-        val = self.values[0]
-        embed = discord.Embed(color=0x2f3136)
-
-        if val == "cuop":
-            embed.title = "🏦 HƯỚNG DẪN PHI VỤ CƯỚP NGÂN HÀNG (PHIÊN BẢN NÂNG CẤP)"
-            embed.description = (
-                "• Gõ **`!cuopnganhang`** (hoặc `!heist`, `!cuop`) để lập băng cướp từ **1–8 người** (có thể thêm **+ Bot AI**).\n"
-                "• **7 Địa Điểm Đột Nhập:** *Ngân Hàng Trung Ương, Bảo Tàng Kim Cương, Siêu Sòng Bạc Macau, Tàu Chở Vàng, Kho Dự Trữ Fort Knox, Hầm Đen Thụy Sĩ, Hầm Thiên Hà* (quỹ lên đến **11 triệu Vàng**).\n"
-                "• **Chặng 6:** Hầm Đen (từ độ khó Địa Ngục) và Hầm Thiên Hà (từ Cực Khó) có thêm chặng phụ → đủ 6 chặng, **chặng 6 nhận thưởng thêm Vàng** (+4M / +7M).\n"
-                "• **8 Nhân Vật Chuyên Biệt:** *Hacker, Chất Nổ, Tay Súng, Quái Xế, Siêu Trộm, Ngụy Trang, Bác Sĩ, Ông Trùm* — mỗi người có kỹ năng bị động + **1 Tuyệt chiêu kích hoạt** trong trận!\n"
-                "• **4 Trang Bị Hỗ Trợ:** Mua thêm *Thiết bị phá sóng, Áo giáp Kevlar, Máy khoan kim cương, Trực thăng nóc nhà* trước giờ G.\n"
-                "• **Cú Twist Cuối Trận:** Khi tẩu thoát thành công, cả nhóm bí mật chọn **🤝 Chia Đều** (+20% thưởng đồng đội) hay **🗡️ Ôm Tiền Bỏ Trốn**!"
-            )
-        elif val == "luat":
-            embed.title = "⚔️ LUẬT CHƠI & 6 CHỨC VỤ MA SÓI"
-            embed.description = GAME_RULES_TEXT
-        elif val == "quocgia":
-            embed.title = "🏳️ 9 CƯỜNG QUỐC THAM CHIẾN"
-            ent = "\n".join([f"{v['flag']} **{v['name']}** — *{v['skill_name']}*: {v['skill_desc']}" for v in WWI_NATIONS.values() if v["team"] == "Entente"])
-            cen = "\n".join([f"{v['flag']} **{v['name']}** — *{v['skill_name']}*: {v['skill_desc']}" for v in WWI_NATIONS.values() if v["team"] == "Central"])
-            embed.add_field(name="🔵 Phe Hiệp Ước", value=ent, inline=False)
-            embed.add_field(name="🔴 Phe Liên Minh Trung Tâm", value=cen, inline=False)
-        elif val == "congnghe":
-            embed.title = "🔧 HỆ THỐNG NGHIÊN CỨU CÔNG NGHỆ"
-            embed.description = "Dùng Vàng thưởng sau mỗi trận thắng để nâng cấp vĩnh viễn 4 nhánh công nghệ qua lệnh `!nangcap`:\n\n" + "\n".join(
-                [f"• **{v['name']}** (Tối đa Lv{v['max_lvl']}): {v['desc']}" for v in TECH_TREE.values()]
-            )
-        elif val == "xidach":
-            embed.title = "🃏 XÌ DÁCH ĐẤU NHÀ CÁI"
-            embed.description = (
-                "Gõ **`!xidach <cược>`** (alias `!xd`, `!bj`) — ví dụ `!xd 50k`, `!xd 1m`, `!xd all`.\n"
-                "• **Xì Bàng** (2 Át) thắng x3 • **Xì Dách** (Át + 10/J/Q/K) và **Ngũ Linh** (5 lá ≤ 21) thắng x2.\n"
-                "• Còn lại so điểm gần 21, trên 21 là **Quắc**. Nhà cái rút đến khi ≥ 17.\n"
-                "• Nút **Gấp đôi** chỉ ở lượt đầu: x2 cược, rút đúng 1 lá."
-            )
-        elif val == "daovang":
-            embed.title = "⛏️ ĐÀO VÀNG — DÒ MÌN"
-            embed.description = (
-                "Gõ **`!daovang <cược> [số_mìn]`** (alias `!mine`) — ví dụ `!daovang 50k 5`.\n"
-                "• Lưới 4x5 = 20 ô, giấu 2–10 quả mìn. Mỗi 💎 an toàn làm hệ số thưởng tăng.\n"
-                "• Bấm **💰 Rút tiền** bất cứ lúc nào để chốt lời; trúng 💣 là mất cược.\n"
-                "• Đào sạch ô an toàn = thắng lớn tự động."
-            )
-        elif val == "thucung":
-            embed.title = "🐾 NUÔI THÚ CƯNG & THÁM HIỂM"
-            embed.description = (
-                "Mua trứng → ấp (3 phút – 2 giờ) → nở ra thú (Thường → Thần Thoại, thêm 2 hạng **Giới Hạn** không rơi từ trứng) → cho ăn lên cấp (tối đa **50**) → "
-                "cử đi **thám hiểm 1 phút – 12 giờ** lấy vàng, hoặc **săn thú** nhanh mỗi phút. Thú hiếm + cấp cao + đồ nâng cấp = nhiều vàng hơn. "
-                "Thú có **hệ** (Mèo, Chó, Chim, Thỏ, Rùa, Rồng): đi vùng hợp hệ được +10% vàng.\n"
-                "🎁 Mỗi ngày có **1 trứng miễn phí**. Nhận liên tiếp mỗi ngày để tăng **chuỗi 🔥** (thưởng vàng tăng dần tới ngày 7, ngày thứ 7 ra **Trứng Bạc**); bỏ một ngày thì chuỗi về 1. "
-                "Tiến độ ấp/thám hiểm lưu theo thời gian thật, bot khởi động lại không mất.\n"
-                "🏅 **Danh hiệu & thức tỉnh:** Lv 10 / 20 / 30 thú đổi danh hiệu và được **thức tỉnh** (viền thẻ đổi màu, +5% vàng thám hiểm mỗi mốc).\n\n"
-                "**📜 Các lệnh:**\n"
-                "• **`!thucung`** (`!pet`, `!tc`) — Mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ\n"
-                "• **`!santhu [số #]`** (`!hunt`) — Đi săn nhanh, hồi **60 giây**: nhận vàng + XP, có thể nhặt Bánh Quy, phụ kiện hoặc Trứng Bạc. Bỏ trống số # thì dùng thú cấp cao nhất đang rảnh (thú đang thám hiểm không săn được; thú max cấp vẫn nhận vàng)\n"
-                "• **`!chothu`** — Mở thẳng Chợ Thú, xem & mua thú người khác rao bán\n"
-                "• **`!banthu <số #> <giá>`** — Đăng bán nhanh, ví dụ `!banthu 3 50m` (thuế chợ 5%, tối đa 5 tin)\n"
-                "• **`!xem <số #> [@người]`** — Xem thẻ thú để khoe (có danh hiệu và thanh XP)\n"
-                "• **`!mac <số #> <mã phụ kiện>`** — Mặc phụ kiện (mã xem ở `!phukien`)\n"
-                "• **`!thao <số #> <hat|back|aura>`** — Tháo phụ kiện\n"
-                "• **`!nangsao <số #>`** — Hiến thú trùng loài để thêm ★ (+10% vàng mỗi sao, tối đa ★5)\n"
-                "• **`!bosuutap`** (`!zoo`, `!bst`) — Bộ sưu tập, nhận thưởng khi đủ toàn bộ loài của một hạng\n"
-                "• **`!toppet`** — Bảng xếp hạng thú cưng\n"
-                "• **`!phukien`** — Cửa hàng phụ kiện cho thú (82 món, 20 bộ)\n"
-                "• **`!ghep [mã phụ kiện]`** (`!merge`) — Ghép **3 món trùng** thành bản ✦ mạnh hơn 30% (mất phí 50% giá món); bỏ trống mã để xem món đang ghép được\n"
-                "• **`!nhiemvu`** (`!quest`, `!nv`) — Nhiệm vụ ngày/tuần, xong là được trả vàng ngay\n\n"
-                "**🌦️ Thời tiết & thú hiếm** *(xem ở màn `!thucung`)*\n"
-                "• Thời tiết **chung cả server**, đổi mỗi **3 giờ** (nắng, mưa, sương mù, tuyết, bão, mưa sao băng, cầu vồng, nguyệt thực). Mỗi loại **+vàng** một vùng và **−15%** một vùng khác.\n"
-                "• 🐾 **Thú hoang:** thám hiểm thành công đôi khi gặp thú hoang và nhận luôn; chuyến càng dài càng dễ gặp.\n"
-                "• ✨ **Thú Giới Hạn:** chỉ gặp ở **đúng vùng + đúng thời tiết**, số lượng có hạn mỗi mùa (30 ngày) toàn server. Cầu vồng / nguyệt thực mới có hạng **Giới Hạn VIP**. Điểm sự kiện (⛈️ 🌠 🌈 🌘) chỉ mở khi đúng thời tiết và thu vé 20%.\n"
-                "• 🔮 **Linh hồn:** thám hiểm và đi săn rơi **mảnh linh hồn**; đủ mảnh + trả phí là **triệu hồi chắc chắn**, không cần may (nút 🔮).\n"
-                "• 🧬 **Lai tạo:** ghép 2 thú cùng hạng (Thường/Hiếm/Sử Thi) ra 1 thú mới, có thể lên hạng; hai con trùng loài dễ lên hạng hơn (nút 🧬).\n"
-                "• 👑 **Trang bị:** 3 ô (mũ, lưng, hào quang), thêm chỉ số giảm rủi ro, tăng gặp thú hoang, tăng rơi đồ; mặc đủ **bộ 3 món** có thêm chỉ số.\n"
-                "• 🎞️ Nở trứng, săn thú, triệu hồi, lai tạo, nâng sao và thú hiếm có **hoạt ảnh GIF**.\n\n"
-                "**🔧 Đồ nâng cấp:** 🎒 Balo (+vàng) • 🧭 La Bàn (đi nhanh hơn) • 🍀 Bùa May Mắn (giảm rủi ro) • 🏠 Mở Rộng Chuồng (+2 chỗ nuôi)"
-            )
-        elif val == "duangua":
-            embed.title = "🏇 LUẬT ĐUA NGỰA"
-            embed.description = (
-                "• Gõ **`!duangua`** để mở một cuộc đua: mỗi cuộc có **6 ngựa**, mỗi con một tỉ lệ ăn riêng.\n"
-                "• **Sảnh cược mở 1 giờ**, cược tối đa **100M/người**, trong lúc chờ bạn vẫn chơi game khác song song.\n"
-                "• Ngựa của bạn về nhất thì ăn theo tỉ lệ, cược trượt thì mất tiền cược.\n"
-                "• Admin mở không giới hạn; người thường mở **1 cuộc mỗi 2 giờ**.\n"
-                "• Gõ **`!huy`** để huỷ sảnh đang mở (người mở, Admin hoặc người có quyền Quản lý tin nhắn)."
-            )
-        elif val == "phaan":
-            embed.title = "🕵️ LUẬT PHÁ ÁN"
-            embed.description = (
-                "• Gõ **`!phaan`** để mở sảnh cho **1–8 người** (phe thiện cùng điều tra).\n"
-                "• Có **5 manh mối**; mỗi vai chỉ đọc chính xác **một loại** manh mối, nên phải chia sẻ và ghép lại.\n"
-                "• Thảo luận xong cả đội **bỏ phiếu chọn thủ phạm**.\n"
-                "• Càng nhiều người đoán trúng, thưởng càng cao.\n"
-                "• Không ai thao tác **5 phút** thì ván tự đóng; gõ **`!huy`** để huỷ giữa chừng."
-            )
-        elif val == "casino":
-            embed.title = "🎰 TÀI XỈU • QUAY HŨ • ĐOÁN SỐ"
-            embed.description = (
-                "**🎲 `!taixiu <cược> <tai|xiu>`** — Lắc 3 xúc xắc: tổng **11–17 là Tài**, **4–10 là Xỉu**. Ra bộ ba (bão) thì nhà cái ăn hết.\n\n"
-                "**🎰 `!quayhu <cược>`** — Quay 3 cuộn biểu tượng. Ba 7️⃣ trúng **Jackpot x100**!\n\n"
-                "**🔢 `!doanso <cược>`** — Bot nghĩ một số từ **1–100**, bạn có **6 lượt** đoán. Đoán càng nhanh thưởng càng lớn."
-            )
-        elif val == "jjk":
-            try:
-                from jjk.cog import help_embed
-                return await interaction.response.send_message(embed=help_embed(), ephemeral=True)
-            except Exception as e:
-                embed.title = "🌌 CHÚ THUẬT HỒI CHIẾN"
-                embed.description = "Gõ **`!jjk`** để mở menu, `!jjk huongdan` để xem cẩm nang."
-        elif val == "chungkhoan":
-            try:
-                from chungkhoan.stock_game import rules_embed
-                return await interaction.response.send_message(embed=rules_embed(), ephemeral=True)
-            except Exception:
-                embed.title = "📈 CHỨNG KHOÁN HƯ CẤU"
-                embed.description = "Gõ **`!chungkhoan`** (hoặc `!ck`) để mở sảnh chờ, `!chungkhoan luat` để xem luật."
-        elif val == "lenh":
-            embed.title = "📜 DANH SÁCH LỆNH TIẾNG VIỆT"
-            embed.description = (
-                "`!cuopnganhang` (hoặc `!heist`) — Mở sảnh chờ Cướp Ngân Hàng (8 nhân vật)\n"
-                "`!nhanvatcuop` — Xem chi tiết 8 nhân vật, 5 địa điểm & trang bị cướp\n"
-                "`!daichien` (hoặc `!ww1`) — Mở sảnh chờ trận chiến Thế chiến 1\n"
-                "`!quocgia` — Xem chi tiết 9 quốc gia & lời tuyên chiến\n"
-                "`!xidach <cược>` — Xì Dách đấu Nhà Cái (có ảnh bàn bài)\n"
-                "`!daovang <cược> [mìn]` — Đào Vàng / dò mìn\n"
-                "`!chungkhoan` (hoặc `!ck`) — Chứng Khoán Hư Cấu: sảnh chờ, phòng riêng, 10 vòng; `!bxhck` xem cao thủ\n"
-                "`!duangua` — Đua Ngựa: sảnh cược 1 giờ, 6 ngựa mỗi cuộc\n"
-                "`!phaan` — Phá Án: cả đội điều tra 5 manh mối, bỏ phiếu chọn thủ phạm\n"
-                "`!taixiu <cược> <tai|xiu>` • `!quayhu <cược>` • `!doanso <cược>` — Tài Xỉu, Quay Hũ, Đoán Số\n"
-                "`!thucung` (hoặc `!pet`, `!tc`) — Nuôi thú cưng & thám hiểm lấy vàng\n"
-                "`!santhu [số #]` (hoặc `!hunt`) — Đi săn nhanh bằng thú (hồi 60 giây, có hoạt ảnh)\n"
-                "`!chothu` • `!banthu <số #> <giá>` — Chợ thú: xem / đăng bán thú\n"
-                "`!xem <số #>` • `!mac` • `!thao` • `!phukien` — Thẻ thú & phụ kiện\n"
-                "`!nangsao <số #>` • `!bosuutap` • `!toppet` — Nâng sao, bộ sưu tập, xếp hạng thú\n"
-                "`!ghep [mã]` • `!nhiemvu` — Ghép phụ kiện ✦, nhiệm vụ ngày/tuần của thú cưng\n"
-                "`!diemdanh` — Nhận vàng mỗi ngày (chuỗi 7 ngày)\n"
-                "`!jjk` — Chú Thuật Hồi Chiến (đấu theo lượt, lãnh địa, boss)\n"
-                "`!chuyentien @người <số>` — Chuyển vàng cho người chơi khác (vd `50k`)\n"
-                "`!hoso [@người]` — Thẻ hồ sơ dạng ảnh: quân hàm, ví vàng, thống kê\n"
-                "`!nangcap` — Nâng cấp công nghệ quân sự (Pháo binh, Thiết giáp...)\n"
-                "`!bangxephang` — Bảng xếp hạng dạng ảnh (đổi mục bằng menu)\n"
-                "`!tonghoplenh` — Tổng hợp toàn bộ lệnh (kèm file .txt)\n"
-                "`!trochoi` — Danh sách toàn bộ trò chơi (bấm chọn để xem cách chơi)\n"
-                "`!huy` — Huỷ ván/sảnh chờ đang mở trong kênh\n"
-                "`!huongdan` — Mở cẩm nang hướng dẫn này"
-            )
-        await interaction.response.edit_message(embed=embed, view=self.view)
-
-class HelpView(View):
-    def __init__(self):
-        super().__init__(timeout=120)
-        self.add_item(HelpSelect())
-
 # ==========================================
 # [9] CÁC LỆNH NGƯỜI CHƠI (100% TIẾNG VIỆT)
 # ==========================================
@@ -1874,14 +1705,7 @@ async def nangcap(ctx):
     )
     await ctx.send(embed=embed, view=UpgradeView(ctx.author.id))
 
-@bot.command(aliases=["help", "luat"])
-async def huongdan(ctx):
-    embed = discord.Embed(
-        title="📖 CẨM NANG HƯỚNG DẪN BOT MINIGAME",
-        description="Gõ `!cuopnganhang`, `!daichien`, `!xidach`, `!daovang`, `!thucung`, `!duangua`, `!phaan`... Chọn mục bên dưới để xem chi tiết:",
-        color=0x00a8ff
-    )
-    await ctx.send(embed=embed, view=HelpView())
+# !huongdan nay nam trong guide.py (cam nang co trang, tu nap qua game_hub.NEW_GAME_MODULES)
 
 # ==========================================
 # [10] LỆNH QUẢN TRỊ ADMIN (TIẾNG VIỆT)

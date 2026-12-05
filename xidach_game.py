@@ -15,6 +15,7 @@ import asyncio
 import random
 import re
 
+from game_hub import in_room
 import discord
 from discord.ext import commands
 from discord.ui import View
@@ -374,6 +375,7 @@ class XiDachCog(commands.Cog):
 
     @commands.command(name="xidach", aliases=["xd", "bj", "blackjack"])
     @commands.cooldown(1, 4, commands.BucketType.user)
+    @in_room
     async def xidach(self, ctx, bet: str = None):
         u = self.bot.get_profile(ctx.author.id)
         u["name"] = ctx.author.name

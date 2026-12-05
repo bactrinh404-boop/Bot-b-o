@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from game_hub import IDLE_TIMEOUT, wait_or_cancel
+from game_hub import IDLE_TIMEOUT, wait_or_cancel, enter_room
 from game_images import HAS_PIL, heist_status_image, heist_result_image, text_file, to_file
 
 HEIST_SHORT = {"HACKER": "Hacker", "DEMO": "Chất Nổ", "GUNNER": "Tay Súng", "DRIVER": "Quái Xế",
@@ -1161,7 +1161,10 @@ class HeistLobbyView(View):
                 used_roles.add(p["role"])
 
         await interaction.response.edit_message(content="🚐 **XE TẢI ĐEN ĐÃ TỚI ĐIỂM TẬP KẾT! ĐANG PHÂN CÔNG VỊ TRÍ ĐỘT NHẬP...**", embed=None, view=None)
-        await run_heist_game(self.bot, interaction.channel, self.players, self.target_code, self.diff_code)
+        room, note = await enter_room(self.bot, interaction.channel, "cuop-ngan-hang", self.players)  # sau khi đã phản hồi: tạo phòng có thể mất vài giây
+        if note:
+            await interaction.edit_original_response(content="🚐 **XE TẢI ĐEN ĐÃ TỚI ĐIỂM TẬP KẾT! ĐANG PHÂN CÔNG VỊ TRÍ ĐỘT NHẬP...**" + note)
+        await run_heist_game(self.bot, room, self.players, self.target_code, self.diff_code)
 
     @discord.ui.button(label="Trang NV", style=discord.ButtonStyle.secondary, emoji="📄", row=4)
     async def page_btn(self, interaction: discord.Interaction, button: discord.ui.Button):

@@ -9,6 +9,7 @@ Lệnh:
 Quy tắc tự huỷ: sảnh chờ / ván nào 5 phút không ai thao tác sẽ tự đóng (IDLE_TIMEOUT).
 """
 import asyncio
+import functools
 import time
 
 import discord
@@ -46,7 +47,21 @@ class GameHub:
         return self.sessions.get(key)
 
     def unregister(self, key):
-        self.sessions.pop(key, None)
+        s = self.sessions.pop(key, None)
+        if s is not None and getattr(s, "room", None) is not None:
+            asyncio.ensure_future(close_room(s.room))  # phòng riêng: khoá + lưu trữ sau ít phút
+
+    def move(self, active_games, old_channel_id, room):
+        """Chuyển ván từ kênh sảnh sang phòng riêng: !huy gõ trong phòng vẫn huỷ được, kênh sảnh được trả tự do."""
+        s = self.sessions.pop(f"ch{old_channel_id}", None)
+        if s is None or room.id == old_channel_id:
+            if s is not None:
+                self.sessions[s.key] = s
+            return
+        s.key, s.channel_id, s.room = f"ch{room.id}", room.id, room
+        self.sessions[s.key] = s
+        active_games.discard(old_channel_id)
+        active_games.add(room.id)
 
     def in_channel(self, channel_id):
         return [s for s in self.sessions.values() if s.channel_id == channel_id]
@@ -103,6 +118,84 @@ async def wait_message_or_cancel(bot, session, check, timeout):
         return msg_t.result(), "ok"
     except asyncio.TimeoutError:
         return None, "idle"
+
+
+# ==========================================
+# PHÒNG RIÊNG (luồng riêng tư) cho mọi game
+# ==========================================
+async def make_room(channel, name, user_ids):
+    """Tạo luồng riêng tư cho ván và thêm người chơi. Thiếu quyền → thử luồng công khai → cuối cùng dùng chính kênh cũ."""
+    if not isinstance(channel, discord.TextChannel):  # đã ở trong luồng/DM thì không lồng thêm
+        return channel
+    for kind, extra in ((discord.ChannelType.private_thread, {"invitable": False}),
+                        (discord.ChannelType.public_thread, {})):
+        try:
+            th = await channel.create_thread(name=name[:90], type=kind, auto_archive_duration=60,
+                                             reason="Phòng game riêng", **extra)
+        except (discord.Forbidden, discord.HTTPException):
+            continue
+        for uid in user_ids:
+            try:
+                await th.add_user(discord.Object(id=uid))
+            except discord.HTTPException:
+                pass
+        return th
+    return channel
+
+
+async def close_room(room, delay=180):
+    """Sau khi ván xong vài phút thì khoá + lưu trữ luồng cho gọn danh sách kênh."""
+    await asyncio.sleep(delay)
+    for kw in ({"archived": True, "locked": True}, {"archived": True}):  # thiếu quyền khoá thì chỉ lưu trữ
+        try:
+            await room.edit(**kw)
+            return
+        except discord.HTTPException:
+            continue
+
+
+async def enter_room(bot, channel, name, players):
+    """Dùng lúc bấm Bắt đầu: mở phòng riêng cho các người chơi thật trong `players` (key = user id, bot AI có id âm/không phải số dương).
+    Trả về (room, lời_nhắn) — lời nhắn rỗng nếu không tách được phòng."""
+    ids = [k for k in players if isinstance(k, int) and k > 0]
+    room = await make_room(channel, name, ids)
+    if room.id == channel.id:
+        return channel, ""
+    bot.hub.move(bot.active_games, channel.id, room)
+    return room, f"\n🚪 **Phòng riêng:** {room.mention} — vào đó để chơi!"
+
+
+_user_rooms = {}  # (kênh gốc, user id) -> luồng riêng của người chơi cho các game 1 người
+_HELP_ARGS = (None, "luat", "help", "huongdan")
+
+
+def in_room(fn):
+    """Decorator cho game 1 người: chạy lệnh trong phòng riêng của người gõ (tự tạo, dùng lại cho mọi game).
+    Gõ luật/không kèm tham số thì không mở phòng."""
+    @functools.wraps(fn)
+    async def wrapper(self, ctx, *a, **k):
+        first = a[0] if a else k.get("bet")
+        if first is None or str(first).lower() in _HELP_ARGS[1:]:
+            return await fn(self, ctx, *a, **k)
+        ch = ctx.channel
+        if isinstance(ch, discord.TextChannel):
+            key = (ch.id, ctx.author.id)
+            th = _user_rooms.get(key)
+            if th is not None and ctx.guild.get_thread(th.id) is None:
+                th = None  # luồng đã bị xoá
+            fresh = th is None
+            if fresh:
+                th = await make_room(ch, f"phong-{ctx.author.display_name}"[:90], [ctx.author.id])
+                if th.id != ch.id:
+                    _user_rooms[key] = th
+            if th.id != ch.id:
+                ctx.channel = th  # mọi ctx.send của game sẽ vào phòng riêng
+                try:
+                    await ch.send(f"🚪 {ctx.author.mention} chơi tại phòng riêng {th.mention}", delete_after=20)
+                except discord.HTTPException:
+                    pass
+        return await fn(self, ctx, *a, **k)
+    return wrapper
 
 
 # ==========================================
@@ -257,7 +350,7 @@ class HubCog(commands.Cog):
 
 
 # Game mới tự nạp ở đây để không phải sửa danh sách extension trong main.py
-NEW_GAME_MODULES = ("pet_game", "phaan_game")
+NEW_GAME_MODULES = ("pet_game", "phaan_game", "guide")
 
 
 async def setup(bot):

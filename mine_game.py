@@ -19,6 +19,7 @@ import io
 import math
 import random
 
+from game_hub import in_room
 import discord
 from discord.ext import commands
 from discord.ui import View, Button
@@ -632,6 +633,7 @@ class MineCog(commands.Cog):
 
     @commands.command(name="daovang", aliases=["mine", "mines", "daomo"])
     @commands.cooldown(1, 4, commands.BucketType.user)
+    @in_room
     async def daovang(self, ctx, bet: str = None, mines: int = DEFAULT_MINES):
         u = self.bot.get_profile(ctx.author.id)
         u["name"] = ctx.author.name
