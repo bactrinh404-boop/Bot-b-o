@@ -44,7 +44,7 @@ SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực
 CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat", "maxpet"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
 
@@ -92,6 +92,8 @@ DESCRIPTIONS = {
     "bosuutap": "Bộ sưu tập thú, nhận thưởng khi đủ bộ",
     "toppet": "Bảng xếp hạng thú cưng",
     "phukien": "Cửa hàng phụ kiện cho thú",
+    "maxpet": "Admin: nhận đủ mọi loài thú, tất cả ★ và cấp tối đa",
+    "thoitiet": "Thời tiết Thú Cưng: chỉ số, tác động lên vùng, dự báo 12 giờ (có ảnh)",
     "dokhocuop": "Xem các độ khó của Cướp Ngân Hàng",
 }
 
