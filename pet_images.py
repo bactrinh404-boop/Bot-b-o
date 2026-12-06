@@ -233,6 +233,65 @@ SPECIES = {
                       "pal": _p((60, 40, 96), (34, 22, 62), (255, 90, 90), (255, 214, 120))},
     "rong_cau_vong": {"name": "Rồng Cầu Vồng", "kind": "dragon", "r": "Z", "x": ("cosmic",), "lim": ("dao", "cauvong"),
                       "pal": _p((255, 120, 190), (120, 90, 230), (255, 245, 150), (90, 230, 200))},
+    # --- Đợt 6: thú mới (ra từ trứng / thú hoang khi thám hiểm + !santhu); X = Giới Hạn theo thời tiết mới ---
+    "meo_kem": {"name": "Mèo Kem", "kind": "cat", "r": "C", "x": (),
+               "pal": _p((240, 222, 184), (196, 170, 128), (255, 246, 226), (240, 150, 160))},
+    "cho_nau": {"name": "Chó Nâu", "kind": "dog", "r": "C", "x": (),
+               "pal": _p((150, 100, 60), (104, 64, 34), (222, 196, 160), (50, 34, 28))},
+    "cho_xam": {"name": "Chó Xám", "kind": "dog", "r": "C", "x": (),
+               "pal": _p((160, 164, 172), (110, 114, 124), (222, 224, 230), (50, 50, 60))},
+    "ga_nau": {"name": "Gà Nâu", "kind": "bird", "r": "C", "x": ('tuft',),
+              "pal": _p((176, 112, 64), (126, 76, 38), (232, 196, 150), (220, 60, 50))},
+    "tho_kem": {"name": "Thỏ Kem", "kind": "bunny", "r": "C", "x": (),
+               "pal": _p((246, 230, 198), (206, 184, 148), (255, 250, 236), (250, 170, 170))},
+    "rua_xam": {"name": "Rùa Xám", "kind": "turtle", "r": "C", "x": (),
+               "pal": _p((134, 142, 150), (92, 100, 110), (200, 206, 212), (150, 170, 120))},
+    "cao_hoang_hon": {"name": "Cáo Hoàng Hôn", "kind": "cat", "r": "R", "x": ('fox',),
+                     "pal": _p((255, 150, 70), (204, 96, 40), (255, 226, 190), (120, 50, 90))},
+    "soi_den": {"name": "Sói Đen", "kind": "cat", "r": "R", "x": ('wolf',),
+               "pal": _p((70, 72, 90), (38, 40, 56), (150, 154, 176), (255, 210, 80))},
+    "cu_meo_nau": {"name": "Cú Mèo Nâu", "kind": "bird", "r": "R", "x": ('owl',),
+                  "pal": _p((150, 104, 70), (104, 68, 44), (226, 196, 160), (255, 200, 60))},
+    "vet_xanh_la": {"name": "Vẹt Xanh Lá", "kind": "bird", "r": "R", "x": ('crest',),
+                   "pal": _p((70, 200, 90), (40, 140, 64), (190, 240, 170), (250, 80, 70))},
+    "rua_lam_ngoc": {"name": "Rùa Lam Ngọc", "kind": "turtle", "r": "R", "x": (),
+                    "pal": _p((70, 140, 210), (40, 96, 160), (180, 220, 250), (240, 220, 120))},
+    "tho_oai_huong": {"name": "Thỏ Oải Hương", "kind": "bunny", "r": "R", "x": (),
+                     "pal": _p((190, 160, 230), (140, 110, 190), (240, 228, 255), (255, 170, 210))},
+    "cho_soi_tuyet": {"name": "Chó Sói Tuyết", "kind": "dog", "r": "R", "x": ('mane',),
+                     "pal": _p((226, 232, 240), (170, 182, 204), (255, 255, 255), (90, 150, 200))},
+    "bao_tuyet": {"name": "Báo Tuyết", "kind": "cat", "r": "E", "x": ('stripes',),
+                 "pal": _p((220, 226, 236), (150, 160, 184), (250, 252, 255), (70, 80, 120))},
+    "su_tu_bang": {"name": "Sư Tử Lam Băng", "kind": "dog", "r": "E", "x": ('mane',),
+                  "pal": _p((120, 180, 236), (70, 126, 196), (214, 238, 255), (255, 255, 255))},
+    "soi_set_chop": {"name": "Sói Sấm Chớp", "kind": "cat", "r": "E", "x": ('wolf', 'bolt'),
+                    "pal": _p((96, 104, 170), (60, 66, 124), (190, 200, 250), (255, 226, 70))},
+    "dai_bang_vang": {"name": "Đại Bàng Vàng", "kind": "bird", "r": "E", "x": ('crest',),
+                     "pal": _p((236, 176, 48), (176, 116, 24), (255, 232, 150), (120, 70, 30))},
+    "long_hong": {"name": "Long Con Hồng", "kind": "dragon", "r": "E", "x": (),
+                 "pal": _p((250, 130, 180), (196, 80, 130), (255, 214, 230), (255, 230, 120))},
+    "rua_pha_le": {"name": "Rùa Pha Lê", "kind": "turtle", "r": "E", "x": (),
+                  "pal": _p((140, 220, 240), (80, 170, 200), (220, 248, 255), (255, 255, 255))},
+    "rong_tim_huyen_bi": {"name": "Rồng Tím Huyền Bí", "kind": "dragon", "r": "L", "x": (),
+                         "pal": _p((150, 90, 220), (100, 52, 160), (220, 190, 255), (255, 210, 90))},
+    "ky_lan_ngoc_bich": {"name": "Kỳ Lân Ngọc Bích", "kind": "dog", "r": "L", "x": ('horn', 'mane'),
+                        "pal": _p((90, 220, 170), (50, 160, 120), (210, 255, 236), (255, 230, 130))},
+    "phuong_bang_gia": {"name": "Phượng Hoàng Băng Giá", "kind": "bird", "r": "L", "x": ('crest',),
+                       "pal": _p((120, 210, 255), (70, 150, 214), (226, 246, 255), (255, 255, 255))},
+    "ho_hoang_kim": {"name": "Hổ Hoàng Kim", "kind": "cat", "r": "L", "x": ('stripes',),
+                    "pal": _p((255, 200, 60), (206, 140, 24), (255, 240, 176), (120, 60, 20))},
+    "cao_gio_loc": {"name": "Cáo Gió Lốc", "kind": "cat", "r": "X", "x": ('fox',), "lim": ('dong', 'gio'),
+                   "pal": _p((170, 220, 200), (110, 170, 150), (236, 250, 244), (255, 255, 255))},
+    "rong_nang_gat": {"name": "Rồng Nắng Gắt", "kind": "dragon", "r": "X", "x": (), "lim": ('samac', 'nonggat'),
+                     "pal": _p((255, 120, 50), (200, 60, 24), (255, 214, 120), (255, 240, 90))},
+    "ky_lan_giong_set": {"name": "Kỳ Lân Giông Sét", "kind": "dog", "r": "X", "x": ('horn', 'mane'), "lim": ('longdia', 'giongset'),
+                        "pal": _p((70, 60, 130), (40, 34, 92), (170, 150, 240), (255, 230, 70))},
+    "cu_cuc_quang": {"name": "Cú Cực Quang", "kind": "bird", "r": "X", "x": ('owl', 'cosmic'), "lim": ('thienha', 'cucquang'),
+                    "pal": _p((60, 200, 150), (30, 140, 120), (170, 250, 220), (190, 120, 255))},
+    "rua_thuy_trieu": {"name": "Rùa Thủy Triều", "kind": "turtle", "r": "X", "x": (), "lim": ('vucsau', 'trieu'),
+                      "pal": _p((40, 120, 190), (24, 80, 140), (140, 210, 250), (120, 240, 230))},
+    "tho_trang_ram": {"name": "Thỏ Trăng Rằm", "kind": "bunny", "r": "X", "x": (), "lim": ('dainguyen', 'trangram'),
+                     "pal": _p((250, 246, 214), (206, 200, 150), (255, 255, 240), (255, 214, 90))},
 }
 
 # 6 loại trứng: giá, giây ấp, tỉ lệ độ hiếm (tổng 100)
@@ -1421,7 +1480,12 @@ SCENES = {"rung": ((120, 196, 232), (170, 222, 200), (74, 138, 84), (40, 100, 56
           "may": ((150, 190, 245), (200, 224, 250), (236, 242, 252), (255, 255, 255)),
           "dem": ((16, 18, 48), (34, 30, 80), (40, 44, 90), (255, 240, 170))}
 _BG = {}
-_FX = {"mua": "rain", "bao": "rain", "tuyet": "snow", "saobang": "meteor", "suongmu": "fog", "cauvong": "rainbow", "nguyetthuc": "dark"}
+_FX = {"mua": "rain", "bao": "rain", "tuyet": "snow", "saobang": "meteor", "suongmu": "fog", "cauvong": "rainbow", "nguyetthuc": "dark",
+       "nang": "sun", "gio": "wind", "nonggat": "heat", "giongset": "storm", "trieu": "wave", "trangram": "moon",
+       "binhminh": "dawn", "cucquang": "aurora", "muaphun": "rain"}
+# thời tiết → cảnh nền của thẻ !thoitiet (khóa của SCENES)
+WSCENE = {"nang": "rung", "mua": "sanho", "suongmu": "hang", "tuyet": "tuyet", "bao": "sanho", "saobang": "dem", "cauvong": "may", "nguyetthuc": "dem",
+          "gio": "may", "nonggat": "sa", "giongset": "dem", "trieu": "sanho", "trangram": "dem", "binhminh": "sanho", "cucquang": "tuyet", "muaphun": "rung"}
 
 
 def _scene_bg(key):
@@ -1469,8 +1533,74 @@ def _weather_fx(f, w, i):
     elif kind == "rainbow":
         for k, c in enumerate(((255, 80, 80), (255, 190, 60), (250, 240, 90), (90, 210, 110), (90, 170, 255), (170, 110, 255))):
             d.arc([50 + k * 5, 10 + k * 5, 350 - k * 5, 330 - k * 5], 200, 340, fill=c, width=5)
+    elif kind in ("sun", "heat", "dawn"):   # mặt trời (tia nhấp nháy theo khung); nóng/bình minh phủ thêm màu ấm
+        cx, cy, r = (60, HORIZON - 20, 26) if kind == "dawn" else (330, 40, 22)
+        if kind != "sun":
+            f.alpha_composite(Image.new("RGBA", f.size, (255, 120, 40, 50) if kind == "heat" else (255, 170, 80, 55)))
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 190, 90) if kind == "dawn" else (255, 230, 110))
+        for k in range(8):
+            a, n = math.radians(k * 45 + i * 6), r + 12 + i % 3 * 3
+            d.line([(cx + math.cos(a) * (r + 4), cy + math.sin(a) * (r + 4)), (cx + math.cos(a) * n, cy + math.sin(a) * n)], fill=(255, 220, 90), width=2)
+    elif kind == "wind":
+        for _ in range(10):
+            x, y = (rng.randint(0, ANIM_W) + i * 38) % (ANIM_W + 40) - 40, rng.randint(10, HORIZON)
+            d.line([(x, y), (x + 34, y)], fill=(236, 242, 248), width=1)
+            d.arc([x + 28, y - 5, x + 40, y + 5], 270, 90, fill=(236, 242, 248))
+    elif kind == "storm":
+        _weather_fx(f, "mua", i)
+        if i % 3 == 0:   # chớp
+            f.alpha_composite(Image.new("RGBA", f.size, (255, 255, 220, 70)))
+            d.line([(300, 0), (284, 40), (298, 40), (270, 96)], fill=(255, 240, 120), width=3)
+    elif kind == "wave":
+        ov = Image.new("RGBA", f.size, (0, 0, 0, 0))
+        ImageDraw.Draw(ov).polygon([(x, HORIZON - 10 + 8 * math.sin((x + i * 30) / 28)) for x in range(0, ANIM_W + 1, 10)] + [(ANIM_W, ANIM_H), (0, ANIM_H)], fill=(60, 140, 220, 140))
+        f.alpha_composite(ov)
+    elif kind == "moon":
+        f.alpha_composite(Image.new("RGBA", f.size, (10, 12, 40, 80)))
+        d.ellipse([296, 18, 346, 68], fill=(250, 246, 214))
+        d.ellipse([308, 32, 318, 42], fill=(226, 220, 184))
+        d.ellipse([326, 46, 336, 56], fill=(226, 220, 184))
+    elif kind == "aurora":
+        f.alpha_composite(Image.new("RGBA", f.size, (8, 14, 40, 90)))
+        for k, c in enumerate(((60, 230, 160, 110), (150, 110, 255, 100))):
+            ov, y = Image.new("RGBA", f.size, (0, 0, 0, 0)), lambda x, o: o + k * 26 + 14 * math.sin((x + i * 20) / 40 + k)
+            ImageDraw.Draw(ov).polygon([(x, y(x, 40)) for x in range(0, ANIM_W + 1, 10)] + [(x, y(x, 90)) for x in range(ANIM_W, -1, -10)], fill=c)
+            f.alpha_composite(ov)
     else:
         f.alpha_composite(Image.new("RGBA", f.size, (10, 10, 40, 90)))
+
+
+def _plain(s):
+    """Bỏ emoji (font ảnh không vẽ được): giữ chữ, số, dấu câu thường."""
+    return " ".join("".join(c for c in s if ord(c) < 0x2100).split())
+
+
+def weather_card(code, name, temp, wind, hum, blurb, lines, forecast):
+    """Thẻ thời tiết 620x452: cảnh + hiệu ứng, nhiệt độ/gió/độ ẩm, tác động lên vùng, dự báo 4 khối giờ tới. forecast = [(giờ, tên)]; chữ có emoji tự bị lược."""
+    if not HAS_PIL:
+        return None
+    W, H = 620, 452
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    scene = _scene_bg(WSCENE.get(code, "rung")).copy()
+    _weather_fx(scene, code, 3)
+    img.alpha_composite(scene, (14, 18))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    d.rectangle([14, 18, 14 + ANIM_W, 18 + ANIM_H], outline=INK, width=3)
+    shadow_text(d, (432, 24), T(_plain(name)), get_font(20), (255, 255, 255))
+    for k, (lab, val) in enumerate((("Nhiệt độ", f"{temp}°C"), ("Gió", f"{wind} km/h"), ("Độ ẩm", f"{hum}%"))):
+        d.text((432, 66 + k * 52), T(lab), font=get_font(14, False), fill=(170, 184, 206))
+        d.text((432, 84 + k * 52), T(val), font=get_font(24), fill=(255, 255, 255))
+    d.text((14, 252), T(_plain(blurb)), font=get_font(15, False), fill=(210, 220, 236))
+    for k, ln in enumerate(lines[:4]):
+        d.text((14, 282 + k * 22), T("- " + _plain(ln)), font=get_font(15, False), fill=(255, 220, 130))
+    d.text((14, 372), T("Dự báo 12 giờ tới"), font=get_font(14, False), fill=(170, 184, 206))
+    for k, (hh, nm) in enumerate(forecast[:4]):
+        x = 14 + k * 150
+        d.rectangle([x, 392, x + 142, 440], fill=(14, 24, 40), outline=(60, 80, 110))
+        d.text((x + 10, 398), T(hh), font=get_font(15), fill=AMBER)
+        d.text((x + 10, 418), T(_plain(nm)[:16]), font=get_font(15, False), fill=(255, 255, 255))
+    return img.convert("RGB")
 
 
 def _label(d, xy, s, size, fill):
