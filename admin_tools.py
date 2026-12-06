@@ -44,7 +44,7 @@ SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực
 CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat", "maxpet"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat", "maxpet", "skpet"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
 
@@ -90,7 +90,12 @@ DESCRIPTIONS = {
     "thao": "Tháo phụ kiện khỏi thú: !thao <số #> <hat|back|aura>",
     "nangsao": "Nâng sao thú bằng cách hiến thú trùng loài: !nangsao <số #> (+10% vàng/sao)",
     "bosuutap": "Bộ sưu tập thú, nhận thưởng khi đủ bộ",
-    "toppet": "Bảng xếp hạng thú cưng",
+    "toppet": "Bảng xếp hạng thú cưng (có Lực chiến đội và Thắng PvP)",
+    "daupet": "Đấu Pet: chọn đội 3 thú, đánh ải, đánh Boss ngày",
+    "doihinh": "Chọn đội chiến đấu: !doihinh <số #> [số #] [số #]",
+    "thachdau": "Thách đấu giao hữu với đội của người khác: !thachdau @người (không cược vàng)",
+    "thanhtuu": "Thành tựu thú cưng: đạt mốc nhận vàng + phụ kiện",
+    "skpet": "Admin: !skpet xem sự kiện • !skpet <mã> bật • !skpet tat tắt • !skpet auto theo lịch",
     "phukien": "Cửa hàng phụ kiện cho thú",
     "maxpet": "Admin: nhận đủ mọi loài thú, tất cả ★ và cấp tối đa",
     "thoitiet": "Thời tiết Thú Cưng: chỉ số, tác động lên vùng, dự báo 12 giờ (có ảnh)",
@@ -106,25 +111,18 @@ GENERAL = "🎮 Lệnh chung & Minigame"
 ADMIN_GROUP = "🔒 Quản trị (Admin)"
 
 # Nội dung !capnhat gửi đi — mỗi lần có bản cập nhật mới chỉ cần sửa đoạn này.
-UPDATE_NOTES = """🐾 **Nuôi Thú Cưng & Thám Hiểm** — gõ `!thucung`
-• Mua trứng (Thường **300k** • Bạc **1,5M** • Vàng **8M**), ấp 10 phút – 3 giờ rồi nở ra **14 loài thú** với **5 độ hiếm**: Thường → Hiếm → Sử Thi → Huyền Thoại → Thần Thoại
-• Cho ăn để lên cấp (tối đa 30), rồi cử đi **thám hiểm 1–12 giờ** lấy vàng — thú xịn, cấp cao đem về nhiều vàng hơn
-• Đồ nâng cấp: 🎒 Balo • 🧭 La Bàn • 🍀 Bùa May Mắn • 🏠 Mở rộng chuồng
-• 🎁 Mỗi ngày có **1 trứng miễn phí**, vào lại mỗi ngày để nhận nhé!
-• 🏪 Chợ thú: `!chothu` để xem, `!banthu <số #> <giá>` để đăng bán (thuế 5%)
-• 🎀 Phụ kiện: `!phukien` (cửa hàng) • `!mac <số #> <mã>` mặc • `!thao <số #> <hat|back|aura>` tháo
-• ⭐ `!nangsao <số #>` hiến thú trùng loài để thêm ★ (+10% vàng/sao, tối đa ★5)
-• 📖 `!bosuutap` bộ sưu tập, đủ bộ nhận thưởng • 🏆 `!toppet` bảng xếp hạng • 🃏 `!xem <số #> [@người]` khoe thẻ thú
+UPDATE_NOTES = """⚔️ **Thú Cưng — Chiến Đấu & Sự Kiện** — gõ `!thucung`
+• ⚔️ **Đấu Pet** (`!daupet`): chọn đội **3 thú** ở menu hoặc `!doihinh 1 2 3`. Thú có ❤️ máu • ⚔️ công • 💨 tốc độ, tính từ cấp, độ hiếm, ★, Shiny và phụ kiện (Mũ → công, Lưng → máu, Hào quang → tốc độ)
+• 🔗 **Cộng hưởng**: 3 thú cùng hệ **+15%** công/máu, 3 hệ khác nhau **+10%**
+• 🏰 **Đánh ải** (tối đa 10 lượt/ngày): thắng nhận vàng + XP cho cả đội • 👹 **Boss ngày**: mỗi ngày 1 lượt, hạ được càng nhiều máu thưởng càng lớn, hạ gục thưởng lớn
+• 🥊 `!thachdau @người`: giao hữu với đội của người khác, **không cược vàng** — thắng nhận XP, tối đa 10 trận thắng có thưởng mỗi ngày
+• 🏆 `!toppet` có thêm bảng **Lực chiến đội** và **Thắng PvP** • 🏅 `!thanhtuu`: đạt mốc nhận vàng + phụ kiện
 
-🕵️ **Phá Án (cả nhóm)** — gõ `!phaan`
-• Cả đội là **phe thiện**: mỗi vụ án có **5 manh mối** và 4–7 nghi phạm, sinh ngẫu nhiên nên không vụ nào giống vụ nào
-• Chọn vai (Pháp Y, Thám Tử, Kỹ Thuật, Thẩm Vấn, Hồ Sơ...) — điều tra đúng chuyên môn thì ra kết quả **chính xác**, manh mối khác chỉ ra kết quả sơ bộ
-• Chia sẻ phát hiện, thảo luận rồi bỏ phiếu chọn thủ phạm
-• Đoán đúng được chia thưởng — **càng nhiều đồng đội đoán trúng, thưởng càng cao** (tối đa 6 vụ có thưởng mỗi ngày)
-• 4 độ khó: 🟢 Dễ → 🟡 Thường → 🟠 Khó → 🔴 Địa Ngục
-
-🏦 **Cướp Ngân Hàng — Thưởng Chặng 6** — gõ `!cuopnganhang`
-• Hầm Đen Thụy Sĩ (từ độ khó Địa Ngục) và Hầm Thiên Hà (từ Cực Khó) có **6 chặng** — tới **chặng 6** cả băng nhận thêm Vàng vào quỹ: **+4,000,000** (Hầm Đen) / **+7,000,000** (Hầm Thiên Hà)
+🎪 **Sự kiện Thú Cưng** — Tết 🧧 • Trung Thu 🥮 • Halloween 🎃 • Giáng Sinh 🎄 • Nhật Thực 🌑 (Nhật Thực do Admin bật)
+• Khi có sự kiện, thám hiểm thành công và `!santhu` rơi **🎟️ Token**; chuồng hiện banner và nút **🎪 Sự Kiện**
+• 🥚 **Trứng Sự Kiện** (15 Token): **15%** ra thú **Giới Hạn riêng của sự kiện** (Kỳ Lân Lửa Tết, Hồ Ly Chín Đuôi, Ma Mèo Bí Ngô, Rồng Băng Tuyết, Phượng Hoàng Nhật Thực), còn lại Sử Thi / Huyền Thoại / Thần Thoại
+• 🎯 Mốc Token **20 / 50 / 100 / 200** nhận vàng + phụ kiện + trứng (mỗi mốc một lần mỗi mùa)
+• 👹 **Boss cộng đồng**: cả server cùng đánh (3 lượt/ngày/người), sát thương cộng dồn; boss gục thì ai đã đánh đều nhận 🧰 rương — nhớ mở trước khi sự kiện hết!
 
 📖 Gõ `!trochoi` để xem toàn bộ trò chơi, `!huongdan` để xem hướng dẫn, `!huy` để huỷ ván đang mở."""
 

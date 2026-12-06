@@ -292,6 +292,17 @@ SPECIES = {
                       "pal": _p((40, 120, 190), (24, 80, 140), (140, 210, 250), (120, 240, 230))},
     "tho_trang_ram": {"name": "Thỏ Trăng Rằm", "kind": "bunny", "r": "X", "x": (), "lim": ('dainguyen', 'trangram'),
                      "pal": _p((250, 246, 214), (206, 200, 150), (255, 255, 240), (255, 214, 90))},
+    # loài Sự Kiện (hạng X): chỉ nở từ Trứng Sự Kiện của đúng sự kiện "ev"
+    "ky_lan_lua_tet": {"name": "Kỳ Lân Lửa Tết", "kind": "dog", "r": "X", "x": ("horn", "mane", "halo"), "ev": "tet",
+                      "pal": _p((255, 90, 50), (190, 40, 30), (255, 210, 110), (255, 220, 70))},
+    "ho_ly_chin_duoi": {"name": "Hồ Ly Chín Đuôi", "kind": "cat", "r": "X", "x": ("fox", "nine_tails"), "ev": "trungthu",
+                       "pal": _p((250, 250, 255), (190, 196, 224), (255, 255, 255), (120, 190, 255))},
+    "ma_meo_bi_ngo": {"name": "Ma Mèo Bí Ngô", "kind": "cat", "r": "X", "x": ("pumpkin",), "ev": "halloween",
+                     "pal": _p((110, 70, 160), (66, 40, 110), (190, 160, 230), (255, 140, 30))},
+    "rong_bang_tuyet": {"name": "Rồng Băng Tuyết", "kind": "dragon", "r": "X", "x": ("frost_aura",), "ev": "giangsinh",
+                       "pal": _p((170, 225, 255), (100, 170, 230), (235, 250, 255), (255, 255, 255))},
+    "phuong_nhat_thuc": {"name": "Phượng Hoàng Nhật Thực", "kind": "bird", "r": "X", "x": ("crest", "angel_wings"), "ev": "nhatthuc",
+                        "pal": _p((60, 50, 90), (30, 24, 54), (255, 214, 120), (255, 170, 40))},
 }
 
 # 6 loại trứng: giá, giây ấp, tỉ lệ độ hiếm (tổng 100)
@@ -308,6 +319,8 @@ EGGS = {
                  "odds": {"E": 62, "L": 25, "M": 13}},
     "bi_an": {"name": "Trứng Bí Ẩn", "cost": 15_000_000, "secs": 20 * 60, "color": (200, 120, 230),
               "odds": {"R": 30, "E": 45, "L": 22, "M": 3}},
+    "su_kien": {"name": "Trứng Sự Kiện", "cost": 0, "secs": 30 * 60, "color": (255, 120, 90), "ev": True,   # chỉ mua bằng Token khi sự kiện chạy
+                "odds": {"X": 15, "E": 45, "L": 30, "M": 10}},
 }
 
 # Phụ kiện: slot, tên, giá shop, chỉ số: gold = +% vàng • xp = +% XP • time = -% thời gian đi • treasure = +% kho báu x2
@@ -473,6 +486,10 @@ def _draw_cat(d, pal, x):
     fox, wolf = "fox" in x, "wolf" in x
     tail_c = l if fox else m
     d.line([(22, 27), (27, 24), (29, 18)], fill=m, width=3)
+    if "nine_tails" in x:   # 8 đuôi xoè quạt + đuôi gốc = chín đuôi
+        for ex, ey in ((31, 8), (31, 13), (31, 18), (30, 23), (2, 10), (1, 15), (1, 20), (2, 25)):
+            d.line([(16, 26), (ex, ey)], fill=l, width=2)
+            d.point((ex, ey), fill=a)
     if fox:
         d.ellipse([27, 14, 31, 20], fill=l)
     d.ellipse([8, 15, 24, 30], fill=m)
@@ -492,6 +509,11 @@ def _draw_cat(d, pal, x):
             d.line([(x0, y0), (x1, y1)], fill=s, width=1)
     if "bolt" in x:
         d.line([(16, 10), (14, 13), (17, 13), (15, 16)], fill=a, width=1)
+    if "pumpkin" in x:   # quả bí ngô dưới chân
+        d.ellipse([20, 22, 31, 31], fill=(255, 140, 30))
+        d.line([(23, 24), (23, 30)], fill=(200, 90, 10))
+        d.line([(27, 24), (27, 30)], fill=(200, 90, 10))
+        d.line([(25, 22), (25, 20)], fill=(70, 150, 60), width=2)
 
 
 def _eyes_cat(d, pal, x):
@@ -521,6 +543,8 @@ def _draw_dog(d, pal, x):
     d.ellipse([14, 13, 18, 16], fill=(34, 26, 36))
     if "horn" in x:
         _poly(d, [(14, 6), (16, -3), (18, 6)], a)
+    if "halo" in x:   # vòng lửa quanh sừng
+        d.ellipse([9, -2, 23, 3], outline=a, width=1)
 
 
 def _eyes_dog(d, pal, x):
@@ -539,6 +563,9 @@ def _draw_bird(d, pal, x):
             _poly(d, [(cx - 2, 12), (cx, h), (cx + 2, 12)], a if i % 2 == 0 else l)
         _poly(d, [(6, 24), (-1, 30), (4, 20)], s)
         _poly(d, [(26, 24), (33, 30), (28, 20)], s)
+    if "angel_wings" in x:   # đôi cánh thiên thần trắng xoè hai bên
+        _poly(d, [(8, 20), (-1, 6), (-1, 14), (3, 24)], (250, 250, 255))
+        _poly(d, [(24, 20), (33, 6), (33, 14), (29, 24)], (250, 250, 255))
     if "owl" in x:
         _poly(d, [(7, 12), (6, 3), (13, 9)], s)
         _poly(d, [(25, 12), (26, 3), (19, 9)], s)
@@ -624,6 +651,10 @@ def _draw_dragon(d, pal, x):
     d.ellipse([20, 10, 31, 17], fill=l)
     _poly(d, [(15, 6), (12, -1), (19, 4)], a)
     _poly(d, [(23, 5), (27, -1), (26, 6)], a)
+    if "frost_aura" in x:   # bông tuyết quanh thân
+        for fx, fy in ((2, 6), (30, 26), (4, 30), (26, 1)):
+            d.line([(fx - 2, fy), (fx + 2, fy)], fill=l, width=1)
+            d.line([(fx, fy - 2), (fx, fy + 2)], fill=l, width=1)
 
 
 def _eyes_dragon(d, pal, x):

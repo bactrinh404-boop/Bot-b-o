@@ -212,7 +212,7 @@ GAMES = {
                "Bot nghĩ một số từ 1–100, bạn có 6 lượt đoán. Đoán càng nhanh thưởng càng lớn."),
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
                 "Mua trứng → ấp thú (Thường → Thần Thoại) → cho ăn lên cấp (50, **+25 cấp mỗi ★**) → cử đi thám hiểm lấy vàng hoặc `!santhu`.\n"
-                "Có thời tiết chung server, thú Giới Hạn, lai tạo, phụ kiện, nâng sao, chợ thú, nhiệm vụ. "
+                "Có thời tiết chung server, thú Giới Hạn, lai tạo, phụ kiện, nâng sao, chợ thú, nhiệm vụ, đội 3 thú đánh ải/boss/PvP và sự kiện theo mùa. "
                 "Muốn kiếm đồ xịn: gõ `!kiemdo` (hướng dẫn có ảnh). Bấm ▶ để xem các lệnh."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
@@ -234,7 +234,11 @@ GAME_EXTRA = {
         ("!ghep [mã phụ kiện]", "ghép 3 món trùng thành bản ✦ (+30% chỉ số)  *(alias: !merge)*"),
         ("!nhiemvu", "nhiệm vụ ngày/tuần, xong được trả vàng  *(alias: !quest, !nv)*"),
         ("!bosuutap", "bộ sưu tập thú, nhận thưởng khi đủ bộ  *(alias: !zoo, !bst)*"),
-        ("!toppet", "bảng xếp hạng thú cưng  *(alias: !xephangpet, !petrank)*"),
+        ("!toppet", "bảng xếp hạng thú cưng, gồm Lực chiến đội và Thắng PvP  *(alias: !xephangpet, !petrank)*"),
+        ("!daupet", "đội 3 thú: đánh ải (10 lượt/ngày), Boss ngày  *(alias: !arena, !dau)*"),
+        ("!doihinh <số #> [số #] [số #]", "chọn đội chiến đấu 1–3 thú; đủ 3 thú cùng hệ +15%, 3 hệ khác nhau +10%  *(alias: !team)*"),
+        ("!thachdau @người", "đánh giao hữu với đội của người khác, không cược vàng  *(alias: !duel)*"),
+        ("!thanhtuu", "thành tựu thú cưng, đạt mốc nhận vàng + phụ kiện  *(alias: !thanhtich, !ach)*"),
         ("!phukien", "cửa hàng phụ kiện cho thú  *(alias: !shopphukien, !petgear)*"),
         ("!kiemdo", "hướng dẫn kiếm đồ xịn có ảnh: nguồn đồ, món mạnh nhất, bản ✦, các bộ  *(alias: !dohay)*"),
     ],

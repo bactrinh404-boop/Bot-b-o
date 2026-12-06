@@ -13,6 +13,7 @@ Dữ liệu nằm trong hồ sơ người chơi (pets, pet_eggs, pet_up, pet_lis
 Thời gian lưu bằng mốc timestamp → bot restart không mất tiến độ ấp trứng / thám hiểm.
 """
 import asyncio
+import datetime
 import io
 import random
 import string
@@ -183,7 +184,9 @@ def pstate(u):
     for k, v in (("pets", []), ("pet_eggs", []), ("pet_up", {}), ("pet_seq", 0), ("pet_free", 0),
                  ("pet_listings", []), ("pet_msgs", []), ("pet_gear", {}), ("pet_dex", []),
                  ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0),
-                 ("pet_shards", {}), ("pet_ltd", []), ("pet_quest", {})):
+                 ("pet_shards", {}), ("pet_ltd", []), ("pet_quest", {}),
+                 ("pet_team", []), ("pet_stage", 0), ("pet_arena", {}), ("pet_wins", 0), ("pet_tokens", {}),
+                 ("pet_boss", {}), ("pet_ach", []), ("pet_treasures", 0), ("pet_evt_claimed", [])):
         u.setdefault(k, v)
     now = time.time()
     for e in u["pet_eggs"]:
@@ -220,10 +223,12 @@ def new_pet(u, sp, rng=random):
             "shiny": rng.random() < SHINY_RATE, "star": 1, "acc": {"hat": None, "back": None, "aura": None}}
 
 
-def hatch(u, egg_code, rng=random):
+def hatch(u, egg_code, rng=random, ev=None):
+    """ev = mã sự kiện ghi trên Trứng Sự Kiện: hạng X chỉ ra loài của đúng sự kiện đó."""
     odds = PI.EGGS[egg_code]["odds"]
     r = rng.choices(list(odds), list(odds.values()))[0]
-    pet = new_pet(u, rng.choice([c for c, s in SP.items() if s["r"] == r]), rng)
+    pool = [c for c, s in SP.items() if s["r"] == r and (r != "X" or s.get("ev") == ev)] or [c for c, s in SP.items() if s["r"] == "E"]   # sự kiện đã bị xoá khỏi bảng → Sử Thi thay thế
+    pet = new_pet(u, rng.choice(pool), rng)
     if egg_code == "bi_an":  # quà Bí Ẩn: 50% một phụ kiện, 50% +5 cấp
         if rng.random() < 0.5:
             gift = PI.random_acc(rng)
@@ -301,6 +306,10 @@ def top_rows(db, key):
             val = max((p["lv"] for p in pets), default=0)
         elif key == "zoo":
             val = len({p["sp"] for p in pets} | set(u.get("pet_dex", [])))
+        elif key == "power":
+            val = team_power(u)
+        elif key == "wins":
+            val = u.get("pet_wins", 0)
         else:
             val = u.get("pet_gold", 0)
         if val > 0:
@@ -648,13 +657,18 @@ def streak_text(u):
     return "🎁 **Trứng miễn phí hôm nay đang chờ bạn!** (bắt đầu chuỗi mới)"
 
 
+def hunt_gold(pet):
+    """Vàng của một lần săn (không ngẫu nhiên) — cũng là thước đo thưởng PvE."""
+    return int((HUNT_BASE + HUNT_PER_LV * pet["lv"] + HUNT_SQ * pet["lv"] ** 2) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** HUNT_RARITY_EXP
+               * pet_bonus(pet)["gold"] * GOLD_MULT_HUNT)
+
+
 def hunt_reward(pet, rng=random):
     """Thưởng một lần săn: XP cố định theo cấp, vàng theo cấp + độ hiếm; một lần quay duy nhất chia loại rơi:
     1% Trứng Bạc • 2% phụ kiện (×(1 + chỉ số drop)) • 10% Bánh Quy • còn lại không rơi."""
     roll, acc_hi = rng.random(), 0.01 + 0.02 * (1 + pet_bonus(pet)["drop"])   # phụ kiện 2% × (1 + drop); Bánh Quy giữ 10%
     drop = "egg" if roll < 0.01 else "acc" if roll < acc_hi else "cookie" if roll < acc_hi + 0.10 else None
-    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"] + HUNT_SQ * pet["lv"] ** 2) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** HUNT_RARITY_EXP * pet_bonus(pet)["gold"] * GOLD_MULT_HUNT
-    return {"xp": 2 + pet["lv"] // 10, "gold": int(gold), "drop": drop}
+    return {"xp": 2 + pet["lv"] // 10, "gold": hunt_gold(pet), "drop": drop}
 
 
 # ---- Mẹo nuôi/nâng thú: thỉnh thoảng hiện ở !santhu, thu hoạch thám hiểm và màn chuồng ----
@@ -843,6 +857,258 @@ def all_listings(db):
 
 
 # ==========================================
+# ĐỢT 3: CHIẾN ĐẤU (hàm thuần)
+# ==========================================
+TEAM_MAX, ROUNDS_MAX, LOG_MAX = 3, 30, 12
+KIND_SPD = {"cat": 3, "bird": 4, "dog": 1, "bunny": 3, "dragon": 2, "turtle": -2}   # hệ số tốc độ theo hệ
+ACC_COMBAT = {"hat": ("atk", 0.06), "back": ("hp", 0.08), "aura": ("spd", 0.05)}   # phụ kiện cộng theo Ô (không theo từng món); bản ✦ ×PREMIUM_MULT
+SYN_SAME, SYN_MIXED = 0.15, 0.10         # 3 thú cùng hệ • 3 hệ khác nhau (cộng vào ATK và HP)
+STAGE_MAX, STAGE_DAILY, PVP_DAILY = 60, 10, 10   # ải cuối • lượt ải/ngày • trận PvP thắng có thưởng/ngày
+STAGE_RARITY = ((5, "C"), (12, "R"), (25, "E"), (40, "L"))   # ải ≤ mốc → hạng thú địch; qua hết = Thần Thoại
+STAGE_GOLD = lambda n: 3 + n // 2        # vàng ải = hunt_gold(thú mạnh nhất) × hệ số này
+BOSS_LV, BOSS_STAR, BOSS_HP_MULT = 80, 3, 3
+BOSS_GOLD, BOSS_KILL = 30, 30            # boss ngày: × hunt_gold × (30 × %máu đã hạ) + 30 nếu hạ gục
+XP_STAGE, XP_PVP = 10, 20                # XP mỗi thú của đội: 10 + 2×ải • 20 mỗi trận thắng PvP
+
+
+def combat_stats(pet):
+    """{hp, atk, spd} từ cấp, độ hiếm, sao, Shiny, phụ kiện (cộng theo ô Mũ/Lưng/Hào quang)."""
+    lv, sp = pet["lv"], SP[pet["sp"]]
+    p = PI.RARITY[sp["r"]][2] ** 0.6 * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1.15 if pet.get("shiny") else 1.0)
+    st = {"hp": (60 + 12 * lv) * p, "atk": (8 + 2 * lv) * p, "spd": 10 + lv // 5 + KIND_SPD[sp["kind"]]}
+    for slot, (k, v) in ACC_COMBAT.items():
+        if (a := PI.ACCESSORIES.get((pet.get("acc") or {}).get(slot))):
+            st[k] *= 1 + v * (PI.PREMIUM_MULT if "from" in a else 1)
+    return {k: max(1, int(v)) for k, v in st.items()}
+
+
+def synergy(pets):
+    """Cộng hưởng đội đủ 3 thú: cùng hệ +15%, 3 hệ khác nhau +10%, còn lại 0."""
+    n = len({SP[p["sp"]]["kind"] for p in pets})
+    return 0.0 if len(pets) < TEAM_MAX else SYN_SAME if n == 1 else SYN_MIXED if n == TEAM_MAX else 0.0
+
+
+def fighter(pet, syn=0.0):
+    s = combat_stats(pet)
+    hp = s["hp"] * (1 + syn)
+    return {"name": SP[pet["sp"]]["name"], "hp": hp, "max": hp, "atk": s["atk"] * (1 + syn), "spd": s["spd"]}
+
+
+def team_pets(u):
+    """Thú trong đội (bỏ số # đã bán/đổi); đọc được cả hồ sơ chưa qua pstate."""
+    by = {p["id"]: p for p in u.get("pets", [])}
+    return [by[i] for i in u.get("pet_team", []) if i in by][:TEAM_MAX]
+
+
+def team_fighters(u):
+    pets = team_pets(u)
+    return [fighter(p, synergy(pets)) for p in pets]
+
+
+def team_power(u):
+    """Lực chiến đội cho bảng xếp hạng."""
+    return int(sum((f["max"] * f["atk"]) ** 0.5 for f in team_fighters(u)))
+
+
+def simulate(a, b, rng=random, rounds=ROUNDS_MAX):
+    """Hai đội (list fighter — bị sửa hp tại chỗ) đánh theo vòng, nhanh đánh trước, đòn nhắm địch còn sống đầu tiên.
+    → {win: a|b|draw, log, dmg_a, dmg_b, pct_a, pct_b}. Hết vòng: bên còn % HP tổng cao hơn thắng."""
+    side, dmg, log, cut = {"a": a, "b": b}, {"a": 0.0, "b": 0.0}, [], False
+    alive = lambda t: [f for f in t if f["hp"] > 0]
+    for _ in range(rounds):
+        for f, k in sorted(((f, k) for k, t in side.items() for f in t), key=lambda x: -x[0]["spd"]):
+            foes = alive(side["b" if k == "a" else "a"])
+            if f["hp"] <= 0 or not foes:
+                continue
+            t, crit = foes[0], rng.random() < 0.10
+            hit = min(f["atk"] * rng.uniform(0.9, 1.1) * (1.5 if crit else 1), t["hp"])   # không tính phần thừa khi hạ gục
+            t["hp"] -= hit
+            dmg[k] += hit
+            if len(log) < LOG_MAX:
+                log.append(f"{'🟦' if k == 'a' else '🟥'} {f['name']} → {t['name']} -{int(hit):,}{' 💥' if crit else ''}{' ☠️' if t['hp'] <= 0 else ''}")
+            else:
+                cut = True
+        if not alive(a) or not alive(b):
+            break
+    pct = {k: sum(max(0.0, f["hp"]) for f in t) / (sum(f["max"] for f in t) or 1) for k, t in side.items()}
+    win = "a" if not alive(b) else "b" if not alive(a) else "a" if pct["a"] > pct["b"] else "b" if pct["b"] > pct["a"] else "draw"
+    return {"win": win, "log": log + (["…"] if cut else []), "dmg_a": dmg["a"], "dmg_b": dmg["b"], "pct_a": pct["a"], "pct_b": pct["b"]}
+
+
+def stage_enemies(n):
+    """Ải n: 3 thú địch cấp 3+2n, độ hiếm tăng dần; cùng ải luôn ra cùng đội (hạt giống = n)."""
+    rng = random.Random(n)
+    pool = [c for c, s in SP.items() if s["r"] == next((r for cap, r in STAGE_RARITY if n <= cap), "M")]
+    return [fighter({"sp": rng.choice(pool), "lv": 3 + 2 * n}) for _ in range(TEAM_MAX)]
+
+
+def boss_fighter(sp, hp_mult):
+    f = fighter({"sp": sp, "lv": BOSS_LV, "star": BOSS_STAR})
+    f["hp"] = f["max"] = f["hp"] * hp_mult
+    f["name"] = f"👹 {f['name']}"
+    return f
+
+
+def daily_boss(day):
+    """Cùng một boss Thần Thoại cho mọi người trong ngày."""
+    return boss_fighter(random.Random(day).choice([c for c, s in SP.items() if s["r"] == "M"]), BOSS_HP_MULT)
+
+
+def day_of(ts):
+    return int((ts + 7 * 3600) // 86400)
+
+
+def arena(u):
+    """Bộ đếm lượt trong ngày (tự reset khi sang ngày VN): stage = lượt ải, pvp = trận thắng có thưởng, boss = đã đánh boss ngày."""
+    a = u["pet_arena"]
+    if a.get("day") != today():
+        a.clear()
+        a.update(day=today(), stage=0, pvp=0, boss=0)
+    return a
+
+
+def best_gold(pets):
+    return max((hunt_gold(p) for p in pets), default=0)
+
+
+def syn_text(pets):
+    v = synergy(pets)
+    return f"🔗 Cộng hưởng +{round(v * 100)}% ATK/HP ({'cùng hệ' if v == SYN_SAME else '3 hệ khác nhau'})" if v else "🔗 Không có cộng hưởng (đủ 3 thú cùng hệ hoặc 3 hệ khác nhau)"
+
+
+# ==========================================
+# ĐỢT 4: SỰ KIỆN, BOSS CỘNG ĐỒNG, THÀNH TỰU (hàm thuần)
+# ==========================================
+# Sự kiện theo ngày DƯƠNG lịch — XẤP XỈ vì lịch âm đổi theo năm (Tết, Trung Thu); admin sửa bảng này hoặc dùng !skpet. start None = chỉ bật thủ công.
+EVENTS = {"tet": {"name": "Tết", "icon": "🧧", "start": (2, 1), "days": 14},
+          "trungthu": {"name": "Trung Thu", "icon": "🥮", "start": (9, 15), "days": 7},
+          "halloween": {"name": "Halloween", "icon": "🎃", "start": (10, 25), "days": 8},
+          "giangsinh": {"name": "Giáng Sinh", "icon": "🎄", "start": (12, 20), "days": 8},
+          "nhatthuc": {"name": "Nhật Thực", "icon": "🌑", "start": None, "days": 0}}
+TOKEN_TRIP, TOKEN_HUNT = 1, 0.25         # Token/chuyến thành công (+1 nếu đi ≥ 2 giờ) • xác suất 1 Token/lần !santhu
+EVENT_EGG_COST = 15                      # Token/Trứng Sự Kiện
+EVENT_MILESTONES = {20: (1_500_000, 1, 0), 50: (6_000_000, 2, 0), 100: (25_000_000, 2, 1), 200: (100_000_000, 3, 1)}   # tổng Token kiếm được trong mùa → (vàng, phụ kiện, Trứng Sự Kiện)
+BOSS_TURNS, BOSS_ROUNDS, BOSS_SERVER_HITS = 3, 12, 150   # lượt/người/ngày • số vòng mỗi lượt • số lượt đánh cả server cần để hạ boss
+BOSS_HIT_CAP = 3                         # trần sát thương tính cho một lượt = 3 × lượt đội mẫu → một người mạnh không tự hạ boss một mình
+BOSS_CHEST_GOLD, BOSS_CHEST_ACC, BOSS_CHEST_EGG = 40, 0.25, 0.03   # rương: 40 × hunt_gold • 25% phụ kiện • 3% Trứng Sự Kiện
+
+
+def evt_override(db, admin_ids):
+    """Bản ghi ghi đè mới nhất {code, at} trong hồ sơ các admin (bot.db không có khoá chung)."""
+    recs = [o for aid in admin_ids if isinstance(u := db.get(str(aid)), dict) and (o := u.get("pet_evt_override"))]
+    return max(recs, key=lambda o: o["at"], default=None)
+
+
+def active_event(db, admin_ids, day=None):
+    """→ {code, name, icon, season, left (số ngày còn lại | None nếu bật thủ công)} | None.
+    Khoá mùa = mã:năm (theo lịch) hoặc mã:ngày bật (thủ công)."""
+    day = today() if day is None else day
+    o = evt_override(db, admin_ids)
+    code = o["code"] if o else "auto"
+    if code == "off":
+        return None
+    if code in EVENTS:
+        return {"code": code, **{k: EVENTS[code][k] for k in ("name", "icon")}, "season": f"{code}:{day_of(o['at'])}", "left": None}
+    d = datetime.date(1970, 1, 1) + datetime.timedelta(days=day)
+    for c, e in EVENTS.items():
+        for y in (d.year - 1, d.year):
+            if e["start"] and (st := datetime.date(y, *e["start"])) <= d < st + datetime.timedelta(days=e["days"]):
+                return {"code": c, "name": e["name"], "icon": e["icon"], "season": f"{c}:{y}", "left": (st + datetime.timedelta(days=e["days"]) - d).days}
+    return None
+
+
+def event_species(code):
+    return next((c for c, s in SP.items() if s.get("ev") == code), None)
+
+
+def tokens(u, ev):
+    """(số dư, tổng đã kiếm trong mùa). Khoá theo MÙA nên Token mùa cũ không cộng sang mùa mới."""
+    t = u["pet_tokens"]
+    return t.get(ev["season"], 0), t.get(ev["season"] + "+", 0)
+
+
+def add_tokens(u, ev, n):
+    t, k = u["pet_tokens"], ev["season"]
+    t[k] = t.get(k, 0) + n
+    t[k + "+"] = t.get(k + "+", 0) + n
+
+
+def boss_max_hp(code):
+    """Máu boss cộng đồng = BOSS_SERVER_HITS × sát thương một lượt của đội mẫu (3 Sử Thi cấp 30, 3 hệ khác nhau) → cần ~150 lượt đánh cả server."""
+    ref, seen = [], set()
+    for c, s in SP.items():
+        if s["r"] == "E" and s["kind"] not in seen and len(ref) < TEAM_MAX:
+            seen.add(s["kind"])
+            ref.append({"sp": c, "lv": 30})
+    mine = [fighter(p, synergy(ref)) for p in ref]
+    boss = event_boss(code, 1e15)
+    return int(simulate(mine, [boss], random.Random(0), BOSS_ROUNDS)["dmg_a"] * BOSS_SERVER_HITS)
+
+
+def event_boss(code, hp):
+    f = boss_fighter(event_species(code) or next(c for c, s in SP.items() if s["r"] == "M"), 1)
+    f["hp"] = f["max"] = hp
+    return f
+
+
+def boss_total(db, season):
+    return sum(u["pet_boss"]["dmg"] for u in db.values() if isinstance(u, dict) and u.get("pet_boss", {}).get("key") == season)
+
+
+def boss_state(u, ev):
+    """Hồ sơ boss của người này trong mùa hiện tại (tự đặt lại khi sang mùa/ngày mới). Trả dict sống trong hồ sơ."""
+    b = u["pet_boss"]
+    if b.get("key") != ev["season"]:
+        b.clear()
+        b.update(key=ev["season"], dmg=0, day=today(), n=0, claimed=False)
+    if b["day"] != today():
+        b.update(day=today(), n=0)
+    return b
+
+
+ACH_METRICS = {"hatch": ("🐣 Nở trứng", lambda u: u.get("pet_hatched", 0)),
+               "dex": ("📖 Số loài trong sổ", lambda u: dex_count(u)),
+               "mythic": ("🌌 Có thú Thần Thoại", lambda u: int(any(SP[c]["r"] == "M" for c in set(u.get("pet_dex", [])) if c in SP))),
+               "trips": ("🧭 Chuyến thám hiểm", lambda u: u.get("pet_trips", 0)),
+               "stage": ("🏰 Ải cao nhất", lambda u: u.get("pet_stage", 0)),
+               "wins": ("⚔️ Thắng PvP", lambda u: u.get("pet_wins", 0)),
+               "treasure": ("💎 Kho báu x2", lambda u: u.get("pet_treasures", 0))}
+# (chỉ số, mốc, vàng, số phụ kiện)
+ACH_LIST = (("hatch", 10, 500_000, 0), ("hatch", 50, 4_000_000, 1), ("hatch", 200, 30_000_000, 1),
+            ("dex", 15, 2_000_000, 0), ("dex", 40, 30_000_000, 1), ("mythic", 1, 20_000_000, 1),
+            ("trips", 50, 2_000_000, 0), ("trips", 300, 20_000_000, 1),
+            ("stage", 10, 3_000_000, 0), ("stage", 30, 30_000_000, 1),
+            ("wins", 10, 3_000_000, 0), ("wins", 50, 30_000_000, 1),
+            ("treasure", 10, 2_000_000, 0), ("treasure", 50, 15_000_000, 1))
+
+
+def achievements(u):
+    """[{id, name, have, goal, done, claimed, gold, acc}] tính từ dữ liệu có sẵn."""
+    out = []
+    for m, goal, gold, acc in ACH_LIST:
+        label, fn = ACH_METRICS[m]
+        have = fn(u)
+        out.append({"id": f"{m}{goal}", "name": f"{label} {goal}", "have": min(have, goal), "goal": goal, "done": have >= goal,
+                    "claimed": f"{m}{goal}" in u.get("pet_ach", []), "gold": gold, "acc": acc})
+    return out
+
+
+def claim_achievements(u, rng=random):
+    """Nhận mọi thành tựu đã đạt, chưa nhận → (số vàng, [phụ kiện], [tên])."""
+    gold, gear, names = 0, [], []
+    for a in achievements(u):
+        if a["done"] and not a["claimed"]:
+            u["pet_ach"].append(a["id"])
+            gold += a["gold"]
+            gear += [PI.random_acc(rng) for _ in range(a["acc"])]
+            names.append(a["name"])
+    u["money"] += gold
+    for g in gear:
+        _gear_add(u, g)
+    return gold, gear, names
+
+
+# ==========================================
 # COG
 # ==========================================
 class PetCog(commands.Cog):
@@ -855,6 +1121,8 @@ class PetCog(commands.Cog):
     # ---------- thao tác có đụng dữ liệu (đồng bộ: không await giữa kiểm tra và ghi) ----------
     def do_buy_egg(self, uid, code):
         u, e = self.prof(uid), PI.EGGS[code]
+        if e.get("ev"):
+            return "❌ Trứng Sự Kiện chỉ mua bằng Token ở nút **🎪 Sự Kiện**."
         if len(u["pet_eggs"]) >= EGG_SLOTS:
             return f"❌ Lò ấp đầy ({EGG_SLOTS} trứng). Nở trứng xong rồi mua tiếp."
         if u["money"] < e["cost"]:
@@ -890,7 +1158,7 @@ class PetCog(commands.Cog):
                 err = f"🏠 Chuồng đầy ({slots(u)} chỗ) — bán bớt thú hoặc nâng cấp chuồng."
                 break
             u["pet_eggs"].remove(egg)
-            born.append(hatch(u, egg["t"]))
+            born.append(hatch(u, egg["t"], ev=egg.get("ev")))
             if eggs is not None:
                 eggs.append(egg["t"])
         if born:
@@ -940,6 +1208,7 @@ class PetCog(commands.Cog):
         (thú hoang, mảnh); shout: thú L/M/Giới Hạn vừa nhận để báo cả kênh."""
         u, now, rows, total, last = self.prof(uid), time.time(), [], 0, None
         found, shards, notes, shout = [], {}, [], []
+        ev, tok = active_event(self.bot.db, self.bot.admin_ids), 0
         for p in u["pets"]:
             a = p.get("away")
             if not a or a["end"] > now:
@@ -950,12 +1219,15 @@ class PetCog(commands.Cog):
             p["away"] = None
             total += gold
             last = a["d"]
+            u["pet_treasures"] += res == "treasure"
             pb = pet_bonus(p)
             drop = roll_drop(boost=pb["drop"]) if res != "fail" else None
             if drop:
                 _gear_add(u, drop)
                 u["pet_msgs"].append(f"🎁 {SP[p['sp']]['name']} nhặt được **{PI.ACCESSORIES[drop]['name']}** khi thám hiểm!")
             if res != "fail":
+                if ev:
+                    tok += TOKEN_TRIP + (DESTS[a["d"]][1] >= 7200)
                 if (sh := roll_shard(a["d"])):
                     shards[sh] = shards.get(sh, 0) + 1
                 if (lim := roll_limited(self.bot.db, a["d"], w)):
@@ -978,6 +1250,9 @@ class PetCog(commands.Cog):
         for sp, n in shards.items():
             add_shard(u, sp, n)
             notes.append(f"🔮 +{n} mảnh **{SP[sp]['name']}** ({u['pet_shards'][sp]}/{SHARD_NEED[SP[sp]['r']]})")
+        if tok:
+            add_tokens(u, ev, tok)
+            notes.append(f"🎟️ +{tok} Token **{ev['name']}**")
         if rows:
             u["money"] += total
             if (okc := sum(1 for r in rows if r[3] != "fail")):
@@ -1178,6 +1453,9 @@ class PetCog(commands.Cog):
             xp = feed_xp(p, base_xp)
             up = add_xp(p, xp)
         u["money"] += r["gold"]
+        if (ev := active_event(self.bot.db, self.bot.admin_ids)) and rng.random() < TOKEN_HUNT:
+            add_tokens(u, ev, 1)
+            notes.append(f"🎟️ +1 Token **{ev['name']}**")
         notes += quest_add(u, "hunt")
         if (tip := tip_line()):
             notes.append(tip)
@@ -1207,6 +1485,191 @@ class PetCog(commands.Cog):
         sync_dex(u)
         self.bot.save_local()
         return f"🛠️ Đã có đủ **{len(SP)} loài**, tất cả {len(u['pets'])} thú ★{MAX_STAR} • Cấp {MAX_LV + STAR_LV * (MAX_STAR - 1)}."
+
+    # ---------- Đợt 3: chiến đấu ----------
+    def do_set_team(self, uid, ids):
+        u, ids = self.prof(uid), list(dict.fromkeys(ids))
+        if not 1 <= len(ids) <= TEAM_MAX:
+            return f"❌ Đội hình cần 1–{TEAM_MAX} thú khác nhau."
+        if any(find_pet(u, i) is None for i in ids):
+            return "❌ Có số # không phải thú của bạn."
+        u["pet_team"] = ids
+        self.bot.save_local()
+        pets = team_pets(u)
+        return "✅ Đội hình: " + ", ".join(f"**{pet_title(p)}**" for p in pets) + f"\n{syn_text(pets)}"
+
+    def _fight(self, u, enemies, rng, rounds=ROUNDS_MAX):
+        """→ (kết quả | None, lỗi). Thiếu đội thì không đánh."""
+        fs = team_fighters(u)
+        if not fs:
+            return None, "❌ Chưa có đội hình — chọn 1–3 thú ở menu hoặc `!doihinh <số #> <số #> <số #>`."
+        return simulate(fs, enemies, rng, rounds), ""
+
+    def _team_xp(self, u, xp):
+        pets = team_pets(u)
+        return sum(add_xp(p, feed_xp(p, max(1, xp // len(pets)))) for p in pets)
+
+    def do_stage(self, uid, rng=random):
+        u = self.prof(uid)
+        a, n = arena(u), u["pet_stage"] + 1
+        if n > STAGE_MAX:
+            return f"🏆 Bạn đã vượt hết **{STAGE_MAX} ải**!"
+        if a["stage"] >= STAGE_DAILY:
+            return f"⏳ Hết **{STAGE_DAILY} lượt ải** hôm nay — mai quay lại nhé!"
+        res, err = self._fight(u, stage_enemies(n), rng)
+        if err:
+            return err
+        a["stage"] += 1
+        out = f"🏰 **Ải {n}** — {battle_text(res)}"
+        if res["win"] == "a":
+            gold = best_gold(team_pets(u)) * STAGE_GOLD(n)
+            u["pet_stage"], u["money"] = n, u["money"] + gold
+            ups = self._team_xp(u, XP_STAGE + 2 * n)
+            self.bot.money_src[int(uid)] = ("Thú Cưng · đánh ải", time.time())
+            out += f"\n💰 +{gold:,} Vàng • XP cho đội" + (f" • 🆙 {ups} lần lên cấp" if ups else "")
+        self.bot.save_local()
+        return out + f"\n_(lượt ải hôm nay {a['stage']}/{STAGE_DAILY})_"
+
+    def do_boss_day(self, uid, rng=random):
+        u = self.prof(uid)
+        a = arena(u)
+        if a["boss"]:
+            return "⏳ Hôm nay bạn đã đánh Boss ngày rồi — mai có boss mới!"
+        boss = daily_boss(today())
+        res, err = self._fight(u, [boss], rng)
+        if err:
+            return err
+        a["boss"] = 1
+        lost, killed = 1 - res["pct_b"], res["pct_b"] <= 0
+        gold = int(best_gold(team_pets(u)) * (BOSS_GOLD * lost + (BOSS_KILL if killed else 0)))
+        u["money"] += gold
+        self.bot.money_src[int(uid)] = ("Thú Cưng · boss ngày", time.time())
+        self.bot.save_local()
+        return (f"👹 **Boss ngày {boss['name'][2:]}** — {battle_text(res)}\nĐã hạ **{lost:.0%}** máu boss" + (" — **HẠ GỤC!** 🎉" if killed else "")
+                + f"\n💰 +{gold:,} Vàng")
+
+    def do_duel(self, uid, target, rng=random):
+        """Giao hữu với đội của người khác (họ không cần có mặt). Không cược vàng; chỉ thắng mới tính thưởng, tối đa PVP_DAILY trận/ngày."""
+        if uid == target.id:
+            return "❌ Không tự thách đấu chính mình."
+        if str(target.id) not in self.bot.db:
+            return "❌ Người này chưa chơi bot."
+        u, t = self.prof(uid), self.prof(target.id)
+        res, err = self._fight(u, team_fighters(t), rng) if team_pets(t) else (None, f"❌ **{target.display_name}** chưa lập đội hình.")
+        if err:
+            return err
+        a, out = arena(u), f"⚔️ **Thách đấu {target.display_name}** — {battle_text(res)}"
+        if res["win"] == "a":
+            if a["pvp"] < PVP_DAILY:
+                a["pvp"] += 1
+                u["pet_wins"] += 1
+                ups = self._team_xp(u, XP_PVP * len(team_pets(u)))
+                out += f"\n🏅 +1 thắng ({a['pvp']}/{PVP_DAILY} hôm nay) • XP cho đội" + (f" • 🆙 {ups} lần lên cấp" if ups else "")
+            else:
+                out += f"\n_(đã đủ {PVP_DAILY} trận thắng có thưởng hôm nay)_"
+        self.bot.save_local()
+        return out
+
+    # ---------- Đợt 4: sự kiện ----------
+    def ev(self):
+        return active_event(self.bot.db, self.bot.admin_ids)
+
+    def do_buy_event_egg(self, uid):
+        u, ev = self.prof(uid), self.ev()
+        if not ev:
+            return "❌ Hiện không có sự kiện."
+        bal = tokens(u, ev)[0]
+        if len(u["pet_eggs"]) >= EGG_SLOTS:
+            return f"❌ Lò ấp đầy ({EGG_SLOTS} trứng)."
+        if bal < EVENT_EGG_COST:
+            return f"❌ Cần **{EVENT_EGG_COST} Token** (bạn có {bal})."
+        u["pet_tokens"][ev["season"]] = bal - EVENT_EGG_COST
+        u["pet_eggs"].append({"t": "su_kien", "ev": ev["code"], "ready": time.time() + PI.EGGS["su_kien"]["secs"]})   # ghi mã sự kiện lúc mua: nở đúng loài dù sự kiện đã hết
+        self.bot.save_local()
+        return f"🥚 Đã đặt **Trứng Sự Kiện {ev['name']}** vào lò — nở sau {fmt_dur(PI.EGGS['su_kien']['secs'])}. Còn {bal - EVENT_EGG_COST} Token."
+
+    def do_event_milestones(self, uid, rng=random):
+        u, ev = self.prof(uid), self.ev()
+        if not ev:
+            return "❌ Hiện không có sự kiện."
+        earned, lines = tokens(u, ev)[1], []
+        for need, (gold, acc, egg) in EVENT_MILESTONES.items():
+            key = f"{ev['season']}:{need}"
+            if earned < need or key in u["pet_evt_claimed"]:
+                continue
+            if len(u["pet_eggs"]) + egg > EGG_SLOTS:
+                lines.append(f"🥚 Mốc {need} cần trống {egg} chỗ trong lò ấp — nở bớt trứng rồi nhận lại.")
+                break
+            u["pet_evt_claimed"].append(key)
+            u["money"] += gold
+            gear = [PI.random_acc(rng) for _ in range(acc)]
+            for g in gear:
+                _gear_add(u, g)
+            for _ in range(egg):
+                u["pet_eggs"].append({"t": "su_kien", "ev": ev["code"], "ready": time.time() + PI.EGGS["su_kien"]["secs"]})
+            lines.append(f"🎁 Mốc **{need} Token**: +{gold:,} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear) + (f", {egg} Trứng Sự Kiện" if egg else ""))
+        if not lines:
+            nxt = next((k for k in EVENT_MILESTONES if earned < k), None)
+            return "Chưa có mốc mới để nhận." + (f" Mốc kế: **{nxt} Token** (bạn đã kiếm {earned})." if nxt else "")
+        self.bot.money_src[int(uid)] = ("Thú Cưng · mốc sự kiện", time.time())
+        self.bot.save_local()
+        return "\n".join(lines)
+
+    def do_boss_event(self, uid, rng=random):
+        u, ev = self.prof(uid), self.ev()
+        if not ev:
+            return "❌ Hiện không có sự kiện."
+        b, mx = boss_state(u, ev), boss_max_hp(ev["code"])
+        if boss_total(self.bot.db, ev["season"]) >= mx:
+            return "🎉 Boss đã bị cả server hạ gục — mở rương nhé!"
+        if b["n"] >= BOSS_TURNS:
+            return f"⏳ Hôm nay bạn đã dùng hết **{BOSS_TURNS} lượt** đánh Boss."
+        res, err = self._fight(u, [event_boss(ev["code"], 1e15)], rng, BOSS_ROUNDS)   # máu ảo: chỉ đếm sát thương gây ra
+        if err:
+            return err
+        dmg = min(int(res["dmg_a"]), BOSS_HIT_CAP * mx // BOSS_SERVER_HITS)
+        b["n"] += 1
+        b["dmg"] += dmg
+        self.bot.save_local()
+        total = boss_total(self.bot.db, ev["season"])
+        return (f"👹 **{event_boss(ev['code'], 1)['name'][2:]}** — {BOSS_ROUNDS} vòng\n" + "\n".join(res["log"])
+                + f"\n💥 Bạn gây **{dmg:,}** sát thương (tối đa {BOSS_HIT_CAP * mx // BOSS_SERVER_HITS:,}/lượt) • cả server {min(total, mx):,}/{mx:,}" + (" — **BOSS ĐÃ GỤC!** 🎉" if total >= mx else ""))
+
+    def do_boss_chest(self, uid, rng=random):
+        u, ev = self.prof(uid), self.ev()
+        if not ev:
+            return "❌ Hiện không có sự kiện."
+        b = boss_state(u, ev)
+        if boss_total(self.bot.db, ev["season"]) < boss_max_hp(ev["code"]):
+            return "❌ Boss chưa bị hạ — cả server cần đánh thêm."
+        if b["dmg"] <= 0:
+            return "❌ Bạn chưa gây sát thương nào lên Boss nên không có rương."
+        if b["claimed"]:
+            return "✅ Bạn đã nhận rương mùa này rồi."
+        if len(u["pet_eggs"]) >= EGG_SLOTS:
+            return "❌ Cần trống 1 chỗ trong lò ấp để mở rương."
+        b["claimed"] = True
+        gold = best_gold(u["pets"]) * BOSS_CHEST_GOLD
+        u["money"] += gold
+        out = f"🧰 Rương Boss: **+{gold:,} Vàng**"
+        if rng.random() < BOSS_CHEST_ACC:
+            g = PI.random_acc(rng)
+            _gear_add(u, g)
+            out += f", **{PI.ACCESSORIES[g]['name']}**"
+        if rng.random() < BOSS_CHEST_EGG:
+            u["pet_eggs"].append({"t": "su_kien", "ev": ev["code"], "ready": time.time() + PI.EGGS["su_kien"]["secs"]})
+            out += ", 🥚 **Trứng Sự Kiện**!"
+        self.bot.money_src[int(uid)] = ("Thú Cưng · rương boss", time.time())
+        self.bot.save_local()
+        return out
+
+    def do_claim_ach(self, uid):
+        u = self.prof(uid)
+        gold, gear, names = claim_achievements(u)
+        if names:
+            self.bot.money_src[int(uid)] = ("Thú Cưng · thành tựu", time.time())
+            self.bot.save_local()
+        return (f"🏅 Hoàn thành {len(names)} thành tựu: " + ", ".join(names) + f"\n+{gold:,} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear)) if names else ""
 
     async def weather_view(self):
         """→ (embed, file|None): thời tiết chi tiết có ảnh + dự báo 12 giờ."""
@@ -1253,6 +1716,8 @@ class PetCog(commands.Cog):
         e.description = (f"💰 **{u['money']:,} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
                          f"{free}\nNâng cấp: {ups}\n{weather_line()}\n"
                          f"📜 Nhiệm vụ hôm nay/tuần: {len(quest_sync(u)['paid'])}/{len(quests())} xong • `!nhiemvu`" + (f"\n{t}" if (t := tip_line()) else ""))
+        if (ev := active_event(self.bot.db, self.bot.admin_ids)):
+            e.description += f"\n{ev['icon']} **Sự kiện {ev['name']}** đang diễn ra — 🎟️ {tokens(u, ev)[0]} Token • nút **🎪 Sự Kiện**"
         if u["pet_msgs"]:
             e.add_field(name="Tin mới", value="\n".join(u["pet_msgs"][-5:])[:1000], inline=False)
             u["pet_msgs"].clear()
@@ -1425,6 +1890,50 @@ class PetCog(commands.Cog):
         e, f = await view.render()
         view.message = await ctx.send(embed=e, **({"file": f, "view": view} if f else {}))
 
+    @commands.command(name="daupet", aliases=["arena", "dau"])
+    @commands.cooldown(1, 3, commands.BucketType.user)
+    async def daupet(self, ctx):
+        view = ArenaView(self, ctx.author)
+        view.message = await ctx.send(embed=view.embed(), view=view)
+
+    @commands.command(name="doihinh", aliases=["team"])
+    async def doihinh(self, ctx, *ids: int):
+        if not ids:
+            return await ctx.send("Cách dùng: `!doihinh <số #> [số #] [số #]` — chọn 1–3 thú vào đội chiến đấu (hoặc dùng menu ở `!daupet`).")
+        await ctx.send(self.do_set_team(ctx.author.id, list(ids)))
+
+    @commands.command(name="thachdau", aliases=["duel"])
+    @commands.cooldown(1, 5, commands.BucketType.user)
+    async def thachdau(self, ctx, member: discord.Member = None):
+        if member is None:
+            return await ctx.send("Cách dùng: `!thachdau @người` — đánh giao hữu với đội của họ (không cược vàng).")
+        await ctx.send(self.do_duel(ctx.author.id, member))
+
+    @commands.command(name="thanhtuu", aliases=["thanhtich", "ach"])
+    async def thanhtuu(self, ctx):
+        got = self.do_claim_ach(ctx.author.id)
+        await ctx.send(embed=ach_embed(self.prof(ctx.author.id), got))
+
+    @commands.command(name="skpet")
+    @commands.check(lambda ctx: ctx.author.id in ctx.bot.admin_ids)   # cùng điều kiện với admin_only() bên admin_tools
+    async def skpet(self, ctx, arg: str = None):
+        """!skpet — xem • !skpet <mã> — bật • !skpet tat — tắt • !skpet auto — theo lịch."""
+        a = (arg or "").lower()
+        if a and a not in EVENTS and a not in ("tat", "auto"):
+            return await ctx.send(f"❌ Mã không có. Dùng: {', '.join(f'`{c}`' for c in EVENTS)}, `tat`, `auto`.")
+        if a:   # lưu vào hồ sơ của chính admin; bản ghi mới nhất của các admin thắng
+            self.prof(ctx.author.id)["pet_evt_override"] = {"code": "off" if a == "tat" else a, "at": time.time()}
+            self.bot.save_local()
+        ev, o = self.ev(), evt_override(self.bot.db, self.bot.admin_ids)
+        if ev:
+            how = "bật thủ công" if o and o["code"] in EVENTS else f"theo lịch, còn {ev['left']} ngày"
+            now = f"{ev['icon']} **{ev['name']}** ({how})"
+        else:
+            now = "không có sự kiện" + (" (đang **tắt** thủ công)" if o and o["code"] == "off" else "")
+        cal = "\n".join(f"`{c}` {e['icon']} {e['name']} — " + (f"{e['start'][1]:02d}/{e['start'][0]:02d}, {e['days']} ngày (xấp xỉ)" if e["start"] else "chỉ bật thủ công")
+                        for c, e in EVENTS.items())
+        await ctx.send(f"🎪 Sự kiện đang chạy: {now}\n{cal}\n_Bật: `!skpet <mã>` • Tắt: `!skpet tat` • Về theo lịch: `!skpet auto`_")
+
     @commands.command(name="kiemdo", aliases=["dohay", "huongdando", "gearguide"])
     async def kiemdo(self, ctx):
         view = GuideView(self, ctx.author)
@@ -1559,6 +2068,22 @@ class PetHub(OwnedView):
         e, f = await self.cog.weather_view()
         await interaction.followup.send(embed=e, ephemeral=True, **({"file": f} if f else {}))
 
+    @discord.ui.button(label="Đấu Pet", style=discord.ButtonStyle.danger, emoji="⚔️", row=2)
+    async def b_arena(self, interaction, button):
+        v = ArenaView(self.cog, self.user)
+        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+
+    @discord.ui.button(label="Sự Kiện", style=discord.ButtonStyle.success, emoji="🎪", row=3)
+    async def b_event(self, interaction, button):
+        if not self.cog.ev():
+            return await interaction.response.send_message("🎪 Hiện chưa có sự kiện nào — banner sẽ hiện ở chuồng khi có.", ephemeral=True)
+        v = EventView(self.cog, self.user)
+        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+
+    @discord.ui.button(label="Thành tựu", style=discord.ButtonStyle.secondary, emoji="🏅", row=3)
+    async def b_ach(self, interaction, button):
+        await interaction.response.send_message(embed=ach_embed(self.cog.prof(self.user.id), self.cog.do_claim_ach(self.user.id)), ephemeral=True)
+
     @discord.ui.button(label="Làm mới", style=discord.ButtonStyle.secondary, emoji="🔄", row=1)
     async def b_refresh(self, interaction, button):
         await interaction.response.defer()
@@ -1571,7 +2096,7 @@ class EggView(OwnedView):
         super().__init__(cog, user)
         sel = Select(placeholder="Mua trứng để ấp...", options=[
             discord.SelectOption(label=f"{e['name']} • {e['cost']:,} Vàng", value=c, description=f"Ấp {fmt_dur(e['secs'])}")
-            for c, e in PI.EGGS.items()])
+            for c, e in PI.EGGS.items() if not e.get("ev")])
         sel.callback = self.buy
         self.add_item(sel)
         self.add_item(self.times_button(2))
@@ -1579,6 +2104,8 @@ class EggView(OwnedView):
     def embed(self):
         lines = []
         for c, e in PI.EGGS.items():
+            if e.get("ev"):
+                continue
             odds = " • ".join(f"{PI.RARITY[r][0]} {w}%" for r, w in e["odds"].items())
             lines.append(f"**{e['name']}** — {e['cost']:,} Vàng, ấp {fmt_dur(e['secs'])}\n└ {odds}")
         return discord.Embed(title="🥚 CỬA HÀNG TRỨNG", color=0x7fd1ae, description=self.head() + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n\n" + "\n\n".join(lines))
@@ -1876,7 +2403,9 @@ async def shout_rare(interaction, user, pets):
 
 TOP_BOARDS = {"lv": ("⭐ Thú cấp cao nhất", lambda v: f"Cấp {v}"),
               "zoo": ("📖 Bộ sưu tập", lambda v: f"{v}/{len(SP)} loài"),
-              "gold": ("💰 Vàng kiếm từ thám hiểm", lambda v: f"{v:,}")}
+              "gold": ("💰 Vàng kiếm từ thám hiểm", lambda v: f"{v:,}"),
+              "power": ("⚔️ Lực chiến đội", lambda v: f"{v:,}"),
+              "wins": ("🏅 Thắng PvP", lambda v: f"{v} trận")}
 
 
 class ZooView(OwnedView):
@@ -2322,6 +2851,101 @@ class MarketView(OwnedView):
     @discord.ui.button(label="Đăng bán thú của tôi", style=discord.ButtonStyle.primary, emoji="🏷️", row=2)
     async def sell(self, interaction, button):
         await interaction.response.send_modal(SellModal(self.cog))
+
+
+def battle_text(res):
+    head = {"a": "🏆 **THẮNG**", "b": "💀 **THUA**", "draw": "🤝 **HOÀ**"}[res["win"]]
+    return f"{head} (còn bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%})\n" + "\n".join(res["log"])
+
+
+def bar10(v, mx):
+    k = 10 if mx <= 0 else max(0, min(10, int(10 * v / mx)))
+    return "█" * k + "░" * (10 - k)
+
+
+def ach_embed(u, got=""):
+    rows = [f"{'✅' if a['claimed'] else '🎁' if a['done'] else '🔒'} **{a['name']}** — {a['have']}/{a['goal']} • {a['gold']:,} Vàng" + (f" + {a['acc']} phụ kiện" if a["acc"] else "")
+            for a in achievements(u)]
+    return discord.Embed(title="🏅 THÀNH TỰU THÚ CƯNG", color=0xffc45a, description=(got + "\n\n" if got else "") + "\n".join(rows)
+                         + "\n\n_Đạt mốc là tự nhận thưởng khi gõ `!thanhtuu`._")
+
+
+class ArenaView(OwnedView):
+    """Đấu Pet: chọn đội 3 thú, đánh ải, boss ngày. Kết quả hiện ngay trên màn."""
+    def __init__(self, cog, user):
+        super().__init__(cog, user)
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        u = self.cog.prof(self.user.id)
+        pets, team = u["pets"][:25], set(u["pet_team"])
+        if pets:
+            sel = Select(placeholder="Chọn đội hình (1–3 thú)", min_values=1, max_values=min(TEAM_MAX, len(pets)), row=0, options=[
+                discord.SelectOption(label=f"#{p['id']} {pet_title(p)} • Cấp {p['lv']}"[:100], value=str(p["id"]), default=p["id"] in team) for p in pets])
+            sel.callback = self.pick
+            self.add_item(sel)
+        for label, emoji, cb in ((f"Đánh ải {u['pet_stage'] + 1}", "🏰", self.stage), ("Boss ngày", "👹", self.boss)):
+            b = Button(label=label, emoji=emoji, style=discord.ButtonStyle.danger, row=1)
+            b.callback = cb
+            self.add_item(b)
+
+    def embed(self):
+        u = self.cog.prof(self.user.id)
+        a, pets = arena(u), team_pets(u)
+        team = "\n".join(f"`#{p['id']}` {pet_title(p)} Cấp {p['lv']} — ❤️ {(c := combat_stats(p))['hp']:,} ⚔️ {c['atk']:,} 💨 {c['spd']}" for p in pets) or "_Chưa có đội — chọn ở menu bên dưới._"
+        n = u["pet_stage"] + 1
+        boss = daily_boss(today())
+        body = (f"**Đội hình** (lực chiến {team_power(u):,})\n{team}\n{syn_text(pets)}\n\n"
+                f"🏰 Ải kế: **{n}**" + (f" (thú địch cấp {3 + 2 * n})" if n <= STAGE_MAX else " — đã vượt hết") + f" • lượt hôm nay {STAGE_DAILY - a['stage']}/{STAGE_DAILY}\n"
+                f"👹 Boss ngày: **{boss['name'][2:]}** • {'đã đánh' if a['boss'] else 'chưa đánh'}\n"
+                f"🏅 Thắng PvP: {u['pet_wins']} • hôm nay còn {PVP_DAILY - a['pvp']} trận có thưởng • `!thachdau @người`")
+        return discord.Embed(title="⚔️ ĐẤU PET", color=0xe5484d, description=self.head() + body)
+
+    async def pick(self, interaction):
+        await self.refresh(interaction, self.cog.do_set_team(self.user.id, [int(v) for v in interaction.data["values"]]))
+
+    async def stage(self, interaction):
+        await self.refresh(interaction, self.cog.do_stage(self.user.id))
+
+    async def boss(self, interaction):
+        await self.refresh(interaction, self.cog.do_boss_day(self.user.id))
+
+
+class EventView(OwnedView):
+    """Sự Kiện: Token, Trứng Sự Kiện, mốc tích lũy, Boss cộng đồng."""
+    def embed(self):
+        u, ev = self.cog.prof(self.user.id), self.cog.ev()
+        if not ev:
+            return discord.Embed(title="🎪 SỰ KIỆN", color=0xff7a59, description=self.head() + "Hiện không có sự kiện nào đang diễn ra.")
+        bal, earned = tokens(u, ev)
+        mx, total = boss_max_hp(ev["code"]), boss_total(self.cog.bot.db, ev["season"])
+        b, sp = boss_state(u, ev), SP[event_species(ev["code"])]["name"]
+        done = set(u["pet_evt_claimed"])
+        ms = " • ".join(("✅" if f"{ev['season']}:{k}" in done else "🎁" if earned >= k else "🔒") + f" {k}" for k in EVENT_MILESTONES)
+        body = (f"{ev['icon']} **{ev['name']}**" + (f" — còn {ev['left']} ngày" if ev["left"] is not None else " — bật thủ công") + "\n"
+                f"🎟️ **{bal} Token** (đã kiếm {earned} trong mùa) — rơi khi thám hiểm thành công và `!santhu`\n"
+                f"🥚 Trứng Sự Kiện **{EVENT_EGG_COST} Token**: 15% ra **{sp}**, còn lại Sử Thi 45 • Huyền Thoại 30 • Thần Thoại 10\n"
+                f"🎯 Mốc Token: {ms}\n\n"
+                f"👹 **Boss {sp}** — {min(total, mx):,}/{mx:,}\n`{bar10(total, mx)}` • bạn gây {b['dmg']:,} • lượt hôm nay {BOSS_TURNS - b['n']}/{BOSS_TURNS}"
+                + (" • rương" + (" ✅ đã nhận" if b["claimed"] else " 🎁 mở được!" if b["dmg"] > 0 else "") if total >= mx else ""))
+        return discord.Embed(title="🎪 SỰ KIỆN THÚ CƯNG", color=0xff7a59, description=self.head() + body)
+
+    @discord.ui.button(label="Mua Trứng Sự Kiện", style=discord.ButtonStyle.success, emoji="🥚", row=0)
+    async def egg(self, interaction, button):
+        await self.refresh(interaction, self.cog.do_buy_event_egg(self.user.id))
+
+    @discord.ui.button(label="Nhận mốc", style=discord.ButtonStyle.primary, emoji="🎁", row=0)
+    async def miles(self, interaction, button):
+        await self.refresh(interaction, self.cog.do_event_milestones(self.user.id))
+
+    @discord.ui.button(label="Đánh Boss", style=discord.ButtonStyle.danger, emoji="⚔️", row=1)
+    async def boss(self, interaction, button):
+        await self.refresh(interaction, self.cog.do_boss_event(self.user.id))
+
+    @discord.ui.button(label="Mở rương", style=discord.ButtonStyle.secondary, emoji="🧰", row=1)
+    async def chest(self, interaction, button):
+        await self.refresh(interaction, self.cog.do_boss_chest(self.user.id))
 
 
 async def setup(bot):
