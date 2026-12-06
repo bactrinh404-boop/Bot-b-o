@@ -67,11 +67,32 @@ UPGRADES = {"balo": ("🎒 Balo Thám Hiểm", "+8% vàng", 2_000_000, 5),
 # ---- Đợt 1: thời tiết • thú hoang • mảnh linh hồn • thú Giới Hạn • lai tạo ----
 # Thời tiết toàn server: tính thẳng từ đồng hồ (khối 3 giờ giờ VN) nên không lưu DB và mọi người thấy như nhau.
 WEATHER_BLOCK, WEATHER_DEBUFF = 3 * 3600, 0.85
-# mã: (tên, trọng số %, vùng được buff, hệ số buff, vùng bị debuff | None) — tổng trọng số 100; nguyệt thực + cầu vồng hiếm
+# mã: (tên, trọng số, vùng được buff, hệ số buff, vùng bị debuff | None) — trọng số là tương đối (tổng 135); nguyệt thực + cầu vồng + cực quang hiếm
 WEATHER = {"nang": ("☀️ Nắng", 28, "rung", 1.15, "nuituyet"), "mua": ("🌧️ Mưa", 20, "sanho", 1.15, "samac"),
            "suongmu": ("🌫️ Sương mù", 13, "hang", 1.20, "rung"), "tuyet": ("❄️ Tuyết", 12, "nuituyet", 1.20, "nuilua"),
            "bao": ("⛈️ Bão", 12, "may", 1.20, "dao"), "saobang": ("🌠 Mưa sao băng", 10, "tinhvan", 1.25, "may"),
-           "cauvong": ("🌈 Cầu vồng", 3, "dao", 1.50, None), "nguyetthuc": ("🌘 Nguyệt thực", 2, "nuilua", 1.50, None)}
+           "cauvong": ("🌈 Cầu vồng", 3, "dao", 1.50, None), "nguyetthuc": ("🌘 Nguyệt thực", 2, "nuilua", 1.50, None),
+           "gio": ("🌬️ Gió Lớn", 8, "dong", 1.20, "bai"), "nonggat": ("🥵 Nắng Gắt", 6, "samac", 1.20, "suoi"),
+           "giongset": ("🌩️ Giông Sét", 5, "longdia", 1.25, "dainguyen"), "trieu": ("🌊 Thủy Triều Dâng", 4, "vucsau", 1.25, "suoi"),
+           "trangram": ("🌕 Trăng Rằm", 3, "dainguyen", 1.25, "hukhong"), "binhminh": ("🌅 Bình Minh Vàng", 3, "bai", 1.20, None),
+           "cucquang": ("🌌 Cực Quang", 2, "thienha", 1.35, None), "muaphun": ("🌂 Mưa Phùn", 4, "suoi", 1.20, "nuilua")}
+# chi tiết hiển thị (!thoitiet): (nhiệt độ °C thấp/cao, gió km/h thấp/cao, độ ẩm % thấp/cao, mô tả) — chỉ là chỉ số cho vui, không ảnh hưởng vàng
+WEATHER_INFO = {"nang": (28, 36, 5, 15, 40, 60, "Trời quang mây tạnh, rừng cây tràn đầy sức sống."),
+                "mua": (21, 26, 10, 25, 80, 95, "Mưa đều hạt, san hô lấp lánh còn sa mạc thì lầy lội."),
+                "suongmu": (15, 20, 0, 8, 90, 100, "Sương trắng phủ kín lối, hang động hóa huyền ảo."),
+                "tuyet": (-8, 0, 5, 20, 70, 90, "Tuyết rơi trắng xóa, núi cao lạnh buốt."),
+                "bao": (24, 29, 50, 90, 85, 100, "Bão lớn gào thét, sóng dữ đánh vào đảo hoang."),
+                "saobang": (10, 18, 0, 10, 30, 50, "Đêm quang đãng, sao băng vạch ngang Cổng Tinh Vân."),
+                "cauvong": (22, 27, 5, 15, 65, 80, "Mưa vừa tạnh, cầu vồng bảy sắc bắc qua đảo."),
+                "nguyetthuc": (12, 18, 0, 10, 40, 60, "Mặt trăng bị che khuất, núi lửa đỏ rực trong bóng tối."),
+                "gio": (22, 28, 35, 60, 40, 60, "Gió lùa qua đồng cỏ, sóng dữ khiến bãi biển khó đi."),
+                "nonggat": (38, 45, 0, 10, 10, 25, "Nắng như đổ lửa — sa mạc rực nóng, suối nhỏ cạn dần."),
+                "giongset": (24, 28, 30, 65, 80, 95, "Mây đen kéo kín, sấm sét giáng xuống Long Địa."),
+                "trieu": (25, 30, 10, 25, 70, 90, "Thủy triều dâng cao, vực sâu cuộn sóng xanh thẳm."),
+                "trangram": (20, 25, 0, 10, 50, 70, "Trăng rằm sáng vằn vặc, đền cổ rực sáng, hư không tối thẳm."),
+                "binhminh": (22, 26, 5, 15, 60, 80, "Bình minh vàng rực rỡ trải dài trên bãi biển."),
+                "cucquang": (-5, 5, 0, 10, 20, 40, "Cực quang xanh tím vắt ngang trời Thiên Hà Xa."),
+                "muaphun": (20, 24, 0, 10, 85, 98, "Mưa phùn lất phất, suối trong veo, núi lửa nguội bớt.")}
 SEASON_DAYS = 30                         # một mùa Giới Hạn = 30 ngày
 LIMITED_RATE = {"X": 0.04, "Z": 0.02}    # /chuyến thành công đúng vùng + thời tiết của loài đó
 LIMITED_CAP = {"X": 8, "Z": 3}           # tối đa số con MỖI LOÀI, MỖI MÙA, toàn server
@@ -79,6 +100,7 @@ ANNOUNCE = ("L", "M", "X", "Z")          # nhận được hạng này thì báo
 WILD_PER_HOUR = 0.005                    # xác suất gặp thú hoang /chuyến thành công = 0,5% × số giờ đi (trần 5%) — tỉ lệ theo giờ để chuyến 1 phút không spam được
 KIND_BONUS = 1.10                        # thú có "hệ" (kind) hợp vùng (DEST_KINDS) được +10% vàng ở vùng đó
 KIND_NAME = {"cat": "Mèo", "dog": "Chó", "bird": "Chim", "bunny": "Thỏ", "turtle": "Rùa", "dragon": "Rồng"}
+HUNT_WILD_RATE = 0.01                     # /lần !santhu gặp thú hoang (vùng bậc thấp: toàn Thường/Hiếm), nhân (1 + chỉ số thú hoang của thú đi săn)
 HUNT_SHARD_RATE = 0.04                   # /lần !santhu rơi 1 mảnh (hạng Hiếm, vùng bậc thấp)
 # "hệ" (kind) thích vùng nào: quyết định loài thú hoang / mảnh rơi ở vùng đó
 DEST_KINDS = {"rung": ("bunny", "bird"), "sanho": ("turtle", "bird"), "hang": ("dog", "turtle"),
@@ -100,6 +122,7 @@ BREED_SAME = 10                          # hai con trùng loài: +10 điểm % c
 
 # ---- Đợt 3: kinh tế (nhiệm vụ • mốc bộ sưu tập • vé sự kiện • thưởng săn) ----
 HUNT_BASE, HUNT_PER_LV, HUNT_SQ, HUNT_RARITY_EXP = 800, 25, 22, 0.75   # vàng săn = (800 + 25×cấp + 22×cấp²) × hệ số độ hiếm^0.75 × chỉ số vàng của thú (★, Shiny, phụ kiện, thức tỉnh); đầu game vẫn ~0,9k, Lv50 thú Thường ~60k, Thần Thoại ~300k+ (cooldown 60s → ~18M/giờ nếu cày liên tục)
+GOLD_MULT_HUNT, GOLD_MULT_TRIP = 2.0, 2.0   # nhân vàng !santhu / thám hiểm (ví u["money"] dùng chung với game khác nên chỉnh ở đây cho gọn); shortcut: một hệ số cho mọi vùng/hạng, muốn cân riêng thì chuyển thành bảng theo vùng
 EVENT_TICKET = 0.20                      # vé điểm sự kiện = 20% vàng gốc mỗi thú (đã nhân độ hiếm + cấp): thu lại phần "premium" của sự kiện, tự lớn theo người chơi
 LIMITED = ("X", "Z")                     # hạng Giới Hạn: không tính vào mốc số loài vì bị khóa suất theo mùa
 ZOO_MILESTONES = {10: 1_000_000, 25: 8_000_000, 40: 40_000_000, 55: 150_000_000, 70: 600_000_000}   # số loài (không Giới Hạn) trong sổ → thưởng một lần
@@ -473,17 +496,40 @@ def weather_mult(dest, w):
     return k if dest == up else WEATHER_DEBUFF if dest == down else 1.0
 
 
+def weather_effects(w):
+    """[(icon, chữ)] tác động của thời tiết w: vùng tăng/giảm vàng, điểm sự kiện mở cửa, thú Giới Hạn."""
+    _, _, up, k, down = WEATHER[w]
+    out = [("🔼", f"{DESTS[up][0]} +{round((k - 1) * 100)}% vàng")]
+    if down:
+        out.append(("🔽", f"{DESTS[down][0]} -{round((1 - WEATHER_DEBUFF) * 100)}% vàng"))
+    if (ev := [DESTS[d][0] for d, x in EVENT_DEST.items() if x == w]):
+        out.append(("🚪", "Mở điểm sự kiện " + ", ".join(ev)))
+    if (ltd := sorted({DESTS[s["lim"][0]][0] for s in SP.values() if s.get("lim", (0, 0))[1] == w})):
+        out.append(("✨", "Thú Giới Hạn xuất hiện ở " + ", ".join(ltd)))
+    return out
+
+
 def weather_line(t=None):
     t = time.time() if t is None else t
     w = weather_at(t)
-    name, _, up, k, down = WEATHER[w]
-    parts = [f"{name} (đổi sau {fmt_dur(WEATHER_BLOCK - int(t + 7 * 3600) % WEATHER_BLOCK)})", f"🔼 {DESTS[up][0]} +{round((k - 1) * 100)}%"]
-    if down:
-        parts.append(f"🔽 {DESTS[down][0]} -{round((1 - WEATHER_DEBUFF) * 100)}%")
-    ltd = sorted({DESTS[s["lim"][0]][0] for s in SP.values() if s.get("lim", (0, 0))[1] == w})
-    if ltd:
-        parts.append("✨ Thú Giới Hạn xuất hiện ở " + ", ".join(ltd))
-    return "🌦️ " + " • ".join(parts)
+    left = fmt_dur(WEATHER_BLOCK - int(t + 7 * 3600) % WEATHER_BLOCK)
+    return "🌦️ " + " • ".join([f"{WEATHER[w][0]} (đổi sau {left})"] + [f"{i} {x}" for i, x in weather_effects(w)]) + " • `!thoitiet`"
+
+
+def weather_detail(t=None):
+    """Nhiệt độ/gió/độ ẩm của khối giờ chứa t — tính từ số khối (như weather_at) nên mọi người thấy giống nhau, không lưu DB."""
+    t = time.time() if t is None else t
+    w = weather_at(t)
+    lo_t, hi_t, lo_w, hi_w, lo_h, hi_h, blurb = WEATHER_INFO[w]
+    r = random.Random(int((t + 7 * 3600) // WEATHER_BLOCK) * 31 + 7)   # seed khác seed chọn loại thời tiết
+    return {"code": w, "temp": r.randint(lo_t, hi_t), "wind": r.randint(lo_w, hi_w), "hum": r.randint(lo_h, hi_h), "blurb": blurb}
+
+
+def weather_forecast(n=4, t=None):
+    """[(giờ bắt đầu theo giờ VN, mã thời tiết)] của n khối kế tiếp."""
+    t = time.time() if t is None else t
+    start = (int(t + 7 * 3600) // WEATHER_BLOCK + 1) * WEATHER_BLOCK - 7 * 3600
+    return [(time.gmtime(start + k * WEATHER_BLOCK + 7 * 3600).tm_hour, weather_at(start + k * WEATHER_BLOCK)) for k in range(n)]
 
 
 def season():
@@ -518,9 +564,9 @@ def wild_rate(dest):
     return min(0.05, WILD_PER_HOUR * DESTS[dest][1] / 3600)
 
 
-def roll_wild(dest, rng=random, boost=0.0):
+def roll_wild(dest, rng=random, boost=0.0, rate=None):
     """Chuyến thành công → mã loài thú hoang gặp được | None. boost = chỉ số "wild" của thú (tối đa +WILD_BOOST_MAX); không áp cho Giới Hạn."""
-    if rng.random() >= wild_rate(dest) * (1 + min(boost, WILD_BOOST_MAX)):
+    if rng.random() >= (wild_rate(dest) if rate is None else rate) * (1 + min(boost, WILD_BOOST_MAX)):   # rate: thay tỉ lệ theo giờ (dùng cho !santhu)
         return None
     odds = wild_odds(dest)
     return rng.choice(dest_pool(dest, rng.choices(list(odds), list(odds.values()))[0]))
@@ -607,8 +653,37 @@ def hunt_reward(pet, rng=random):
     1% Trứng Bạc • 2% phụ kiện (×(1 + chỉ số drop)) • 10% Bánh Quy • còn lại không rơi."""
     roll, acc_hi = rng.random(), 0.01 + 0.02 * (1 + pet_bonus(pet)["drop"])   # phụ kiện 2% × (1 + drop); Bánh Quy giữ 10%
     drop = "egg" if roll < 0.01 else "acc" if roll < acc_hi else "cookie" if roll < acc_hi + 0.10 else None
-    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"] + HUNT_SQ * pet["lv"] ** 2) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** HUNT_RARITY_EXP * pet_bonus(pet)["gold"]
+    gold = (HUNT_BASE + HUNT_PER_LV * pet["lv"] + HUNT_SQ * pet["lv"] ** 2) * PI.RARITY[SP[pet["sp"]]["r"]][2] ** HUNT_RARITY_EXP * pet_bonus(pet)["gold"] * GOLD_MULT_HUNT
     return {"xp": 2 + pet["lv"] // 10, "gold": int(gold), "drop": drop}
+
+
+# ---- Mẹo nuôi/nâng thú: thỉnh thoảng hiện ở !santhu, thu hoạch thám hiểm và màn chuồng ----
+TIP_RATE = 0.12   # xác suất mỗi lần
+PET_TIPS = (
+    "Đồ ăn càng xịn càng rẻ trên mỗi XP (Thịt Rồng ~180 Vàng/XP, Cà Rốt ~440) — có vàng thì cho ăn đồ xịn để lên cấp rẻ hơn.",
+    f"Thú đạt cấp tối đa thì nâng ★ để mở thêm {STAR_LV} cấp: hiến thú trùng loài (không Shiny, không mặc đồ), mỗi ★ còn +10% vàng.",
+    f"Có {MERGE_N} phụ kiện trùng mã thì `!ghep <mã>` thành bản ✦ mạnh hơn ×{PI.PREMIUM_MULT}.",
+    "Mặc đủ 3 món (Mũ + Lưng + Hào quang) cùng một bộ sẽ được cộng thêm chỉ số của bộ.",
+    "Mỗi thời tiết buff vàng một vùng và giảm vàng một vùng khác — xem thời tiết trước khi xuất phát, buff tính theo lúc xuất phát.",
+    f"Thú có hệ hợp vùng được +{round((KIND_BONUS - 1) * 100)}% vàng ở vùng đó — xem dòng \"hệ hợp\" trong menu Thám Hiểm.",
+    "Thú lên cấp 10 / 20 / 30 sẽ thức tỉnh, mỗi mốc +5% vàng — dồn ăn cho một con chủ lực rất lời.",
+    "`!santhu` không ghi số thì bot chọn thú rảnh cấp cao nhất; vàng săn tăng nhanh theo cấp và độ hiếm của thú.",
+    "Chuyến thám hiểm thành công và `!santhu` có thể rơi mảnh linh hồn — đủ mảnh + phí là triệu hồi chắc chắn loài bạn muốn.",
+    "Lai 2 thú cùng hạng (Thường / Hiếm / Sử Thi) có cơ hội ra hạng cao hơn; 2 con trùng loài còn được +10% cơ hội lên hạng.",
+    "Thú ✨ Shiny cho ×1,5 vàng — giữ lại, đừng đem đi hiến hay lai.",
+    "Vào mỗi ngày: trứng miễn phí + chuỗi ngày + `!nhiemvu` đều có thưởng vàng.",
+    "Nâng cấp Balo (+8% vàng), La Bàn (-6% thời gian), Bùa May Mắn (bớt về tay trắng, thêm kho báu) có lợi cho cả đoàn.",
+)
+_last_tip = [None]   # shortcut: nhớ mẹo vừa hiện chung cho mọi người chơi (chỉ để khỏi lặp liền nhau); muốn riêng từng người thì lưu trong pstate
+
+
+def tip_line(rng=random):
+    """Thỉnh thoảng (TIP_RATE) trả một dòng mẹo, không lặp lại mẹo vừa hiện; còn lại trả ''."""
+    if rng.random() >= TIP_RATE:
+        return ""
+    t = rng.choice([x for x in PET_TIPS if x != _last_tip[0]])
+    _last_tip[0] = t
+    return f"💡 **Mẹo:** {t}"
 
 
 def want_anim(rare):
@@ -727,7 +802,7 @@ def ticket_fee(pets, dest):
     """Vé vào điểm sự kiện cho cả đoàn (điểm thường = 0)."""
     if dest not in EVENT_DEST:
         return 0
-    return sum(int(EVENT_TICKET * DESTS[dest][2] * PI.RARITY[SP[p["sp"]]["r"]][2] * (1 + 0.04 * (p["lv"] - 1))) for p in pets)
+    return sum(int(EVENT_TICKET * DESTS[dest][2] * GOLD_MULT_TRIP * PI.RARITY[SP[p["sp"]]["r"]][2] * (1 + 0.04 * (p["lv"] - 1))) for p in pets)
 
 
 def roll_drop(rng=random, boost=0.0):
@@ -743,7 +818,7 @@ def roll_trip(pet, dest, up, rng=random, weather=None):
         return 0, "fail"
     mult = PI.RARITY[SP[pet["sp"]]["r"]][2]
     gold = base * mult * (1 + 0.04 * (pet["lv"] - 1)) * (1 + 0.08 * up.get("balo", 0)) * rng.uniform(0.85, 1.25)
-    gold *= bonus["gold"] * weather_mult(dest, weather) * (KIND_BONUS if SP[pet["sp"]]["kind"] in DEST_KINDS[dest] else 1.0)
+    gold *= bonus["gold"] * weather_mult(dest, weather) * (KIND_BONUS if SP[pet["sp"]]["kind"] in DEST_KINDS[dest] else 1.0) * GOLD_MULT_TRIP
     if rng.random() < 0.08 + 0.03 * up.get("bua", 0) + bonus["treasure"]:
         return int(gold * 2), "treasure"
     return int(gold), "ok"
@@ -909,6 +984,8 @@ class PetCog(commands.Cog):
                 notes += quest_add(u, "trip", okc)
             u["pet_trips"] = u.get("pet_trips", 0) + len(rows)
             u["pet_gold"] = u.get("pet_gold", 0) + total
+            if (tip := tip_line()):
+                notes.append(tip)
             self.bot.money_src[int(uid)] = (f"Thú Cưng · thám hiểm {DESTS[last][0]}", time.time())
             self.bot.save_local()
         return rows, total, last, notes, shout
@@ -1088,23 +1165,69 @@ class PetCog(commands.Cog):
             add_shard(u, sh)
             shard = True
             notes.append(f"🔮 nhặt được 1 mảnh **{SP[sh]['name']}** ({u['pet_shards'][sh]}/{SHARD_NEED['R']})")
+        if (wild := roll_wild(rng.choice(("rung", "sanho", "hang")), rng, pet_bonus(p)["wild"], HUNT_WILD_RATE)):
+            if len(u["pets"]) < slots(u):
+                wp = new_pet(u, wild, rng)
+                u["pets"].append(wp)
+                sync_dex(u)
+                notes.append(f"🐾 Gặp **{pet_title(wp)}** hoang dã — đã vào chuồng!")
+            else:
+                notes.append(f"🐾 Gặp **{SP[wild]['name']}** hoang dã nhưng chuồng đầy nên nó bỏ đi.")
         up = 0
         if p["lv"] < max_lv(p):
             xp = feed_xp(p, base_xp)
             up = add_xp(p, xp)
         u["money"] += r["gold"]
         notes += quest_add(u, "hunt")
+        if (tip := tip_line()):
+            notes.append(tip)
         u["pet_hunt_at"] = now
         self.bot.money_src[int(uid)] = ("Thú Cưng · săn thú", now)
         self.bot.save_local()
         if info is not None:
             res = {"gold": r["gold"], "drop": r["drop"], "shard": shard, "up": p["lv"] if up else 0}
             info.update(sp=p["sp"], shiny=p.get("shiny", False), acc=p.get("acc"), scene=hunt_scene(p), res=res,
-                        rare=res["drop"] in ("egg", "acc") or shard or SP[p["sp"]]["r"] in LIMITED)
+                        rare=res["drop"] in ("egg", "acc") or shard or bool(wild) or SP[p["sp"]]["r"] in LIMITED)
         msg = f"🏹 **{SP[p['sp']]['name']}** đi săn: +{r['gold']:,} Vàng" + (f", +{xp} XP" if xp else "") + "."
         if up:
             msg += f" 🆙 **Lên cấp {p['lv']}!**"
         return msg + "".join("\n" + n for n in notes)
+
+    def do_max_all(self, uid):
+        """Admin: đủ mọi loài (mỗi loài ít nhất 1 con), mọi thú đều ★ tối đa + cấp tối đa."""
+        u = self.prof(uid)
+        have = {p["sp"] for p in u["pets"]}
+        for sp in SP:
+            if sp not in have:
+                # shortcut: bỏ qua sức chứa chuồng và suất Giới Hạn của server; cần tôn trọng thì kiểm slots(u) / ltd_count trước
+                u["pets"].append(new_pet(u, sp))
+        for p in u["pets"]:
+            p["star"] = MAX_STAR
+            p["lv"], p["xp"] = max_lv(p), 0
+        sync_dex(u)
+        self.bot.save_local()
+        return f"🛠️ Đã có đủ **{len(SP)} loài**, tất cả {len(u['pets'])} thú ★{MAX_STAR} • Cấp {MAX_LV + STAR_LV * (MAX_STAR - 1)}."
+
+    async def weather_view(self):
+        """→ (embed, file|None): thời tiết chi tiết có ảnh + dự báo 12 giờ."""
+        now = time.time()
+        dt, fc = weather_detail(now), weather_forecast(4, now)
+        w, eff = dt["code"], weather_effects(dt["code"])
+        left = fmt_dur(WEATHER_BLOCK - int(now + 7 * 3600) % WEATHER_BLOCK)
+        e = discord.Embed(title=f"{WEATHER[w][0]} — đổi sau {left}", color=0x4fa3e9)
+        e.description = (f"🌡️ **{dt['temp']}°C** • 💨 **{dt['wind']} km/h** • 💧 **{dt['hum']}%**\n_{dt['blurb']}_\n\n"
+                         + "\n".join(f"{i} {x}" for i, x in eff))
+        e.add_field(name="🕒 Dự báo 12 giờ tới", value="\n".join(
+            f"`{h:02d}:00` {WEATHER[c][0]} — {DESTS[WEATHER[c][2]][0]} +{round((WEATHER[c][3] - 1) * 100)}%" for h, c in fc), inline=False)
+        if HAS_PIL:
+            try:
+                img = await asyncio.to_thread(PI.weather_card, w, WEATHER[w][0], dt["temp"], dt["wind"], dt["hum"], dt["blurb"],
+                                              [x for _, x in eff], [(f"{h:02d}:00", WEATHER[c][0]) for h, c in fc])
+                e.set_image(url="attachment://thoitiet.png")
+                return e, to_file(img, "thoitiet.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ thẻ thời tiết: {ex}")
+        return e, None
 
     def do_claim_zoo(self, uid):
         u = self.prof(uid)
@@ -1129,7 +1252,7 @@ class PetCog(commands.Cog):
         free = streak_text(u)
         e.description = (f"💰 **{u['money']:,} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
                          f"{free}\nNâng cấp: {ups}\n{weather_line()}\n"
-                         f"📜 Nhiệm vụ hôm nay/tuần: {len(quest_sync(u)['paid'])}/{len(quests())} xong • `!nhiemvu`")
+                         f"📜 Nhiệm vụ hôm nay/tuần: {len(quest_sync(u)['paid'])}/{len(quests())} xong • `!nhiemvu`" + (f"\n{t}" if (t := tip_line()) else ""))
         if u["pet_msgs"]:
             e.add_field(name="Tin mới", value="\n".join(u["pet_msgs"][-5:])[:1000], inline=False)
             u["pet_msgs"].clear()
@@ -1258,6 +1381,16 @@ class PetCog(commands.Cog):
             except Exception as ex:
                 print(f"⚠️ Lỗi dựng hoạt ảnh săn: {ex}")
         await ctx.send(msg, **kw)
+
+    @commands.command(name="maxpet", aliases=["fullpet"])
+    @commands.check(lambda ctx: ctx.author.id in ctx.bot.admin_ids)   # cùng điều kiện với admin_only() bên admin_tools
+    async def maxpet(self, ctx):
+        await ctx.send(self.do_max_all(ctx.author.id))
+
+    @commands.command(name="thoitiet")
+    async def thoitiet(self, ctx):
+        e, f = await self.weather_view()
+        await ctx.send(embed=e, **({"file": f} if f else {}))
 
     @commands.command(name="nhiemvu", aliases=["quest", "nv"])
     async def nhiemvu(self, ctx):
@@ -1420,6 +1553,12 @@ class PetHub(OwnedView):
     async def b_quest(self, interaction, button):
         await interaction.response.send_message(embed=quest_embed(self.cog.prof(self.user.id)), ephemeral=True)
 
+    @discord.ui.button(label="Thời tiết", style=discord.ButtonStyle.secondary, emoji="☁️", row=2)
+    async def b_weather(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        e, f = await self.cog.weather_view()
+        await interaction.followup.send(embed=e, ephemeral=True, **({"file": f} if f else {}))
+
     @discord.ui.button(label="Làm mới", style=discord.ButtonStyle.secondary, emoji="🔄", row=1)
     async def b_refresh(self, interaction, button):
         await interaction.response.defer()
@@ -1549,7 +1688,7 @@ class ExploreView(OwnedView):
         u, idle = self.cog.prof(self.user.id), self.idle()
         self.pids = [i for i in self.pids if any(p["id"] == i for p in idle)]
         d = Select(placeholder=f"Điểm đến: {DESTS[self.dest][0]}", options=[
-            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{base:,}", value=c, default=c == self.dest,
+            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{int(base * GOLD_MULT_TRIP):,}", value=c, default=c == self.dest,
                                  description=f"Rủi ro về tay trắng {max(0, risk - 0.02 * u['pet_up'].get('bua', 0)):.0%}{weather_tag(c)}")
             for c, (n, _, base, risk) in DESTS.items() if c not in EVENT_DEST or weather_at() == EVENT_DEST[c]])
         d.callback = self.pick_dest
@@ -1570,7 +1709,7 @@ class ExploreView(OwnedView):
             "Thú hiếm, cấp cao, Balo và Bùa may mắn cho nhiều vàng hơn. Đi hụt chỉ mất công, không mất thú.\n"
             "Thời tiết lúc **xuất phát** quyết định buff vàng và thú Giới Hạn của chuyến đó; chuyến thành công còn có thể gặp thú hoang hoặc nhặt mảnh linh hồn.\n"
             f"{weather_line()}\n\n"
-            + "\n".join(f"**{n}** — {fmt_dur(s)}, ~{b:,} Vàng cho thú Thường cấp 1 • hệ hợp: {'/'.join(KIND_NAME[k] for k in DEST_KINDS[c])} (+{round((KIND_BONUS - 1) * 100)}% vàng)"
+            + "\n".join(f"**{n}** — {fmt_dur(s)}, ~{int(b * GOLD_MULT_TRIP):,} Vàng cho thú Thường cấp 1 • hệ hợp: {'/'.join(KIND_NAME[k] for k in DEST_KINDS[c])} (+{round((KIND_BONUS - 1) * 100)}% vàng)"
                          + (f" • chỉ khi {WEATHER[EVENT_DEST[c]][0]} • vé {round(EVENT_TICKET * 100)}% vàng/thú" if c in EVENT_DEST else "") for c, (n, s, b, _) in DESTS.items())))
 
     async def pick_dest(self, interaction):
