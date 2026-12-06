@@ -213,7 +213,7 @@ GAMES = {
     "thucung": ("🐾", "Nuôi Thú Cưng & Thám Hiểm", "!thucung", "1 người (có chợ bán thú)",
                 "Mua trứng → ấp thú (Thường → Thần Thoại) → cho ăn lên cấp (50, **+25 cấp mỗi ★**) → cử đi thám hiểm lấy vàng hoặc `!santhu`.\n"
                 "Có thời tiết chung server, thú Giới Hạn, lai tạo, phụ kiện, nâng sao, chợ thú, nhiệm vụ, đội 3 thú đánh ải/boss/PvP và sự kiện theo mùa. "
-                "Muốn kiếm đồ xịn: gõ `!kiemdo` (hướng dẫn có ảnh). Bấm ▶ để xem các lệnh."),
+                "Muốn kiếm đồ xịn: `!kiemdo`, kiếm thú xịn: `!kiempet` (hướng dẫn có ảnh); chuồng đầy có `!tui`. Bấm ▶ để xem các lệnh."),
     "phaan": ("🕵️", "Phá Án", "!phaan", "1–8 người",
               "Cả đội phe thiện điều tra 5 manh mối (mỗi vai đọc chính xác một loại), thảo luận rồi bỏ phiếu chọn thủ phạm. "
               "Càng nhiều người đoán trúng, thưởng càng cao."),
@@ -241,6 +241,10 @@ GAME_EXTRA = {
         ("!thanhtuu", "thành tựu thú cưng, đạt mốc nhận vàng + phụ kiện  *(alias: !thanhtich, !ach)*"),
         ("!phukien", "cửa hàng phụ kiện cho thú  *(alias: !shopphukien, !petgear)*"),
         ("!kiemdo", "hướng dẫn kiếm đồ xịn có ảnh: nguồn đồ, món mạnh nhất, bản ✦, các bộ  *(alias: !dohay)*"),
+        ("!kiempet", "hướng dẫn kiếm thú xịn có ảnh: trứng nào ra gì, Thần Thoại, Giới Hạn (vùng + thời tiết), sự kiện, mảnh  *(alias: !petxin)*"),
+        ("!tui", "túi chứa thú (có ảnh): chuồng đầy thì thú mới tự vào đây  *(alias: !bag, !tuithu)*"),
+        ("!cattui <số #> [số #...]", "cất thú từ chuồng vào túi  *(alias: !catthu)*"),
+        ("!laytui <số #> [số #...]", "đưa thú từ túi ra chuồng  *(alias: !lamthu)*"),
     ],
 }
 

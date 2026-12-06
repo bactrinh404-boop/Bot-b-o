@@ -31,6 +31,16 @@ RARITY = {
 RARITY_ORDER = ["C", "R", "E", "L", "M", "X", "Z"]
 
 
+def short(n):
+    """Rút gọn số tiền lớn: 1_234_567 → '1.23m', 5_000_000_000 → '5tỷ'; dưới 10 nghìn giữ nguyên. Cùng đuôi k/m/tỷ với parse_gold nên gõ lại vào !banthu được."""
+    n = int(n)
+    s, n = ("-" if n < 0 else ""), abs(n)
+    for lo, div, suf in ((10**9, 10**9, "tỷ"), (10**6, 10**6, "m"), (10**4, 10**3, "k")):   # (từ mức, số chia, đuôi)
+        if n >= lo:
+            return f"{s}{n / div:.2f}".rstrip("0").rstrip(".") + suf
+    return f"{s}{n:,}"
+
+
 LV_TITLES = ((30, "Huyền Thoại"), (20, "Tinh Anh"), (10, "Chiến Binh"), (1, "Tân Binh"))
 AWAKEN_LVS = (10, 20, 30)   # mốc thức tỉnh: mỗi mốc +5% vàng thám hiểm vĩnh viễn
 
@@ -1262,7 +1272,7 @@ def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=No
         d.text((300, 232), T(lv_title(lv) + (f" • Thức tỉnh {awk}" if awk else "")), font=get_font(14),
                fill=AWAKEN_COLORS[awk] or (150, 165, 188))
         bar(d, 300, 254, 220, 10, 1.0 if not need else cur / need, (110, 190, 255))
-        d.text((300, 270), T(f"XP {cur:,}/{need:,}" if need else "Cấp tối đa"), font=get_font(12, False), fill=(170, 184, 206))
+        d.text((300, 270), T(f"XP {short(cur)}/{short(need)}" if need else "Cấp tối đa"), font=get_font(12, False), fill=(170, 184, 206))
     else:
         d.text((300, 232), T("Cho ăn để lên cấp, rồi đi thám hiểm."), font=get_font(13, False), fill=(150, 165, 188))
     if shiny:
@@ -1280,7 +1290,7 @@ def pet_card(code, lv=1, title="Trứng đã nở!", shiny=False, star=1, acc=No
 # ==========================================
 # ẢNH 2: CHUỒNG THÚ CƯNG (danh sách thú + trứng đang ấp)
 # ==========================================
-def pet_roster(pets, eggs, slots, money):
+def pet_roster(pets, eggs, slots, money, title="Chuồng thú cưng"):
     """pets: list[(code, lv, xp_ratio, status, ready_bool, pet_id[, (shiny, star, acc)])]; eggs: list[(egg_code, progress0..1, ready_bool)]."""
     if not HAS_PIL:
         return None
@@ -1288,17 +1298,17 @@ def pet_roster(pets, eggs, slots, money):
     cw, ch = 164, 178
     rows = max(1, math.ceil(max(1, len(pets)) / cols))
     W = cols * cw + 28
-    egg_h = 96
+    egg_h = 96 if eggs is not None else 0   # eggs=None: màn túi, không có lò ấp
     H = 96 + rows * ch + egg_h + 20
     img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, W, 6], fill=AMBER)
-    shadow_text(d, (22, 20), T("Chuồng thú cưng"), get_font(28), (255, 255, 255))
+    shadow_text(d, (22, 20), T(title), get_font(28), (255, 255, 255))
     d.text((24, 62), T(f"{len(pets)}/{slots} thú"), font=get_font(15, False), fill=(170, 184, 206))
     coin(d, W - 190, 40, 12)
-    d.text((W - 168, 40), f"{money:,}", font=get_font(20), fill=(253, 227, 120), anchor="lm")
+    d.text((W - 168, 40), f"{short(money)}", font=get_font(20), fill=(253, 227, 120), anchor="lm")
     if not pets:
-        d.text((W // 2, 96 + ch // 2), T("Chuồng trống — mua trứng để bắt đầu."), font=get_font(18, False),
+        d.text((W // 2, 96 + ch // 2), T("Chuồng trống — mua trứng để bắt đầu." if eggs is not None else "Túi trống — thú dư sẽ tự vào đây."), font=get_font(18, False),
                fill=(170, 184, 206), anchor="mm")
     for i, (code, lv, xr, status, ready, pid, *rest) in enumerate(pets):
         shiny, star, acc = rest[0] if rest else (False, 1, None)
@@ -1322,6 +1332,8 @@ def pet_roster(pets, eggs, slots, money):
         bar(d, x0 + 14, y0 + 150, cw - 28, 6, xr, rcol)
         st = T(status, 20)
         d.text((x0 + cw // 2, y0 + 166), st, font=get_font(12), fill=(120, 230, 150) if ready else (170, 184, 206), anchor="mm")
+    if eggs is None:
+        return img.convert("RGB")
     # hàng trứng
     ey = 90 + rows * ch + 6
     rounded(d, [14, ey, W - 14, ey + egg_h - 4], r=14, fill=(16, 26, 42), outline=(48, 66, 96), width=2)
@@ -1352,7 +1364,7 @@ def expedition_result(dest_name, rows, total):
     shadow_text(d, (24, 20), T(dest_name), get_font(26), (255, 255, 255))
     d.text((26, 62), T("Đoàn thám hiểm đã trở về"), font=get_font(15, False), fill=(170, 184, 206))
     coin(d, 42, 108, 15)
-    d.text((70, 108), f"+{total:,}", font=get_font(30), fill=(253, 227, 120), anchor="lm")
+    d.text((70, 108), f"+{short(total)}", font=get_font(30), fill=(253, 227, 120), anchor="lm")
     tags = {"ok": ("Thành công", (120, 230, 150)), "treasure": ("Kho báu x2", AMBER), "fail": ("Về tay trắng", (236, 112, 99))}
     for i, (code, lv, gold, res, *rest) in enumerate(rows):
         shiny, star, acc = rest[0] if rest else (False, 1, None)
@@ -1367,7 +1379,7 @@ def expedition_result(dest_name, rows, total):
         d.text((92, y + 40), T(f"Cấp {lv} • {rname}{tag}"), font=get_font(12, False), fill=SHINY_GOLD if shiny else rcol, anchor="lm")
         label, col = tags[res]
         d.text((420, y + 28), T(label), font=get_font(14), fill=col, anchor="lm")
-        d.text((W - 36, y + 28), f"+{gold:,}", font=get_font(18), fill=(253, 227, 120), anchor="rm")
+        d.text((W - 36, y + 28), f"+{short(gold)}", font=get_font(18), fill=(253, 227, 120), anchor="rm")
     return img.convert("RGB")
 
 
@@ -1415,6 +1427,32 @@ def gear_guide_image(title, sub, cells):
         d.text((x0 + cw // 2, y0 + 140), T(name, 22), font=fit_font(d, T(name, 22), 15, cw - 20), fill=(255, 255, 255), anchor="mm")
         d.text((x0 + cw // 2, y0 + 165), T(l1, 34), font=fit_font(d, T(l1, 34), 13, cw - 20), fill=AMBER, anchor="mm")
         d.text((x0 + cw // 2, y0 + 188), T(l2, 30), font=get_font(12, False), fill=(170, 184, 206), anchor="mm")
+    return img.convert("RGB")
+
+
+def pet_guide_image(title, sub, cells):
+    """Ảnh hướng dẫn kiếm thú: mỗi ô = (mã loài hoặc mã trứng, tên, dòng 1, dòng 2)."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 3, 230, 215
+    W, H = cols * cw + 28, 90 + math.ceil(len(cells) / cols) * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    shadow_text(d, (22, 18), T(title, 26), get_font(26), (255, 255, 255))
+    d.text((24, 58), T(sub), font=get_font(15, False), fill=(170, 184, 206))
+    for i, (code, name, l1, l2) in enumerate(cells):
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        col = RARITY[SPECIES[code]["r"]][1] if code in SPECIES else AMBER
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, col, 0.12), outline=mix(BG_BOT, col, 0.5), width=2)
+        if code in SPECIES:
+            img.alpha_composite(sprite_scaled(code, 112), (x0 + (cw - 112) // 2, y0 + 10))
+            d = ImageDraw.Draw(img)
+        else:   # mã trứng
+            draw_egg(d, x0 + cw // 2, y0 + 68, 100, EGGS[code]["color"], 1.0, code)
+        d.text((x0 + cw // 2, y0 + 140), T(name, 22), font=fit_font(d, T(name, 22), 15, cw - 20), fill=(255, 255, 255), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 165), T(l1, 34), font=fit_font(d, T(l1, 34), 13, cw - 20), fill=col, anchor="mm")
+        d.text((x0 + cw // 2, y0 + 188), T(l2, 40), font=fit_font(d, T(l2, 40), 12, cw - 20), fill=(170, 184, 206), anchor="mm")
     return img.convert("RGB")
 
 
@@ -1494,6 +1532,370 @@ def top_image(title, subtitle, rows):
         d.text((W - 28, y + rh // 2), T(val), font=get_font(18), fill=AMBER if i < 3 else (225, 232, 245), anchor="rm")
     if not rows:
         d.text((W // 2, 130), T("Chưa có ai."), font=get_font(18, False), fill=(170, 184, 206), anchor="mm")
+    return img.convert("RGB")
+
+
+# ==========================================
+# ĐẤU PET • THÀNH TỰU • CHỢ THÚ (ảnh)
+# ==========================================
+def _dim(sp):
+    """Thú đã gục: phủ tối, giữ nguyên hình."""
+    out = Image.alpha_composite(sp, Image.new("RGBA", sp.size, (14, 18, 30, 150)))
+    out.putalpha(sp.getchannel("A"))
+    return out
+
+
+def _stars(d, x, y, n, r=6):
+    for i in range(n):
+        _star5(d, x - i * (2 * r + 2), y, r, SHINY_GOLD, outline=INK)
+
+
+def _fslot(img, x, y, w, f, enemy):
+    """Một ô thú ở màn đấu. f = fighter: sp, name, lv, hp, max, atk, spd, look=(shiny, sao, phụ kiện)."""
+    rname, rcol, _ = RARITY[SPECIES[f["sp"]]["r"]]
+    dead = f["hp"] <= 0
+    d = ImageDraw.Draw(img)
+    rounded(d, [x, y, x + w, y + 96], r=14, fill=mix(BG_BOT, rcol, 0.05 if dead else 0.16),
+            outline=mix(BG_BOT, rcol, 0.25 if dead else 0.75), width=2)
+    shiny, star, acc = f["look"]
+    sp = sprite_scaled(f["sp"], 80, shiny, acc)
+    img.alpha_composite(_dim(sp) if dead else sp, (x + 8, y + 8))
+    d, tx = ImageDraw.Draw(img), x + 98
+    nm = T(_plain(f["name"]), 20)
+    d.text((tx, y + 10), nm, font=fit_font(d, nm, 17, w - 108 - (14 * star if star > 1 else 0)), fill=(130, 140, 160) if dead else (255, 255, 255))
+    if star > 1:
+        _stars(d, x + w - 12, y + 18, star)
+    d.text((tx, y + 34), T(f"Cấp {f['lv']} • {rname}"), font=get_font(13, False), fill=(110, 120, 140) if dead else rcol)
+    bar(d, tx, y + 56, w - 112, 10, max(0.0, f["hp"]) / f["max"], (226, 84, 84) if enemy else (90, 210, 130))
+    t = T(f"HP {short(max(0, int(f['hp'])))}/{short(int(f['max']))} • ATK {short(int(f['atk']))} • SPD {f['spd']}")
+    d.text((tx, y + 72), t, font=fit_font(d, t, 12, w - 108), fill=(190, 200, 218))
+
+
+def battle_image(title, sub, left, right, left_label, right_label, verdict=None, boss=None):
+    """Màn đấu pet: hai đội đối đầu. left/right = list fighter (hp giảm dần sau trận).
+    verdict = (chữ, màu, dòng phụ) → dải kết quả; boss = {sp, name, lv, done} → dải boss ngày."""
+    if not HAS_PIL:
+        return None
+    W, G, cw = 780, 10, 330
+    n = max(len(left), len(right), 1)
+    H = 104 + n * (96 + G) + (66 if verdict else 0) + (70 if boss else 0) + 8
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=(229, 72, 77))
+    shadow_text(d, (22, 18), T(_plain(title), 30), get_font(28), (255, 255, 255))
+    d.text((24, 56), T(_plain(sub)), font=get_font(14, False), fill=(170, 184, 206))
+    for x0, lab, col, side, enemy in ((20, left_label, (90, 210, 130), left, False), (W - 20 - cw, right_label, (226, 84, 84), right, True)):
+        d.text((x0 + 4, 88), T(lab), font=get_font(13), fill=col)
+        for i, f in enumerate(side):
+            _fslot(img, x0, 104 + i * (96 + G), cw, f, enemy)
+        d = ImageDraw.Draw(img)
+        if not side:
+            d.text((x0 + cw // 2, 104 + 48), T("Chưa có" if not enemy else "Đã vượt hết các ải"), font=get_font(16, False), fill=(130, 144, 168), anchor="mm")
+    cy = 104 + (n * (96 + G) - G) // 2
+    d.ellipse([W // 2 - 24, cy - 24, W // 2 + 24, cy + 24], fill=mix(BG_BOT, (229, 72, 77), 0.6), outline=(229, 72, 77), width=2)
+    d.text((W // 2, cy), "VS", font=get_font(18), fill=(255, 255, 255), anchor="mm")
+    y = 104 + n * (96 + G) + 2
+    if verdict:
+        word, col, info = verdict
+        rounded(d, [20, y, W - 20, y + 54], r=14, fill=mix(BG_BOT, col, 0.35), outline=col, width=3)
+        d.text((44, y + 27), T(word), font=get_font(28), fill=(255, 255, 255), anchor="lm")
+        d.text((W - 44, y + 27), T(info), font=get_font(16, False), fill=(235, 240, 250), anchor="rm")
+        y += 66
+    if boss:
+        rounded(d, [20, y, W - 20, y + 62], r=14, fill=mix(BG_BOT, (176, 110, 255), 0.18), outline=mix(BG_BOT, (176, 110, 255), 0.7), width=2)
+        img.alpha_composite(sprite_scaled(boss["sp"], 52), (30, y + 5))
+        d = ImageDraw.Draw(img)
+        d.text((96, y + 20), T("Boss ngày: " + _plain(boss["name"])), font=get_font(17), fill=(255, 255, 255), anchor="lm")
+        d.text((96, y + 43), T(f"Cấp {boss['lv']} • " + ("ĐÃ ĐÁNH hôm nay" if boss["done"] else "chưa đánh hôm nay")), font=get_font(13, False),
+               fill=(120, 230, 150) if boss["done"] else AMBER, anchor="lm")
+    return img.convert("RGB")
+
+
+ACH_TITLE = {"hatch": "Nở trứng", "dex": "Số loài trong sổ", "mythic": "Có thú Thần Thoại", "trips": "Chuyến thám hiểm",
+             "stage": "Vượt ải Đấu Pet", "wins": "Thắng PvP", "treasure": "Kho báu x2"}
+ACH_TIER = ((205, 127, 50), (200, 212, 228), (255, 205, 80))   # đồng • bạc • vàng
+
+
+def _glyph(d, kind, cx, cy, r, col):
+    """Biểu tượng vẽ tay trong huy hiệu thành tựu."""
+    w = max(2, r // 6)
+    if kind == "hatch":
+        d.ellipse([cx - r * .6, cy - r * .75, cx + r * .6, cy + r * .8], fill=col)
+        d.line([(cx - r * .55, cy), (cx - r * .25, cy - r * .2), (cx, cy + r * .1), (cx + r * .25, cy - r * .2), (cx + r * .55, cy)], fill=INK, width=w)
+    elif kind == "dex":
+        d.rectangle([cx - r * .7, cy - r * .6, cx + r * .7, cy + r * .65], fill=col)
+        d.line([(cx, cy - r * .6), (cx, cy + r * .65)], fill=INK, width=w)
+        for k in (-.25, .05, .35):
+            d.line([(cx - r * .5, cy + r * k), (cx - r * .15, cy + r * k)], fill=INK, width=1)
+            d.line([(cx + r * .15, cy + r * k), (cx + r * .5, cy + r * k)], fill=INK, width=1)
+    elif kind == "mythic":
+        _star5(d, cx, cy + 1, r * .85, col, outline=INK)
+    elif kind == "trips":
+        d.ellipse([cx - r * .75, cy - r * .75, cx + r * .75, cy + r * .75], outline=col, width=w)
+        d.polygon([(cx + r * .45, cy - r * .45), (cx + r * .1, cy + r * .1), (cx - r * .1, cy - r * .1)], fill=col)
+        d.polygon([(cx - r * .45, cy + r * .45), (cx - r * .1, cy + r * .1), (cx + r * .1, cy - r * .1)], fill=mix(col, INK, 0.5))
+    elif kind == "stage":
+        d.rectangle([cx - r * .6, cy - r * .1, cx + r * .6, cy + r * .7], fill=col)
+        for k in (-.6, -.12, .36):
+            d.rectangle([cx + r * k, cy - r * .55, cx + r * (k + .24), cy - r * .1], fill=col)
+        d.rectangle([cx - r * .14, cy + r * .2, cx + r * .14, cy + r * .7], fill=INK)
+    elif kind == "wins":
+        d.line([(cx - r * .65, cy - r * .65), (cx + r * .55, cy + r * .55)], fill=col, width=w + 1)
+        d.line([(cx + r * .65, cy - r * .65), (cx - r * .55, cy + r * .55)], fill=col, width=w + 1)
+        d.line([(cx - r * .2, cy + r * .2), (cx - r * .55, cy - r * .1)], fill=col, width=w)
+        d.line([(cx + r * .2, cy + r * .2), (cx + r * .55, cy - r * .1)], fill=col, width=w)
+    else:   # treasure: viên kim cương
+        d.polygon([(cx - r * .7, cy - r * .2), (cx - r * .4, cy - r * .7), (cx + r * .4, cy - r * .7), (cx + r * .7, cy - r * .2), (cx, cy + r * .8)], fill=col)
+        d.line([(cx - r * .7, cy - r * .2), (cx + r * .7, cy - r * .2)], fill=INK, width=1)
+        d.line([(cx - r * .2, cy - r * .2), (cx, cy + r * .8), (cx + r * .2, cy - r * .2)], fill=INK, width=1)
+
+
+def achievement_image(rows):
+    """rows = achievements(u): [{id, have, goal, done, claimed, gold, acc}] — id dạng 'hatch10' (chỉ số + mốc)."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 2, 390, 98
+    W, H = cols * cw + 28, 98 + math.ceil(len(rows) / cols) * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    got = sum(a["claimed"] or a["done"] for a in rows)
+    shadow_text(d, (22, 18), T("Thành tựu thú cưng"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"Đã đạt {got}/{len(rows)} thành tựu"), font=get_font(15, False), fill=(170, 184, 206))
+    bar(d, W - 260, 38, 230, 14, got / max(1, len(rows)), AMBER)
+    seen, total = {}, {}
+    for a in rows:
+        total[a["id"].rstrip("0123456789")] = total.get(a["id"].rstrip("0123456789"), 0) + 1
+    for i, a in enumerate(rows):
+        m = a["id"].rstrip("0123456789")
+        tier = seen.get(m, 0) + (3 - total[m])   # mốc cuối luôn là vàng
+        seen[m] = seen.get(m, 0) + 1
+        tcol, ok = ACH_TIER[tier], a["done"] or a["claimed"]
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=14, fill=mix(BG_BOT, tcol, 0.16 if ok else 0.05),
+                outline=mix(BG_BOT, tcol, 0.85 if ok else 0.25), width=3 if ok else 2)
+        bx, by = x0 + 50, y0 + ch // 2
+        d.ellipse([bx - 32, by - 32, bx + 32, by + 32], fill=tcol if ok else mix(BG_BOT, tcol, 0.2), outline=mix(tcol, (255, 255, 255), 0.4) if ok else None, width=3)
+        _glyph(d, m, bx, by, 24, (255, 255, 255) if ok else mix(BG_BOT, tcol, 0.5))
+        t = T(ACH_TITLE[m] + (f" {a['goal']}" if a["goal"] > 1 else ""), 30)
+        d.text((x0 + 96, y0 + 16), t, font=fit_font(d, t, 17, 200), fill=(255, 255, 255) if ok else (170, 184, 206))
+        bar(d, x0 + 96, y0 + 44, 190, 10, a["have"] / a["goal"], tcol if ok else (90, 104, 130))
+        d.text((x0 + 296, y0 + 49), T(f"{short(a['have'])}/{short(a['goal'])}"), font=get_font(13), fill=(214, 222, 236), anchor="lm")
+        d.text((x0 + 96, y0 + 66), T(f"{short(a['gold'])} Vàng" + (f" + {a['acc']} phụ kiện" if a["acc"] else "")), font=get_font(13, False), fill=AMBER if ok else (120, 132, 156))
+        if a["claimed"]:   # dấu tích xanh
+            cx, cy = x0 + cw - 34, y0 + 28
+            d.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=(70, 190, 110))
+            d.line([(cx - 7, cy), (cx - 2, cy + 6), (cx + 8, cy - 6)], fill=(255, 255, 255), width=3)
+        elif a["done"]:
+            rounded(d, [x0 + cw - 78, y0 + 14, x0 + cw - 14, y0 + 40], r=13, fill=AMBER)
+            d.text((x0 + cw - 46, y0 + 27), "NHẬN", font=get_font(14), fill=INK, anchor="mm")
+    return img.convert("RGB")
+
+
+def market_image(cards, page=1, pages=1, total=0):
+    """Chợ thú dạng thẻ. cards = [{n, code, name, lv, look=(shiny, sao, phụ kiện), kind, price, lid, seller, stats=(hp, atk, spd), lines, mine}]."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 3, 270, 312
+    W, H = cols * cw + 28, 96 + math.ceil(max(1, len(cards)) / cols) * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    shadow_text(d, (22, 18), T("Chợ Thú"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"{total} tin rao • giá từ thấp đến cao • trang {page}/{pages}"), font=get_font(15, False), fill=(170, 184, 206))
+    for i, c in enumerate(cards):
+        spec = SPECIES[c["code"]]
+        rname, rcol, _ = RARITY[spec["r"]]
+        shiny, star, acc = c["look"]
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=16, fill=mix(BG_BOT, rcol, 0.14), outline=SHINY_GOLD if shiny else mix(BG_BOT, rcol, 0.8), width=3 if shiny else 2)
+        d.ellipse([x0 + 78, y0 + 118, x0 + cw - 78, y0 + 142], fill=mix(BG_BOT, rcol, 0.3))
+        img.alpha_composite(sprite_scaled(c["code"], 110, shiny, acc), (x0 + (cw - 110) // 2, y0 + 28))
+        d = ImageDraw.Draw(img)
+        d.ellipse([x0 + 14, y0 + 14, x0 + 42, y0 + 42], fill=AMBER)
+        d.text((x0 + 28, y0 + 28), str(c["n"]), font=get_font(15), fill=INK, anchor="mm")
+        rw = int(text_w(d, T(rname), get_font(12))) + 20
+        rounded(d, [x0 + cw - 14 - rw, y0 + 16, x0 + cw - 14, y0 + 38], r=11, fill=mix(BG_BOT, rcol, 0.5), outline=rcol, width=1)
+        d.text((x0 + cw - 14 - rw // 2, y0 + 27), T(rname), font=get_font(12), fill=(255, 255, 255), anchor="mm")
+        if shiny:
+            d.text((x0 + 18, y0 + 52), "SHINY", font=get_font(12), fill=SHINY_GOLD)
+        nm = T(c["name"], 22)
+        d.text((x0 + cw // 2, y0 + 152), nm, font=fit_font(d, nm, 18, cw - 24), fill=(255, 255, 255), anchor="mm")
+        if star > 1:
+            _stars(d, x0 + cw // 2 + 7 * (star - 1), y0 + 172, star)
+        d.text((x0 + cw // 2, y0 + (190 if star > 1 else 176)), T(f"Cấp {c['lv']} • Hệ {c['kind']}"), font=get_font(13, False), fill=(170, 184, 206), anchor="mm")
+        for k, (lab, v, col) in enumerate(zip(("HP", "ATK", "SPD"), c["stats"], ((90, 210, 130), (226, 120, 100), (110, 190, 255)))):
+            d.text((x0 + 22 + k * 82, y0 + 208), T(f"{lab} {short(v)}"), font=get_font(13), fill=col, anchor="lm")
+        lines = c["lines"][:2] or ["Chưa có chỉ số cộng thêm"]
+        for k, ln in enumerate(lines):
+            t = T(ln, 40)
+            d.text((x0 + cw // 2, y0 + 232 + k * 17), t, font=fit_font(d, t, 12, cw - 24), fill=(120, 230, 150) if c["lines"] else (110, 122, 146), anchor="mm")
+        d.rectangle([x0 + 6, y0 + 262, x0 + cw - 6, y0 + 264], fill=mix(BG_BOT, rcol, 0.4))
+        d.text((x0 + cw // 2, y0 + 278), T(f"{short(c['price'])} Vàng"), font=get_font(19), fill=AMBER, anchor="mm")
+        who = "Tin của bạn" if c["mine"] else T(c["seller"], 16)
+        d.text((x0 + cw // 2, y0 + 300), T(f"Mã {c['lid']} • {who}"), font=get_font(11, False), fill=(130, 144, 168), anchor="mm")
+    if not cards:
+        d.text((W // 2, 160), T("Chưa có ai rao bán. Hãy là người đầu tiên!"), font=get_font(18, False), fill=(170, 184, 206), anchor="mm")
+    return img.convert("RGB")
+
+
+# ==========================================
+# CỬA HÀNG TRỨNG • CHO ĂN • THÁM HIỂM (ảnh)
+# ==========================================
+def egg_shop_image(items, money):
+    """items = [(mã trứng, chữ thời gian ấp)] — mỗi thẻ: quả trứng, giá, thời gian ấp, thanh tỉ lệ độ hiếm."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 3, 270, 330
+    W, H = cols * cw + 28, 96 + math.ceil(len(items) / cols) * ch + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=(127, 209, 174))
+    shadow_text(d, (22, 18), T("Cửa hàng trứng"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"Bạn có {short(money)} Vàng • chọn trứng ở menu bên dưới"), font=get_font(15, False), fill=(170, 184, 206))
+    for i, (code, dur) in enumerate(items):
+        e = EGGS[code]
+        col, ok = e["color"], money >= e["cost"]
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=16, fill=mix(BG_BOT, col, 0.14), outline=mix(BG_BOT, col, 0.8), width=2)
+        d.ellipse([x0 + 70, y0 + 126, x0 + cw - 70, y0 + 150], fill=mix(BG_BOT, col, 0.3))
+        draw_egg(d, x0 + cw // 2, y0 + 82, 108, col, 0.95, code)
+        d.text((x0 + cw // 2, y0 + 172), T(e["name"]), font=fit_font(d, T(e["name"]), 19, cw - 24), fill=(255, 255, 255), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 198), T(f"{short(e['cost'])} Vàng"), font=get_font(18), fill=AMBER if ok else (226, 120, 100), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 220), T(f"Ấp {dur}"), font=get_font(13, False), fill=(170, 184, 206), anchor="mm")
+        bx, bw, cur = x0 + 20, cw - 40, 0.0
+        for r in RARITY_ORDER:   # thanh tỉ lệ: mỗi hạng một đoạn đúng màu hạng
+            w = e["odds"].get(r)
+            if w:
+                d.rectangle([bx + int(bw * cur / 100), y0 + 238, bx + int(bw * (cur + w) / 100) - 1, y0 + 250], fill=RARITY[r][1])
+                cur += w
+        for k, (r, w) in enumerate(sorted(e["odds"].items(), key=lambda x: RARITY_ORDER.index(x[0]))):
+            lx, ly = x0 + 72, y0 + 264 + k * 17
+            d.rectangle([lx, ly - 6, lx + 11, ly + 5], fill=RARITY[r][1])
+            d.text((lx + 18, ly), T(f"{RARITY[r][0]} {w}%"), font=get_font(13), fill=(225, 232, 245), anchor="lm")
+    return img.convert("RGB")
+
+
+def _food(d, code, cx, cy, r):
+    """Biểu tượng món ăn vẽ tay."""
+    if code == "carot":
+        d.polygon([(cx - r * .4, cy - r * .5), (cx + r * .4, cy - r * .5), (cx, cy + r * .9)], fill=(240, 130, 40), outline=INK)
+        d.ellipse([cx - r * .45, cy - r * .95, cx - r * .05, cy - r * .5], fill=(90, 190, 80))
+        d.ellipse([cx + r * .05, cy - r * .95, cx + r * .45, cy - r * .5], fill=(90, 190, 80))
+    elif code == "quy":
+        d.ellipse([cx - r * .8, cy - r * .8, cx + r * .8, cy + r * .8], fill=(222, 168, 98), outline=INK)
+        for ox, oy in ((-.3, -.25), (.25, -.1), (-.05, .35)):
+            d.ellipse([cx + r * ox - 4, cy + r * oy - 4, cx + r * ox + 4, cy + r * oy + 4], fill=(110, 66, 40))
+    elif code == "ca":
+        d.polygon([(cx + r * .45, cy), (cx + r * .95, cy - r * .45), (cx + r * .95, cy + r * .45)], fill=(80, 150, 230), outline=INK)
+        d.ellipse([cx - r * .9, cy - r * .5, cx + r * .6, cy + r * .5], fill=(110, 180, 245), outline=INK)
+        d.ellipse([cx - r * .6, cy - r * .2, cx - r * .4, cy], fill=INK)
+    elif code == "thit":
+        d.rectangle([cx + r * .2, cy + r * .1, cx + r * .9, cy + r * .35], fill=(245, 235, 215), outline=INK)
+        d.ellipse([cx - r * .9, cy - r * .6, cx + r * .4, cy + r * .6], fill=(170, 90, 50), outline=INK)
+    elif code == "banh":
+        d.rectangle([cx - r * .8, cy, cx + r * .8, cy + r * .7], fill=(250, 170, 190), outline=INK)
+        d.rectangle([cx - r * .8, cy - r * .35, cx + r * .8, cy], fill=(255, 245, 235), outline=INK)
+        d.ellipse([cx - 5, cy - r * .7, cx + 5, cy - r * .3], fill=(226, 60, 70))
+    elif code == "trai":
+        d.ellipse([cx - r * .75, cy - r * .5, cx + r * .75, cy + r * .85], fill=(226, 60, 70), outline=INK)
+        d.line([(cx, cy - r * .5), (cx + r * .1, cy - r * .9)], fill=(110, 70, 40), width=3)
+        d.ellipse([cx + r * .1, cy - r * .95, cx + r * .55, cy - r * .6], fill=(90, 190, 80))
+    elif code == "mat":
+        d.rounded_rectangle([cx - r * .6, cy - r * .5, cx + r * .6, cy + r * .85], radius=6, fill=(250, 190, 50), outline=INK)
+        d.rectangle([cx - r * .7, cy - r * .85, cx + r * .7, cy - r * .5], fill=(150, 90, 40), outline=INK)
+        d.ellipse([cx - r * .25, cy - r * .1, cx + r * .25, cy + r * .4], fill=(255, 230, 130))
+    elif code == "keo":
+        d.polygon([(cx, cy - r * .9), (cx + r * .75, cy), (cx, cy + r * .9), (cx - r * .75, cy)], fill=(130, 225, 255), outline=INK)
+        d.line([(cx - r * .3, cy - r * .2), (cx, cy - r * .5)], fill=(255, 255, 255), width=2)
+    else:   # rong: miếng thịt lớn + tia lửa
+        d.ellipse([cx - r * .9, cy - r * .6, cx + r * .5, cy + r * .6], fill=(190, 40, 50), outline=(255, 190, 60), width=2)
+        d.rectangle([cx + r * .3, cy + r * .1, cx + r * .95, cy + r * .35], fill=(245, 235, 215), outline=INK)
+        _star5(d, cx + r * .6, cy - r * .6, r * .35, (255, 200, 60), outline=INK)
+
+
+def feed_image(pet, foods, money):
+    """pet = {code, name, lv, look, xp, need (0 = tối đa), title} | None; foods = [(mã, tên, giá, xp)]."""
+    if not HAS_PIL:
+        return None
+    rows = math.ceil(len(foods) / 3)
+    ph = rows * 122 - 8
+    W, H = 800, 90 + ph + 16
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=(233, 138, 79))
+    shadow_text(d, (22, 18), T("Cho thú ăn"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"Bạn có {short(money)} Vàng • chọn thú ở menu rồi bấm món ăn"), font=get_font(15, False), fill=(170, 184, 206))
+    rcol = RARITY[SPECIES[pet["code"]]["r"]][1] if pet else (90, 104, 130)
+    rounded(d, [20, 90, 300, 90 + ph], r=16, fill=mix(BG_BOT, rcol, 0.14), outline=mix(BG_BOT, rcol, 0.8), width=2)
+    if pet:
+        d.ellipse([70, 214, 250, 244], fill=mix(BG_BOT, rcol, 0.3))
+        img.alpha_composite(sprite_scaled(pet["code"], 150, pet["look"][0], pet["look"][2]), (85, 74 + 40))
+        d = ImageDraw.Draw(img)
+        d.text((160, 270), T(pet["name"], 22), font=fit_font(d, T(pet["name"], 22), 22, 250), fill=(255, 255, 255), anchor="mm")
+        d.text((160, 296), T(f"Cấp {pet['lv']} • {pet['title']}"), font=get_font(14, False), fill=rcol, anchor="mm")
+        full = pet["need"] == 0
+        bar(d, 40, 316, 240, 12, 1.0 if full else pet["xp"] / pet["need"], (110, 190, 255))
+        d.text((160, 344), T("Cấp tối đa" if full else f"Còn {short(pet['need'] - pet['xp'])} XP để lên cấp {pet['lv'] + 1}"), font=get_font(13), fill=AMBER, anchor="mm")
+    else:
+        d.text((160, 90 + ph // 2), T("Chọn thú ở menu bên dưới"), font=get_font(16, False), fill=(130, 144, 168), anchor="mm")
+    for i, (code, name, cost, xp) in enumerate(foods):
+        ok = money >= cost
+        x0, y0 = 316 + (i % 3) * 156, 90 + (i // 3) * 122
+        rounded(d, [x0, y0, x0 + 148, y0 + 114], r=14, fill=mix(BG_BOT, AMBER, 0.1 if ok else 0.03), outline=mix(BG_BOT, AMBER, 0.55 if ok else 0.2), width=2)
+        _food(d, code, x0 + 74, y0 + 32, 22)
+        nm = T(_plain(name), 18)
+        d.text((x0 + 74, y0 + 68), nm, font=fit_font(d, nm, 14, 136), fill=(255, 255, 255) if ok else (120, 132, 156), anchor="mm")
+        d.text((x0 + 74, y0 + 87), T(f"+{short(xp)} XP"), font=get_font(13), fill=(120, 230, 150) if ok else (90, 120, 104), anchor="mm")
+        d.text((x0 + 74, y0 + 104), T(f"{short(cost)} Vàng"), font=get_font(12), fill=AMBER if ok else (226, 120, 100), anchor="mm")
+    return img.convert("RGB")
+
+
+def explore_image(cards, page, pages, party):
+    """cards = [{name, scene, dur, gold, risk, kinds, weather (1 thuận | -1 bất lợi | 0), event, sel}]; party = [(mã thú, (shiny, sao, phụ kiện))] thú sẽ đi."""
+    if not HAS_PIL:
+        return None
+    cols, cw, ch = 3, 270, 262
+    W = cols * cw + 28
+    H = 96 + math.ceil(max(1, len(cards)) / cols) * ch + (68 if party else 0) + 14
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=(79, 163, 233))
+    shadow_text(d, (22, 18), T("Thám hiểm"), get_font(28), (255, 255, 255))
+    d.text((24, 58), T(f"Trang {page}/{pages} • thú sẽ đi: {len(party)} • chọn điểm đến ở menu bên dưới"), font=get_font(15, False), fill=(170, 184, 206))
+    mask = Image.new("L", (cw - 24, 100), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, cw - 25, 99], radius=10, fill=255)
+    for i, c in enumerate(cards):
+        x0, y0 = 14 + (i % cols) * cw, 90 + (i // cols) * ch
+        sel = c["sel"]
+        rounded(d, [x0 + 4, y0 + 4, x0 + cw - 4, y0 + ch - 4], r=16, fill=mix(BG_BOT, AMBER if sel else (79, 163, 233), 0.16),
+                outline=AMBER if sel else mix(BG_BOT, (79, 163, 233), 0.6), width=4 if sel else 2)
+        img.paste(_scene_bg(c["scene"]).resize((cw - 24, 100)).convert("RGB"), (x0 + 12, y0 + 12), mask)
+        d = ImageDraw.Draw(img)
+        if sel:
+            rounded(d, [x0 + 20, y0 + 20, x0 + 104, y0 + 42], r=11, fill=AMBER)
+            d.text((x0 + 62, y0 + 31), "ĐÃ CHỌN", font=get_font(12), fill=INK, anchor="mm")
+        nm = T(_plain(c["name"]), 26)
+        d.text((x0 + cw // 2, y0 + 130), nm, font=fit_font(d, nm, 18, cw - 24), fill=(255, 255, 255), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 154), T(f"{c['dur']} • rủi ro {c['risk']:.0%}"), font=get_font(13, False), fill=(170, 184, 206), anchor="mm")
+        d.text((x0 + cw // 2, y0 + 178), T(f"~{short(c['gold'])} Vàng/thú"), font=get_font(16), fill=AMBER, anchor="mm")
+        kt = T("Hệ hợp: " + c["kinds"], 40)
+        d.text((x0 + cw // 2, y0 + 200), kt, font=fit_font(d, kt, 12, cw - 24), fill=(150, 165, 188), anchor="mm")
+        chips = [("Thời tiết thuận", (70, 190, 110))] * (c["weather"] > 0) + [("Thời tiết bất lợi", (226, 84, 84))] * (c["weather"] < 0) + [("Điểm sự kiện", (176, 110, 255))] * c["event"]
+        for k, (txt, col) in enumerate(chips):
+            w = int(text_w(d, T(txt), get_font(12))) + 16
+            cx = x0 + cw // 2 + (0 if len(chips) == 1 else (-1 if k == 0 else 1) * (w // 2 + 4))
+            rounded(d, [cx - w // 2, y0 + 218, cx + w // 2, y0 + 238], r=10, fill=mix(BG_BOT, col, 0.45), outline=col, width=1)
+            d.text((cx, y0 + 228), T(txt), font=get_font(12), fill=(255, 255, 255), anchor="mm")
+    if party:
+        y = 96 + math.ceil(max(1, len(cards)) / cols) * ch
+        rounded(d, [18, y, W - 18, y + 58], r=14, fill=mix(BG_BOT, AMBER, 0.08), outline=mix(BG_BOT, AMBER, 0.4), width=2)
+        d.text((32, y + 29), T("Thú sẽ đi:"), font=get_font(14), fill=AMBER, anchor="lm")
+        for k, (code, (shiny, _, acc)) in enumerate(party[:12]):
+            img.alpha_composite(sprite_scaled(code, 44, shiny, acc), (130 + k * 50, y + 7))
+        d = ImageDraw.Draw(img)
+        if len(party) > 12:
+            d.text((130 + 12 * 50 + 4, y + 29), T(f"+{len(party) - 12}"), font=get_font(16), fill=(255, 255, 255), anchor="lm")
     return img.convert("RGB")
 
 
@@ -1699,7 +2101,7 @@ def hunt_frames(code, res, shiny=False, acc=None, scene="rung", weather=None):
             else:
                 for k in range(3):                                      # không rơi gì: bụi tan
                     d.ellipse([bx - 30 + k * 22 - t * 3, foot - 30 - t * 6, bx - 14 + k * 22 + t * 3, foot - 14 - t * 6], outline=(230, 230, 230))
-            _label(d, (x + 44, top - 16 - 4 * t), f"+{res['gold']:,}", 20, AMBER)
+            _label(d, (x + 44, top - 16 - 4 * t), f"+{short(res['gold'])}", 20, AMBER)
             if res["up"] and i >= 11:
                 rounded(d, [110, 8, 290, 40], r=14, fill=(40, 70, 130), outline=SHINY_GOLD, width=2)
                 _label(d, (200, 24), f"LÊN CẤP {res['up']}!", 18, (255, 244, 190))

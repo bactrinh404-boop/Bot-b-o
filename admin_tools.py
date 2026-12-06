@@ -44,7 +44,7 @@ SRC_FRESH = 600            # nhãn nguồn tiền do game gắn có hiệu lực
 CMD_FRESH = 1800           # không có nhãn → đoán theo lệnh gần nhất trong 30 phút
 
 # Các lệnh admin có sẵn trong main.py -> tự động ghi log khi admin dùng
-AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat", "maxpet", "skpet"}
+AUTO_LOG = {"thongbao", "congvang", "kiemtra", "xuatfile", "datlai", "log", "banlist", "lognguoichoi", "soimo", "logshop", "anbxh", "capnhat", "laypet", "skpet"}
 # Toàn bộ lệnh dành cho admin (để ẩn khỏi !tonghoplenh với người thường)
 ADMIN_COMMANDS = AUTO_LOG | {"ban", "unban", "mayman"}
 
@@ -97,7 +97,11 @@ DESCRIPTIONS = {
     "thanhtuu": "Thành tựu thú cưng: đạt mốc nhận vàng + phụ kiện",
     "skpet": "Admin: !skpet xem sự kiện • !skpet <mã> bật • !skpet tat tắt • !skpet auto theo lịch",
     "phukien": "Cửa hàng phụ kiện cho thú",
-    "maxpet": "Admin: nhận đủ mọi loài thú, tất cả ★ và cấp tối đa",
+    "laypet": "Admin: !laypet <tên/mã loài>[, loài khác] — nhận đúng con đó, ★ và cấp tối đa (đỡ phải xóa)",
+    "tui": "Túi chứa thú (chuồng đầy thì thú mới tự vào đây, có ảnh)",
+    "cattui": "Cất thú vào túi: !cattui <số #> [số #...]",
+    "laytui": "Đưa thú từ túi ra chuồng: !laytui <số #> [số #...]",
+    "kiempet": "Hướng dẫn kiếm thú xịn (có ảnh): trứng, mảnh, Giới Hạn, sự kiện",
     "thoitiet": "Thời tiết Thú Cưng: chỉ số, tác động lên vùng, dự báo 12 giờ (có ảnh)",
     "dokhocuop": "Xem các độ khó của Cướp Ngân Hàng",
 }

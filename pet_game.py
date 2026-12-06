@@ -18,6 +18,7 @@ import io
 import random
 import string
 import time
+import unicodedata
 
 import discord
 from discord.ext import commands
@@ -28,7 +29,9 @@ from game_images import HAS_PIL, to_file
 import pet_images as PI
 
 SP = PI.SPECIES
+short = PI.short
 BASE_SLOTS, EGG_SLOTS, MAX_LV = 5, 3, 50
+BAG_SLOTS = 50   # túi chứa thú: thú mới khi chuồng đầy tự vào đây; shortcut: cố định cho mọi người, muốn nâng cấp được thì thêm vào UPGRADES
 STAR_LV = 25   # mỗi ★ thêm cho thú +25 cấp tối đa (★1 = 50, ★5 = 150)
 SHINY_RATE, MAX_STAR, DROP_RATE = 0.02, 5, 0.015   # shiny 2%/lần nở • sao tối đa • tỉ lệ rơi phụ kiện/chuyến (chuyến ngắn ~6 lần nên chia 6)
 # Đợt 4: gear
@@ -186,7 +189,7 @@ def pstate(u):
                  ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0),
                  ("pet_shards", {}), ("pet_ltd", []), ("pet_quest", {}),
                  ("pet_team", []), ("pet_stage", 0), ("pet_arena", {}), ("pet_wins", 0), ("pet_tokens", {}),
-                 ("pet_boss", {}), ("pet_ach", []), ("pet_treasures", 0), ("pet_evt_claimed", [])):
+                 ("pet_boss", {}), ("pet_ach", []), ("pet_treasures", 0), ("pet_evt_claimed", []), ("pet_bag", [])):
         u.setdefault(k, v)
     now = time.time()
     for e in u["pet_eggs"]:
@@ -201,6 +204,37 @@ def slots(u):
     return BASE_SLOTS + 2 * u["pet_up"].get("chuong", 0)
 
 
+def no_room(u):
+    return len(u["pets"]) >= slots(u) and len(u["pet_bag"]) >= BAG_SLOTS
+
+
+def full_msg(u):
+    return f"🏠 Chuồng ({slots(u)} chỗ) và 🎒 túi ({BAG_SLOTS} chỗ) đều đầy — bán bớt thú hoặc nâng cấp chuồng."
+
+
+def store(u, pet, force=False):
+    """Cho thú vào chuồng, chuồng đầy thì vào túi → 'chuồng' | 'túi' | None (đầy cả hai). force=True: đầy cả hai vẫn nhét vào chuồng (thú Giới Hạn khỏi mất)."""
+    where = "chuồng" if len(u["pets"]) < slots(u) else "túi" if len(u["pet_bag"]) < BAG_SLOTS else "chuồng" if force else None
+    if where:
+        (u["pets"] if where == "chuồng" else u["pet_bag"]).append(pet)
+    return where
+
+
+def bag_tag(where):
+    return " 🎒 *(chuồng đầy nên vào túi)*" if where == "túi" else ""
+
+
+def flat(s):
+    """Bỏ dấu + chữ thường để gõ tên loài không dấu cũng khớp."""
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower().replace("đ", "d")) if unicodedata.category(c) != "Mn").strip()
+
+
+def find_species(q):
+    """Tên (không dấu cũng được) hoặc mã loài → list mã; khớp nguyên văn thì chỉ trả đúng 1, không thì mọi loài có tên chứa q."""
+    q = flat(q).replace("_", " ")
+    return [c for c, s in SP.items() if q in (c.replace("_", " "), flat(s["name"]))] or [c for c, s in SP.items() if q and q in flat(s["name"])]
+
+
 def find_pet(u, pid):
     return next((p for p in u["pets"] if p["id"] == pid), None)
 
@@ -211,7 +245,7 @@ def is_away(p):
 
 def sync_dex(u):
     """Ghi các loài đang có (kể cả đang rao bán) vào sổ Zoo."""
-    for sp in [p["sp"] for p in u["pets"]] + [L["pet"]["sp"] for L in u["pet_listings"]]:
+    for sp in [p["sp"] for p in u["pets"] + u.get("pet_bag", [])] + [L["pet"]["sp"] for L in u["pet_listings"]]:
         if sp not in u["pet_dex"]:
             u["pet_dex"].append(sp)
 
@@ -236,7 +270,8 @@ def hatch(u, egg_code, rng=random, ev=None):
             u["pet_msgs"].append(f"🎁 Trứng Bí Ẩn tặng kèm **{PI.ACCESSORIES[gift]['name']}**!")
         else:
             pet["lv"] = min(MAX_LV, pet["lv"] + 5)
-    u["pets"].append(pet)
+    if store(u, pet, force=True) == "túi":
+        u["pet_msgs"].append(f"🎒 **{SP[pet['sp']]['name']}** mới nở đã vào túi vì chuồng đầy (`!tui`).")
     u["pet_hatched"] += 1
     sync_dex(u)
     return pet
@@ -456,14 +491,14 @@ def merge_gear(u, acc_id):
     if have < MERGE_N:
         return f"❌ Cần **{MERGE_N}** món **{a['name']}** trong kho (bạn có {have}). Món đang mặc phải tháo ra trước."
     if u["money"] < fee:
-        return f"❌ Phí ghép **{fee:,} Vàng** (bạn có {u['money']:,})."
+        return f"❌ Phí ghép **{short(fee)} Vàng** (bạn có {short(u['money'])})."
     u["money"] -= fee
     u["pet_gear"][acc_id] -= MERGE_N
     if u["pet_gear"][acc_id] == 0:
         del u["pet_gear"][acc_id]
     _gear_add(u, acc_id + "_p")
     b = PI.ACCESSORIES[acc_id + "_p"]
-    return f"✅ Ghép {MERGE_N} **{a['name']}** → **{b['name']}** ({acc_desc(b)}). Phí -{fee:,} Vàng, còn {u['money']:,}."
+    return f"✅ Ghép {MERGE_N} **{a['name']}** → **{b['name']}** ({acc_desc(b)}). Phí -{short(fee)} Vàng, còn {short(u['money'])}."
 
 
 def star_plan(u, pid):
@@ -604,15 +639,15 @@ def summon(u, sp, rng=random):
     if have < need:
         return f"❌ **{SP[sp]['name']}** cần **{need}** mảnh (bạn có {have}).", None
     if u["money"] < fee:
-        return f"❌ Phí triệu hồi **{fee:,} Vàng** (bạn có {u['money']:,}).", None
-    if len(u["pets"]) >= slots(u):
-        return f"🏠 Chuồng đầy ({slots(u)} chỗ) — bán bớt thú hoặc nâng cấp chuồng.", None
+        return f"❌ Phí triệu hồi **{short(fee)} Vàng** (bạn có {short(u['money'])}).", None
+    if no_room(u):
+        return full_msg(u), None
     u["pet_shards"][sp] = have - need
     u["money"] -= fee
     pet = new_pet(u, sp, rng)
-    u["pets"].append(pet)
+    where = store(u, pet)
     sync_dex(u)
-    return f"🔮 Triệu hồi thành công **{pet_title(pet)}**! (-{need} mảnh, -{fee:,} Vàng)", pet
+    return f"🔮 Triệu hồi thành công **{pet_title(pet)}**! (-{need} mảnh, -{short(fee)} Vàng)" + bag_tag(where), pet
 
 
 def breed(u, a, b, rng=random):
@@ -627,7 +662,7 @@ def breed(u, a, b, rng=random):
         return "❌ Thú Shiny hoặc đang thám hiểm không lai được.", None
     fee, odds = BREED[r]
     if u["money"] < fee:
-        return f"❌ Phí lai tạo **{fee:,} Vàng** (bạn có {u['money']:,}).", None
+        return f"❌ Phí lai tạo **{short(fee)} Vàng** (bạn có {short(u['money'])}).", None
     w = list(odds.values())
     if pa["sp"] == pb["sp"]:
         w[0], w[1] = w[0] - BREED_SAME, w[1] + BREED_SAME
@@ -641,7 +676,7 @@ def breed(u, a, b, rng=random):
     pet = new_pet(u, sp, rng)
     u["pets"].append(pet)
     sync_dex(u)
-    return f"🧬 Lai tạo ra **{pet_title(pet)}**! (-{fee:,} Vàng, hai thú bố mẹ đã mất)", pet
+    return f"🧬 Lai tạo ra **{pet_title(pet)}**! (-{short(fee)} Vàng, hai thú bố mẹ đã mất)", pet
 
 
 HUNT_CD = 60   # giây giữa hai lần !santhu
@@ -801,14 +836,14 @@ def quest_add(u, kind, n=1):
             g = quest_gold(u, k, goal, weekly)
             q["paid"].append(qid)
             u["money"] += g
-            lines.append(f"📜 Xong nhiệm vụ {'tuần' if weekly else 'ngày'} **{QUEST_NAME[k]} {goal} lần** — +{g:,} Vàng")
+            lines.append(f"📜 Xong nhiệm vụ {'tuần' if weekly else 'ngày'} **{QUEST_NAME[k]} {goal} lần** — +{short(g)} Vàng")
     return lines
 
 
 def quest_text(u):
     q = quest_sync(u)
     return "\n".join(f"{'✅' if qid in q['paid'] else '⬜'} {'📅 Tuần' if weekly else '☀️ Ngày'}: {QUEST_NAME[k]} "
-                     f"{min(q['wp' if weekly else 'p'].get(k, 0), goal)}/{goal} — {quest_gold(u, k, goal, weekly):,} Vàng"
+                     f"{min(q['wp' if weekly else 'p'].get(k, 0), goal)}/{goal} — {short(quest_gold(u, k, goal, weekly))} Vàng"
                      for qid, k, goal, weekly in quests())
 
 
@@ -891,7 +926,8 @@ def synergy(pets):
 def fighter(pet, syn=0.0):
     s = combat_stats(pet)
     hp = s["hp"] * (1 + syn)
-    return {"name": SP[pet["sp"]]["name"], "hp": hp, "max": hp, "atk": s["atk"] * (1 + syn), "spd": s["spd"]}
+    return {"name": SP[pet["sp"]]["name"], "hp": hp, "max": hp, "atk": s["atk"] * (1 + syn), "spd": s["spd"],
+            "sp": pet["sp"], "lv": pet["lv"], "look": look_of(pet)}   # 3 khoá cuối chỉ để vẽ ảnh trận đấu
 
 
 def team_pets(u):
@@ -925,7 +961,7 @@ def simulate(a, b, rng=random, rounds=ROUNDS_MAX):
             t["hp"] -= hit
             dmg[k] += hit
             if len(log) < LOG_MAX:
-                log.append(f"{'🟦' if k == 'a' else '🟥'} {f['name']} → {t['name']} -{int(hit):,}{' 💥' if crit else ''}{' ☠️' if t['hp'] <= 0 else ''}")
+                log.append(f"{'🟦' if k == 'a' else '🟥'} {f['name']} → {t['name']} -{short(int(hit))}{' 💥' if crit else ''}{' ☠️' if t['hp'] <= 0 else ''}")
             else:
                 cut = True
         if not alive(a) or not alive(b):
@@ -1114,6 +1150,7 @@ def claim_achievements(u, rng=random):
 class PetCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.last_fight = {}   # uid → (đội mình, đội địch, kết quả) của trận vừa đánh, để vẽ ảnh; được lấy ra ngay sau trận
 
     def prof(self, uid):
         return pstate(self.bot.get_profile(uid))
@@ -1126,11 +1163,11 @@ class PetCog(commands.Cog):
         if len(u["pet_eggs"]) >= EGG_SLOTS:
             return f"❌ Lò ấp đầy ({EGG_SLOTS} trứng). Nở trứng xong rồi mua tiếp."
         if u["money"] < e["cost"]:
-            return f"❌ Cần **{e['cost']:,} Vàng** (bạn có {u['money']:,})."
+            return f"❌ Cần **{short(e['cost'])} Vàng** (bạn có {short(u['money'])})."
         u["money"] -= e["cost"]
         u["pet_eggs"].append({"t": code, "ready": time.time() + e["secs"]})
         self.bot.save_local()
-        return f"🥚 Đã đặt **{e['name']}** vào lò ấp — nở sau **{fmt_dur(e['secs'])}**. Còn {u['money']:,} Vàng."
+        return f"🥚 Đã đặt **{e['name']}** vào lò ấp — nở sau **{fmt_dur(e['secs'])}**. Còn {short(u['money'])} Vàng."
 
     def do_free_egg(self, uid):
         u = self.prof(uid)
@@ -1145,7 +1182,7 @@ class PetCog(commands.Cog):
         u["money"] += gold
         self.bot.money_src[int(uid)] = ("Thú Cưng · chuỗi ngày", time.time())
         self.bot.save_local()
-        return (f"🎁 Nhận **{PI.EGGS[egg]['name']} miễn phí** + **{gold:,} Vàng** — chuỗi 🔥 **{streak}** ngày! "
+        return (f"🎁 Nhận **{PI.EGGS[egg]['name']} miễn phí** + **{short(gold)} Vàng** — chuỗi 🔥 **{streak}** ngày! "
                 f"Nở sau {fmt_dur(PI.EGGS[egg]['secs'])}." + ("" if egg == "bac" else f" (Ngày {streak + 7 - streak % 7} được Trứng Bạc.)"))
 
     def do_hatch_ready(self, uid, eggs=None):
@@ -1154,8 +1191,8 @@ class PetCog(commands.Cog):
         for egg in list(u["pet_eggs"]):
             if egg["ready"] > now:
                 continue
-            if len(u["pets"]) >= slots(u):
-                err = f"🏠 Chuồng đầy ({slots(u)} chỗ) — bán bớt thú hoặc nâng cấp chuồng."
+            if no_room(u):
+                err = full_msg(u)
                 break
             u["pet_eggs"].remove(egg)
             born.append(hatch(u, egg["t"], ev=egg.get("ev")))
@@ -1175,7 +1212,7 @@ class PetCog(commands.Cog):
         if p["lv"] >= max_lv(p):
             return "✨ Thú đã đạt cấp tối đa!" + ("" if p.get("star", 1) >= MAX_STAR else f' Nâng ★ để mở thêm {STAR_LV} cấp.')
         if u["money"] < cost:
-            return f"❌ Cần **{cost:,} Vàng** (bạn có {u['money']:,})."
+            return f"❌ Cần **{short(cost)} Vàng** (bạn có {short(u['money'])})."
         u["money"] -= cost
         gain = feed_xp(p, xp)
         up = add_xp(p, gain)
@@ -1184,7 +1221,7 @@ class PetCog(commands.Cog):
         extra = f" 🆙 **Lên cấp {p['lv']}!**" if up else ""
         qn = quest_add(u, "feed")
         self.bot.save_local()
-        return f"{name} → **{nm}** +{gain} XP.{extra} (Cấp {p['lv']}, còn {u['money']:,} Vàng)" + "".join("\n" + x for x in qn)
+        return f"{name} → **{nm}** +{gain} XP.{extra} (Cấp {p['lv']}, còn {short(u['money'])} Vàng)" + "".join("\n" + x for x in qn)
 
     def do_dispatch(self, uid, pids, dest):
         u, up, now = self.prof(uid), self.prof(uid)["pet_up"], time.time()
@@ -1195,13 +1232,13 @@ class PetCog(commands.Cog):
             return f"❌ **{DESTS[dest][0]}** chỉ mở khi trời **{WEATHER[EVENT_DEST[dest]][0]}**."
         fee = ticket_fee(pets, dest)
         if u["money"] < fee:
-            return f"❌ Vé vào **{DESTS[dest][0]}** cho {len(pets)} thú là **{fee:,} Vàng** (bạn có {u['money']:,})."
+            return f"❌ Vé vào **{DESTS[dest][0]}** cho {len(pets)} thú là **{short(fee)} Vàng** (bạn có {short(u['money'])})."
         u["money"] -= fee
         secs = trip_seconds(dest, up, pets)
         for p in pets:
             p["away"] = {"d": dest, "end": now + secs, "w": weather_at(now)}   # "w" thiếu ở chuyến cũ → weather_mult coi như 1.0
         self.bot.save_local()
-        return f"🧭 **{len(pets)} thú** lên đường tới **{DESTS[dest][0]}** — về sau **{fmt_dur(secs)}**." + (f" Vé sự kiện: -{fee:,} Vàng." if fee else "")
+        return f"🧭 **{len(pets)} thú** lên đường tới **{DESTS[dest][0]}** — về sau **{fmt_dur(secs)}**." + (f" Vé sự kiện: -{short(fee)} Vàng." if fee else "")
 
     def do_collect(self, uid):
         """→ (rows, total, last, notes, shout). rows: (code, lv, vàng, kết_quả, look); notes: dòng thông báo thêm
@@ -1237,16 +1274,16 @@ class PetCog(commands.Cog):
             rows.append((p["sp"], p["lv"], gold, res, look_of(p)))
         for sp, is_ltd in found:   # thêm sau vòng lặp để không sửa list đang duyệt
             name = SP[sp]["name"]
-            # shortcut: thú Giới Hạn được vượt sức chứa chuồng (khỏi mất con hiếm vì chuồng đầy); cần giới hạn cứng thì chặn ở slots(u)
-            if is_ltd or len(u["pets"]) < slots(u):
+            # shortcut: thú Giới Hạn vẫn vào chuồng khi cả chuồng lẫn túi đầy (khỏi mất con hiếm); cần giới hạn cứng thì bỏ force
+            if is_ltd or not no_room(u):
                 pet = new_pet(u, sp)
-                u["pets"].append(pet)
+                where = store(u, pet, force=True)
                 sync_dex(u)
-                notes.append(f"{'✨' if is_ltd else '🐾'} Gặp **{pet_title(pet)}** hoang dã — đã vào chuồng!")
+                notes.append(f"{'✨' if is_ltd else '🐾'} Gặp **{pet_title(pet)}** hoang dã — đã vào {where}!")
                 if SP[sp]["r"] in ANNOUNCE:
                     shout.append(pet)
             else:
-                notes.append(f"🐾 Gặp **{name}** hoang dã nhưng chuồng đầy nên nó bỏ đi.")
+                notes.append(f"🐾 Gặp **{name}** hoang dã nhưng chuồng và túi đều đầy nên nó bỏ đi.")
         for sp, n in shards.items():
             add_shard(u, sp, n)
             notes.append(f"🔮 +{n} mảnh **{SP[sp]['name']}** ({u['pet_shards'][sp]}/{SHARD_NEED[SP[sp]['r']]})")
@@ -1273,11 +1310,11 @@ class PetCog(commands.Cog):
             return f"✨ **{name}** đã tối đa."
         cost = upgrade_cost(code, lv)
         if u["money"] < cost:
-            return f"❌ Cần **{cost:,} Vàng** (bạn có {u['money']:,})."
+            return f"❌ Cần **{short(cost)} Vàng** (bạn có {short(u['money'])})."
         u["money"] -= cost
         u["pet_up"][code] = lv + 1
         self.bot.save_local()
-        return f"🆙 **{name}** lên **cấp {lv + 1}/{mx}** ({desc} mỗi cấp). Còn {u['money']:,} Vàng."
+        return f"🆙 **{name}** lên **cấp {lv + 1}/{mx}** ({desc} mỗi cấp). Còn {short(u['money'])} Vàng."
 
     def sell_now_price(self, p):
         """Giá tiệm trả: cơ bản theo hạng, +3%/cấp, +25%/sao; 0 = không nhận (thú Giới Hạn)."""
@@ -1298,7 +1335,7 @@ class PetCog(commands.Cog):
         u["money"] += price
         self.bot.money_src[int(uid)] = (f"Thú Cưng · bán ngay {SP[p['sp']]['name']}", time.time())
         self.bot.save_local()
-        return f"💰 Đã bán ngay **{pet_title(p)}** Cấp {p['lv']} cho tiệm — nhận **{price:,} Vàng**. (Rao ở Chợ Thú thường được giá cao hơn.)"
+        return f"💰 Đã bán ngay **{pet_title(p)}** Cấp {p['lv']} cho tiệm — nhận **{short(price)} Vàng**. (Rao ở Chợ Thú thường được giá cao hơn.)"
 
     def do_list(self, uid, pid, price):
         u = self.prof(uid)
@@ -1308,7 +1345,7 @@ class PetCog(commands.Cog):
         if is_away(p):
             return "❌ Thú đang thám hiểm — chờ nó về đã."
         if not PRICE_MIN <= price <= PRICE_MAX:
-            return f"❌ Giá phải từ **{PRICE_MIN:,}** đến **{PRICE_MAX:,}** Vàng."
+            return f"❌ Giá phải từ **{short(PRICE_MIN)}** đến **{short(PRICE_MAX)}** Vàng."
         if len(u["pet_listings"]) >= MAX_LISTINGS:
             return f"❌ Tối đa {MAX_LISTINGS} thú đang rao bán."
         used = {L["lid"] for _, L in all_listings(self.bot.db)}
@@ -1318,22 +1355,22 @@ class PetCog(commands.Cog):
         u["pets"].remove(p)
         u["pet_listings"].append({"lid": lid, "pet": p, "price": price})
         self.bot.save_local()
-        return (f"🏪 Đã rao bán **{pet_title(p)}** Cấp {p['lv']} giá **{price:,}** "
-                f"(người bán nhận {int(price * (1 - MARKET_TAX)):,} sau thuế {MARKET_TAX:.0%}). Mã `{lid}`.")
+        return (f"🏪 Đã rao bán **{pet_title(p)}** Cấp {p['lv']} giá **{short(price)}** "
+                f"(người bán nhận {short(int(price * (1 - MARKET_TAX)))} sau thuế {MARKET_TAX:.0%}). Mã `{lid}`.")
 
     def do_unlist(self, uid, lid):
         u = self.prof(uid)
         L = next((x for x in u["pet_listings"] if x["lid"] == lid), None)
         if L is None:
             return "❌ Tin rao này không còn (có thể đã bán)."
-        if len(u["pets"]) >= slots(u):
-            return "🏠 Chuồng đầy, không có chỗ nhận thú về."
+        if no_room(u):
+            return full_msg(u)
         u["pet_listings"].remove(L)
         u["pet_seq"] += 1
         L["pet"]["id"] = u["pet_seq"]
-        u["pets"].append(L["pet"])
+        where = store(u, L["pet"])
         self.bot.save_local()
-        return f"↩️ Đã gỡ **{SP[L['pet']['sp']]['name']}** về chuồng."
+        return f"↩️ Đã gỡ **{SP[L['pet']['sp']]['name']}** về {where}."
 
     def do_buy(self, uid, lid):
         u = self.prof(uid)
@@ -1344,9 +1381,9 @@ class PetCog(commands.Cog):
         if sid == str(uid):
             return "❌ Không tự mua thú của mình."
         if u["money"] < L["price"]:
-            return f"❌ Cần **{L['price']:,} Vàng** (bạn có {u['money']:,})."
-        if len(u["pets"]) >= slots(u):
-            return f"🏠 Chuồng đầy ({slots(u)} chỗ)."
+            return f"❌ Cần **{short(L['price'])} Vàng** (bạn có {short(u['money'])})."
+        if no_room(u):
+            return full_msg(u)
         seller = self.prof(sid)
         net = int(L["price"] * (1 - MARKET_TAX))
         u["money"] -= L["price"]
@@ -1354,12 +1391,12 @@ class PetCog(commands.Cog):
         seller["pet_listings"].remove(L)
         u["pet_seq"] += 1
         L["pet"]["id"] = u["pet_seq"]
-        u["pets"].append(L["pet"])
+        where = store(u, L["pet"])
         nm = SP[L["pet"]["sp"]]["name"]
-        seller["pet_msgs"].append(f"💰 **{nm}** Cấp {L['pet']['lv']} đã bán — nhận **{net:,} Vàng** (sau thuế).")
+        seller["pet_msgs"].append(f"💰 **{nm}** Cấp {L['pet']['lv']} đã bán — nhận **{short(net)} Vàng** (sau thuế).")
         self.bot.money_src[int(sid)] = (f"Thú Cưng · bán {nm}", time.time())
         self.bot.save_local()
-        return f"🛒 Đã mua **{nm}** Cấp {L['pet']['lv']} giá **{L['price']:,}**. Còn {u['money']:,} Vàng."
+        return f"🛒 Đã mua **{nm}** Cấp {L['pet']['lv']} giá **{short(L['price'])}**. Còn {short(u['money'])} Vàng." + bag_tag(where)
 
     # ---------- hiển thị ----------
     def do_buy_acc(self, uid, acc_id):
@@ -1367,11 +1404,11 @@ class PetCog(commands.Cog):
         if a is None:
             return "❌ Không có phụ kiện này."
         if u["money"] < a["price"]:
-            return f"❌ Cần **{a['price']:,}** Vàng, bạn chỉ có {u['money']:,}."
+            return f"❌ Cần **{short(a['price'])}** Vàng, bạn chỉ có {short(u['money'])}."
         u["money"] -= a["price"]
         _gear_add(u, acc_id)
         self.bot.save_local()
-        return f"✅ Đã mua **{a['name']}** ({acc_tag(acc_id, a)}). Còn {u['money']:,} Vàng. Mặc ở nút **Trang bị** hoặc `!mac <số #> {acc_id}`."
+        return f"✅ Đã mua **{a['name']}** ({acc_tag(acc_id, a)}). Còn {short(u['money'])} Vàng. Mặc ở nút **Trang bị** hoặc `!mac <số #> {acc_id}`."
 
     def _saved(self, msg):
         if msg[0] in "✅⭐":
@@ -1441,13 +1478,13 @@ class PetCog(commands.Cog):
             shard = True
             notes.append(f"🔮 nhặt được 1 mảnh **{SP[sh]['name']}** ({u['pet_shards'][sh]}/{SHARD_NEED['R']})")
         if (wild := roll_wild(rng.choice(("rung", "sanho", "hang")), rng, pet_bonus(p)["wild"], HUNT_WILD_RATE)):
-            if len(u["pets"]) < slots(u):
+            if not no_room(u):
                 wp = new_pet(u, wild, rng)
-                u["pets"].append(wp)
+                where = store(u, wp)
                 sync_dex(u)
-                notes.append(f"🐾 Gặp **{pet_title(wp)}** hoang dã — đã vào chuồng!")
+                notes.append(f"🐾 Gặp **{pet_title(wp)}** hoang dã — đã vào {where}!")
             else:
-                notes.append(f"🐾 Gặp **{SP[wild]['name']}** hoang dã nhưng chuồng đầy nên nó bỏ đi.")
+                notes.append(f"🐾 Gặp **{SP[wild]['name']}** hoang dã nhưng chuồng và túi đều đầy nên nó bỏ đi.")
         up = 0
         if p["lv"] < max_lv(p):
             xp = feed_xp(p, base_xp)
@@ -1466,25 +1503,72 @@ class PetCog(commands.Cog):
             res = {"gold": r["gold"], "drop": r["drop"], "shard": shard, "up": p["lv"] if up else 0}
             info.update(sp=p["sp"], shiny=p.get("shiny", False), acc=p.get("acc"), scene=hunt_scene(p), res=res,
                         rare=res["drop"] in ("egg", "acc") or shard or bool(wild) or SP[p["sp"]]["r"] in LIMITED)
-        msg = f"🏹 **{SP[p['sp']]['name']}** đi săn: +{r['gold']:,} Vàng" + (f", +{xp} XP" if xp else "") + "."
+        msg = f"🏹 **{SP[p['sp']]['name']}** đi săn: +{short(r['gold'])} Vàng" + (f", +{xp} XP" if xp else "") + "."
         if up:
             msg += f" 🆙 **Lên cấp {p['lv']}!**"
         return msg + "".join("\n" + n for n in notes)
 
-    def do_max_all(self, uid):
-        """Admin: đủ mọi loài (mỗi loài ít nhất 1 con), mọi thú đều ★ tối đa + cấp tối đa."""
+    def do_give_pet(self, uid, names):
+        """Admin: nhận đúng những loài chọn (tên hoặc mã, cách nhau dấu phẩy), mỗi con ★ tối đa + cấp tối đa. Cũng vào túi khi chuồng đầy."""
+        u, got, bad = self.prof(uid), [], []
+        for q in filter(None, (x.strip() for x in names.split(","))):
+            hit = find_species(q)
+            if len(hit) != 1:
+                bad.append(f"`{q}` " + (f"(trùng: {', '.join(SP[c]['name'] for c in hit[:5])})" if hit else "(không có loài này)"))
+            elif no_room(u):
+                bad.append(f"`{q}` (chuồng và túi đều đầy)")
+            else:
+                pet = new_pet(u, hit[0])
+                pet["star"] = MAX_STAR
+                pet["lv"], pet["xp"] = max_lv(pet), 0
+                got.append(f"**{pet_title(pet)}** → {store(u, pet)}")
+        if got:
+            sync_dex(u)
+            self.bot.save_local()
+        return ("🛠️ Đã nhận: " + ", ".join(got) + f" (★{MAX_STAR} • Cấp {MAX_LV + STAR_LV * (MAX_STAR - 1)})." if got else "") + ("\n❌ Bỏ qua: " + ", ".join(bad) if bad else "")
+
+    def do_move(self, uid, ids, to_bag):
+        """Chuyển thú giữa chuồng ↔ túi (phụ kiện của thú cất vào túi về kho)."""
         u = self.prof(uid)
-        have = {p["sp"] for p in u["pets"]}
-        for sp in SP:
-            if sp not in have:
-                # shortcut: bỏ qua sức chứa chuồng và suất Giới Hạn của server; cần tôn trọng thì kiểm slots(u) / ltd_count trước
-                u["pets"].append(new_pet(u, sp))
-        for p in u["pets"]:
-            p["star"] = MAX_STAR
-            p["lv"], p["xp"] = max_lv(p), 0
-        sync_dex(u)
-        self.bot.save_local()
-        return f"🛠️ Đã có đủ **{len(SP)} loài**, tất cả {len(u['pets'])} thú ★{MAX_STAR} • Cấp {MAX_LV + STAR_LV * (MAX_STAR - 1)}."
+        src, dst, cap = (u["pets"], u["pet_bag"], BAG_SLOTS) if to_bag else (u["pet_bag"], u["pets"], slots(u))
+        moved, bad = [], []
+        for pid in dict.fromkeys(ids):
+            p = next((x for x in src if x["id"] == pid), None)
+            if p is None:
+                bad.append(f"#{pid} không " + ("ở trong chuồng" if to_bag else "ở trong túi"))
+            elif to_bag and is_away(p):
+                bad.append(f"#{pid} đang thám hiểm")
+            elif len(dst) >= cap:
+                bad.append(f"#{pid} — " + ("túi" if to_bag else "chuồng") + " đã đầy")
+                break
+            else:
+                if to_bag:
+                    strip_acc(u, p)
+                src.remove(p)
+                dst.append(p)
+                moved.append(f"#{pid} {SP[p['sp']]['name']}")
+        if moved:
+            self.bot.save_local()
+        return ((f"{'🎒 Đã cất vào túi' if to_bag else '🏠 Đã đưa ra chuồng'}: " + ", ".join(moved)) if moved else "") + ("\n❌ " + "; ".join(bad) if bad else "")
+
+    async def bag_view(self, user):
+        """→ (embed, file|None) màn túi chứa thú."""
+        u = self.prof(user.id)
+        pets = [(p["sp"], p["lv"], 1.0 if p["lv"] >= max_lv(p) else p["xp"] / xp_need(p["lv"]), "Trong túi", False, p["id"], look_of(p)) for p in u["pet_bag"]]
+        e = discord.Embed(title="🎒 TÚI CHỨA THÚ", color=0xffc45a, description=(
+            f"🎒 **{len(pets)}/{BAG_SLOTS}** thú • 🏠 chuồng {len(u['pets'])}/{slots(u)}\n"
+            "Chuồng đầy thì thú mới (nở trứng, thú hoang, triệu hồi, mua chợ) **tự vào túi**.\n"
+            "`!cattui <số #> [số #...]` cất thú vào túi • `!laytui <số #> [số #...]` đưa ra chuồng\n"
+            "_Thú trong túi không đi thám hiểm / săn / đấu và không bán được — đưa ra chuồng trước._"))
+        if HAS_PIL:
+            try:
+                img = await asyncio.to_thread(PI.pet_roster, pets, None, BAG_SLOTS, u["money"], "Túi chứa thú")
+                e.set_image(url="attachment://tui.png")
+                return e, to_file(img, "tui.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ túi thú: {ex}")
+        e.add_field(name="Trong túi", value="\n".join(f"`#{p[5]}` {SP[p[0]]['name']} Cấp {p[1]}" for p in pets)[:1000] or "Túi trống.", inline=False)
+        return e, None
 
     # ---------- Đợt 3: chiến đấu ----------
     def do_set_team(self, uid, ids):
@@ -1498,12 +1582,21 @@ class PetCog(commands.Cog):
         pets = team_pets(u)
         return "✅ Đội hình: " + ", ".join(f"**{pet_title(p)}**" for p in pets) + f"\n{syn_text(pets)}"
 
-    def _fight(self, u, enemies, rng, rounds=ROUNDS_MAX):
+    def _fight(self, uid, u, enemies, rng, rounds=ROUNDS_MAX):
         """→ (kết quả | None, lỗi). Thiếu đội thì không đánh."""
         fs = team_fighters(u)
         if not fs:
             return None, "❌ Chưa có đội hình — chọn 1–3 thú ở menu hoặc `!doihinh <số #> <số #> <số #>`."
-        return simulate(fs, enemies, rng, rounds), ""
+        res = simulate(fs, enemies, rng, rounds)
+        self.last_fight[int(uid)] = (fs, enemies, res)   # simulate sửa hp tại chỗ nên fs/enemies đã là máu cuối trận
+        return res, ""
+
+    def run_fight(self, uid, label, fn, *a):
+        """Gọi một do_* có đánh nhau → (chữ, (đội mình, đội địch, kết quả, nhãn) | None nếu không đánh được)."""
+        self.last_fight.pop(int(uid), None)
+        note = fn(uid, *a)
+        f = self.last_fight.pop(int(uid), None)
+        return note, f and (*f, label)
 
     def _team_xp(self, u, xp):
         pets = team_pets(u)
@@ -1516,7 +1609,7 @@ class PetCog(commands.Cog):
             return f"🏆 Bạn đã vượt hết **{STAGE_MAX} ải**!"
         if a["stage"] >= STAGE_DAILY:
             return f"⏳ Hết **{STAGE_DAILY} lượt ải** hôm nay — mai quay lại nhé!"
-        res, err = self._fight(u, stage_enemies(n), rng)
+        res, err = self._fight(uid, u, stage_enemies(n), rng)
         if err:
             return err
         a["stage"] += 1
@@ -1526,7 +1619,7 @@ class PetCog(commands.Cog):
             u["pet_stage"], u["money"] = n, u["money"] + gold
             ups = self._team_xp(u, XP_STAGE + 2 * n)
             self.bot.money_src[int(uid)] = ("Thú Cưng · đánh ải", time.time())
-            out += f"\n💰 +{gold:,} Vàng • XP cho đội" + (f" • 🆙 {ups} lần lên cấp" if ups else "")
+            out += f"\n💰 +{short(gold)} Vàng • XP cho đội" + (f" • 🆙 {ups} lần lên cấp" if ups else "")
         self.bot.save_local()
         return out + f"\n_(lượt ải hôm nay {a['stage']}/{STAGE_DAILY})_"
 
@@ -1536,7 +1629,7 @@ class PetCog(commands.Cog):
         if a["boss"]:
             return "⏳ Hôm nay bạn đã đánh Boss ngày rồi — mai có boss mới!"
         boss = daily_boss(today())
-        res, err = self._fight(u, [boss], rng)
+        res, err = self._fight(uid, u, [boss], rng)
         if err:
             return err
         a["boss"] = 1
@@ -1546,7 +1639,7 @@ class PetCog(commands.Cog):
         self.bot.money_src[int(uid)] = ("Thú Cưng · boss ngày", time.time())
         self.bot.save_local()
         return (f"👹 **Boss ngày {boss['name'][2:]}** — {battle_text(res)}\nĐã hạ **{lost:.0%}** máu boss" + (" — **HẠ GỤC!** 🎉" if killed else "")
-                + f"\n💰 +{gold:,} Vàng")
+                + f"\n💰 +{short(gold)} Vàng")
 
     def do_duel(self, uid, target, rng=random):
         """Giao hữu với đội của người khác (họ không cần có mặt). Không cược vàng; chỉ thắng mới tính thưởng, tối đa PVP_DAILY trận/ngày."""
@@ -1555,7 +1648,7 @@ class PetCog(commands.Cog):
         if str(target.id) not in self.bot.db:
             return "❌ Người này chưa chơi bot."
         u, t = self.prof(uid), self.prof(target.id)
-        res, err = self._fight(u, team_fighters(t), rng) if team_pets(t) else (None, f"❌ **{target.display_name}** chưa lập đội hình.")
+        res, err = self._fight(uid, u, team_fighters(t), rng) if team_pets(t) else (None, f"❌ **{target.display_name}** chưa lập đội hình.")
         if err:
             return err
         a, out = arena(u), f"⚔️ **Thách đấu {target.display_name}** — {battle_text(res)}"
@@ -1607,7 +1700,7 @@ class PetCog(commands.Cog):
                 _gear_add(u, g)
             for _ in range(egg):
                 u["pet_eggs"].append({"t": "su_kien", "ev": ev["code"], "ready": time.time() + PI.EGGS["su_kien"]["secs"]})
-            lines.append(f"🎁 Mốc **{need} Token**: +{gold:,} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear) + (f", {egg} Trứng Sự Kiện" if egg else ""))
+            lines.append(f"🎁 Mốc **{need} Token**: +{short(gold)} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear) + (f", {egg} Trứng Sự Kiện" if egg else ""))
         if not lines:
             nxt = next((k for k in EVENT_MILESTONES if earned < k), None)
             return "Chưa có mốc mới để nhận." + (f" Mốc kế: **{nxt} Token** (bạn đã kiếm {earned})." if nxt else "")
@@ -1624,7 +1717,7 @@ class PetCog(commands.Cog):
             return "🎉 Boss đã bị cả server hạ gục — mở rương nhé!"
         if b["n"] >= BOSS_TURNS:
             return f"⏳ Hôm nay bạn đã dùng hết **{BOSS_TURNS} lượt** đánh Boss."
-        res, err = self._fight(u, [event_boss(ev["code"], 1e15)], rng, BOSS_ROUNDS)   # máu ảo: chỉ đếm sát thương gây ra
+        res, err = self._fight(uid, u, [event_boss(ev["code"], 1e15)], rng, BOSS_ROUNDS)   # máu ảo: chỉ đếm sát thương gây ra
         if err:
             return err
         dmg = min(int(res["dmg_a"]), BOSS_HIT_CAP * mx // BOSS_SERVER_HITS)
@@ -1633,7 +1726,7 @@ class PetCog(commands.Cog):
         self.bot.save_local()
         total = boss_total(self.bot.db, ev["season"])
         return (f"👹 **{event_boss(ev['code'], 1)['name'][2:]}** — {BOSS_ROUNDS} vòng\n" + "\n".join(res["log"])
-                + f"\n💥 Bạn gây **{dmg:,}** sát thương (tối đa {BOSS_HIT_CAP * mx // BOSS_SERVER_HITS:,}/lượt) • cả server {min(total, mx):,}/{mx:,}" + (" — **BOSS ĐÃ GỤC!** 🎉" if total >= mx else ""))
+                + f"\n💥 Bạn gây **{short(dmg)}** sát thương (tối đa {short(BOSS_HIT_CAP * mx // BOSS_SERVER_HITS)}/lượt) • cả server {short(min(total, mx))}/{short(mx)}" + (" — **BOSS ĐÃ GỤC!** 🎉" if total >= mx else ""))
 
     def do_boss_chest(self, uid, rng=random):
         u, ev = self.prof(uid), self.ev()
@@ -1651,7 +1744,7 @@ class PetCog(commands.Cog):
         b["claimed"] = True
         gold = best_gold(u["pets"]) * BOSS_CHEST_GOLD
         u["money"] += gold
-        out = f"🧰 Rương Boss: **+{gold:,} Vàng**"
+        out = f"🧰 Rương Boss: **+{short(gold)} Vàng**"
         if rng.random() < BOSS_CHEST_ACC:
             g = PI.random_acc(rng)
             _gear_add(u, g)
@@ -1669,7 +1762,7 @@ class PetCog(commands.Cog):
         if names:
             self.bot.money_src[int(uid)] = ("Thú Cưng · thành tựu", time.time())
             self.bot.save_local()
-        return (f"🏅 Hoàn thành {len(names)} thành tựu: " + ", ".join(names) + f"\n+{gold:,} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear)) if names else ""
+        return (f"🏅 Hoàn thành {len(names)} thành tựu: " + ", ".join(names) + f"\n+{short(gold)} Vàng" + "".join(f", **{PI.ACCESSORIES[g]['name']}**" for g in gear)) if names else ""
 
     async def weather_view(self):
         """→ (embed, file|None): thời tiết chi tiết có ảnh + dự báo 12 giờ."""
@@ -1699,7 +1792,7 @@ class PetCog(commands.Cog):
         if not got:
             return "Chưa đủ bộ để nhận thưởng — sưu tầm thêm loài (xem `!bosuutap`)."
         self.bot.save_local()
-        return f"🏆 Hoàn thành bộ sưu tập! Nhận **+{got:,} Vàng**."
+        return f"🏆 Hoàn thành bộ sưu tập! Nhận **+{short(got)} Vàng**."
 
     async def main_view(self, user):
         """→ (embed, file|None) cho màn hình chuồng chính."""
@@ -1713,7 +1806,7 @@ class PetCog(commands.Cog):
         e = discord.Embed(title="🐾 NUÔI THÚ CƯNG & THÁM HIỂM", color=0xffc45a)
         ups = " • ".join(f"{UPGRADES[c][0].split(' ', 1)[0]} {u['pet_up'].get(c, 0)}" for c in UPGRADES)
         free = streak_text(u)
-        e.description = (f"💰 **{u['money']:,} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
+        e.description = (f"💰 **{short(u['money'])} Vàng** • 🏠 {len(u['pets'])}/{slots(u)} thú • 🎒 {len(u['pet_bag'])}/{BAG_SLOTS} túi • 🥚 {len(u['pet_eggs'])}/{EGG_SLOTS} trứng\n"
                          f"{free}\nNâng cấp: {ups}\n{weather_line()}\n"
                          f"📜 Nhiệm vụ hôm nay/tuần: {len(quest_sync(u)['paid'])}/{len(quests())} xong • `!nhiemvu`" + (f"\n{t}" if (t := tip_line()) else ""))
         if (ev := active_event(self.bot.db, self.bot.admin_ids)):
@@ -1724,7 +1817,7 @@ class PetCog(commands.Cog):
             self.bot.save_local()
         if u["pet_listings"]:
             e.add_field(name="Đang rao bán", value="\n".join(
-                f"`{L['lid']}` {SP[L['pet']['sp']]['name']} Cấp {L['pet']['lv']} — {L['price']:,}" for L in u["pet_listings"]), inline=False)
+                f"`{L['lid']}` {SP[L['pet']['sp']]['name']} Cấp {L['pet']['lv']} — {short(L['price'])}" for L in u["pet_listings"]), inline=False)
         e.set_footer(text=f"{user.display_name} • bảng tự đóng sau 5 phút không bấm")
         if HAS_PIL:
             try:
@@ -1753,7 +1846,8 @@ class PetCog(commands.Cog):
     @commands.command(name="chothu", aliases=["petmarket", "chopet"])
     async def chothu(self, ctx):
         view = MarketView(self, ctx.author)
-        await ctx.send(embed=view.embed(), view=view)
+        e, f = await view.render()
+        await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
 
     @commands.command(name="banthu", aliases=["sellpet"])
     async def banthu(self, ctx, pid: int = None, price: str = None):
@@ -1769,7 +1863,7 @@ class PetCog(commands.Cog):
             return await ctx.send("Cách dùng: `!banngay <số #>` — bán thẳng thú cho tiệm, nhận vàng ngay (không thuế, giá thấp hơn chợ).")
         if (ok or "").lower() != "ok":   # bán là không hoàn lại → xem giá trước, gõ thêm `ok` để chốt
             price = self.sell_now_price(p)
-            return await ctx.send(f"Tiệm trả **{price:,} Vàng** cho **{pet_title(p)}** Cấp {p['lv']}. Chốt bán: `!banngay {pid} ok`"
+            return await ctx.send(f"Tiệm trả **{short(price)} Vàng** cho **{pet_title(p)}** Cấp {p['lv']}. Chốt bán: `!banngay {pid} ok`"
                                   if price else "❌ Thú **Giới Hạn** quý hiếm, tiệm không mua — hãy rao ở Chợ Thú.")
         await ctx.send(self.do_sell_now(ctx.author.id, pid))
 
@@ -1819,7 +1913,7 @@ class PetCog(commands.Cog):
     async def ghep(self, ctx, acc_id: str = None):
         if acc_id is None:
             u = self.prof(ctx.author.id)
-            ok = [f"`{c}` {a['name']} ×{u['pet_gear'][c]} (phí {int(a['price'] * MERGE_FEE):,})"
+            ok = [f"`{c}` {a['name']} ×{u['pet_gear'][c]} (phí {short(int(a['price'] * MERGE_FEE))})"
                   for c, a in PI.SHOP_ACC.items() if u["pet_gear"].get(c, 0) >= MERGE_N]
             return await ctx.send(f"Cách dùng: `!ghep <mã phụ kiện>` — ghép {MERGE_N} món trùng thành bản ✦ mạnh hơn {round((PI.PREMIUM_MULT - 1) * 100)}%.\n"
                                   + ("Đang ghép được: " + " • ".join(ok) if ok else "Chưa có món nào đủ số lượng."))
@@ -1847,10 +1941,24 @@ class PetCog(commands.Cog):
                 print(f"⚠️ Lỗi dựng hoạt ảnh săn: {ex}")
         await ctx.send(msg, **kw)
 
-    @commands.command(name="maxpet", aliases=["fullpet"])
+    @commands.command(name="laypet", aliases=["givepet"])
     @commands.check(lambda ctx: ctx.author.id in ctx.bot.admin_ids)   # cùng điều kiện với admin_only() bên admin_tools
-    async def maxpet(self, ctx):
-        await ctx.send(self.do_max_all(ctx.author.id))
+    async def laypet(self, ctx, *, names: str = ""):
+        await ctx.send(self.do_give_pet(ctx.author.id, names) if names.strip() else
+                       "Dùng: `!laypet <tên hoặc mã loài>[, loài khác]` — vd `!laypet rồng băng thần, kỳ lân vũ trụ` (xem tên ở `!bosuutap`).")
+
+    @commands.command(name="tui", aliases=["bag", "tuithu"])
+    async def tui(self, ctx):
+        e, f = await self.bag_view(ctx.author)
+        await ctx.send(embed=e, **({"file": f} if f else {}))
+
+    @commands.command(name="cattui", aliases=["catthu"])
+    async def cattui(self, ctx, *ids: int):
+        await ctx.send(self.do_move(ctx.author.id, ids, True) if ids else "Dùng: `!cattui <số #> [số #...]` — số # xem ở màn chuồng `!thucung`.")
+
+    @commands.command(name="laytui", aliases=["lamthu"])
+    async def laytui(self, ctx, *ids: int):
+        await ctx.send(self.do_move(ctx.author.id, ids, False) if ids else "Dùng: `!laytui <số #> [số #...]` — số # xem ở `!tui`.")
 
     @commands.command(name="thoitiet")
     async def thoitiet(self, ctx):
@@ -1868,10 +1976,10 @@ class PetCog(commands.Cog):
         u = self.prof(ctx.author.id)
         lines = []
         for r, (have, total) in zoo_progress(u).items():
-            tag = (" ✅ đã nhận thưởng" if r in u["pet_zoo_claimed"] else f" • thưởng {ZOO_REWARDS[r]:,} Vàng") if r in ZOO_REWARDS else ""
+            tag = (" ✅ đã nhận thưởng" if r in u["pet_zoo_claimed"] else f" • thưởng {short(ZOO_REWARDS[r])} Vàng") if r in ZOO_REWARDS else ""
             lines.append(f"**{PI.RARITY[r][0]}**: {have}/{total}{tag}")
         nxt = next(((k, g) for k, g in ZOO_MILESTONES.items() if f"n{k}" not in u["pet_zoo_claimed"]), None)
-        lines.append(f"**Mốc số loài** (không tính Giới Hạn): {dex_count(u)}" + (f" • mốc kế **{nxt[0]}** loài → +{nxt[1]:,} Vàng" if nxt else " ✅ đã nhận hết mốc"))
+        lines.append(f"**Mốc số loài** (không tính Giới Hạn): {dex_count(u)}" + (f" • mốc kế **{nxt[0]}** loài → +{short(nxt[1])} Vàng" if nxt else " ✅ đã nhận hết mốc"))
         e = discord.Embed(title="📖 BỘ SƯU TẬP THÚ CƯNG", color=0xffc45a,
                           description=(reward + "\n\n" if reward.startswith("🏆") else "") + "\n".join(lines))
         kw, view = {}, ZooView(self, ctx.author, set(u["pet_dex"]))
@@ -1894,7 +2002,8 @@ class PetCog(commands.Cog):
     @commands.cooldown(1, 3, commands.BucketType.user)
     async def daupet(self, ctx):
         view = ArenaView(self, ctx.author)
-        view.message = await ctx.send(embed=view.embed(), view=view)
+        e, f = await view.render()
+        view.message = await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
 
     @commands.command(name="doihinh", aliases=["team"])
     async def doihinh(self, ctx, *ids: int):
@@ -1907,12 +2016,14 @@ class PetCog(commands.Cog):
     async def thachdau(self, ctx, member: discord.Member = None):
         if member is None:
             return await ctx.send("Cách dùng: `!thachdau @người` — đánh giao hữu với đội của họ (không cược vàng).")
-        await ctx.send(self.do_duel(ctx.author.id, member))
+        note, fight = self.run_fight(ctx.author.id, f"Thách đấu {member.display_name}"[:30], self.do_duel, member)
+        f = await fight_file(fight)
+        await ctx.send(note, **({"file": f} if f else {}))
 
     @commands.command(name="thanhtuu", aliases=["thanhtich", "ach"])
     async def thanhtuu(self, ctx):
-        got = self.do_claim_ach(ctx.author.id)
-        await ctx.send(embed=ach_embed(self.prof(ctx.author.id), got))
+        e, f = await ach_render(self.prof(ctx.author.id), self.do_claim_ach(ctx.author.id))
+        await ctx.send(embed=e, **({"file": f} if f else {}))
 
     @commands.command(name="skpet")
     @commands.check(lambda ctx: ctx.author.id in ctx.bot.admin_ids)   # cùng điều kiện với admin_only() bên admin_tools
@@ -1937,6 +2048,12 @@ class PetCog(commands.Cog):
     @commands.command(name="kiemdo", aliases=["dohay", "huongdando", "gearguide"])
     async def kiemdo(self, ctx):
         view = GuideView(self, ctx.author)
+        e, f = await view.render()
+        view.message = await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
+
+    @commands.command(name="kiempet", aliases=["petxin", "huongdanpet"])
+    async def kiempet(self, ctx):
+        view = GuideView(self, ctx.author, pet_guide_pages(), PI.pet_guide_image)
         e, f = await view.render()
         view.message = await ctx.send(embed=e, view=view, **({"file": f} if f else {}))
 
@@ -2006,23 +2123,54 @@ class OwnedView(View):
                 pass
 
 
+class ImageView(OwnedView):
+    """View có ảnh. Lớp con khai báo IMG (tên file), image() (đồng bộ → ảnh PIL) và embed(img=False) — img=True bỏ phần chữ mà ảnh đã thay."""
+    IMG = "anh.png"
+
+    async def render(self):
+        """→ (embed, file | None); không Pillow hoặc lỗi vẽ thì embed chữ."""
+        if HAS_PIL:
+            try:
+                f = to_file(await asyncio.to_thread(self.image), self.IMG)
+                e = self.embed(img=True)
+                e.set_image(url=f"attachment://{self.IMG}")
+                return e, f
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ {self.IMG}: {ex}")
+        return self.embed(), None
+
+    async def refresh(self, interaction, note=None):
+        if note is not None:
+            self.note = note
+        if hasattr(self, "build"):
+            self.build()
+        await interaction.response.defer()
+        e, f = await self.render()
+        await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+
+
+async def open_view(interaction, v):
+    """Mở view có ảnh thành tin ẩn (defer trước vì vẽ ảnh có thể quá 3 giây của Discord)."""
+    await interaction.response.defer(ephemeral=True)
+    e, f = await v.render()
+    await interaction.followup.send(embed=e, view=v, ephemeral=True, **({"file": f} if f else {}))
+
+
 class PetHub(OwnedView):
     @discord.ui.button(label="Trứng", style=discord.ButtonStyle.success, emoji="🥚", row=0)
     async def b_egg(self, interaction, button):
-        v = EggView(self.cog, self.user)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        await open_view(interaction, EggView(self.cog, self.user))
 
     @discord.ui.button(label="Cho ăn", style=discord.ButtonStyle.primary, emoji="🍖", row=0)
     async def b_feed(self, interaction, button):
         v = FeedView(self.cog, self.user)
         if not v.has_pets:
             return await interaction.response.send_message("Bạn chưa có thú nào cần cho ăn.", ephemeral=True)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        await open_view(interaction, v)
 
     @discord.ui.button(label="Thám hiểm", style=discord.ButtonStyle.primary, emoji="🧭", row=0)
     async def b_explore(self, interaction, button):
-        v = ExploreView(self.cog, self.user)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        await open_view(interaction, ExploreView(self.cog, self.user))
 
     @discord.ui.button(label="Nâng cấp", style=discord.ButtonStyle.secondary, emoji="🛒", row=1)
     async def b_up(self, interaction, button):
@@ -2031,8 +2179,7 @@ class PetHub(OwnedView):
 
     @discord.ui.button(label="Chợ thú", style=discord.ButtonStyle.secondary, emoji="🏪", row=1)
     async def b_market(self, interaction, button):
-        v = MarketView(self.cog, self.user)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        await open_view(interaction, MarketView(self.cog, self.user))
 
     @discord.ui.button(label="Trang bị", style=discord.ButtonStyle.secondary, emoji="👑", row=1)
     async def b_gear(self, interaction, button):
@@ -2070,8 +2217,7 @@ class PetHub(OwnedView):
 
     @discord.ui.button(label="Đấu Pet", style=discord.ButtonStyle.danger, emoji="⚔️", row=2)
     async def b_arena(self, interaction, button):
-        v = ArenaView(self.cog, self.user)
-        await interaction.response.send_message(embed=v.embed(), view=v, ephemeral=True)
+        await open_view(interaction, ArenaView(self.cog, self.user))
 
     @discord.ui.button(label="Sự Kiện", style=discord.ButtonStyle.success, emoji="🎪", row=3)
     async def b_event(self, interaction, button):
@@ -2082,7 +2228,9 @@ class PetHub(OwnedView):
 
     @discord.ui.button(label="Thành tựu", style=discord.ButtonStyle.secondary, emoji="🏅", row=3)
     async def b_ach(self, interaction, button):
-        await interaction.response.send_message(embed=ach_embed(self.cog.prof(self.user.id), self.cog.do_claim_ach(self.user.id)), ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        e, f = await ach_render(self.cog.prof(self.user.id), self.cog.do_claim_ach(self.user.id))
+        await interaction.followup.send(embed=e, ephemeral=True, **({"file": f} if f else {}))
 
     @discord.ui.button(label="Làm mới", style=discord.ButtonStyle.secondary, emoji="🔄", row=1)
     async def b_refresh(self, interaction, button):
@@ -2091,24 +2239,29 @@ class PetHub(OwnedView):
         await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
 
 
-class EggView(OwnedView):
+class EggView(ImageView):
+    IMG = "trung.png"
+
     def __init__(self, cog, user):
         super().__init__(cog, user)
         sel = Select(placeholder="Mua trứng để ấp...", options=[
-            discord.SelectOption(label=f"{e['name']} • {e['cost']:,} Vàng", value=c, description=f"Ấp {fmt_dur(e['secs'])}")
+            discord.SelectOption(label=f"{e['name']} • {short(e['cost'])} Vàng", value=c, description=f"Ấp {fmt_dur(e['secs'])}")
             for c, e in PI.EGGS.items() if not e.get("ev")])
         sel.callback = self.buy
         self.add_item(sel)
         self.add_item(self.times_button(2))
 
-    def embed(self):
+    def image(self):
+        return PI.egg_shop_image([(c, fmt_dur(e["secs"])) for c, e in PI.EGGS.items() if not e.get("ev")], self.cog.prof(self.user.id)["money"])
+
+    def embed(self, img=False):
         lines = []
         for c, e in PI.EGGS.items():
             if e.get("ev"):
                 continue
             odds = " • ".join(f"{PI.RARITY[r][0]} {w}%" for r, w in e["odds"].items())
-            lines.append(f"**{e['name']}** — {e['cost']:,} Vàng, ấp {fmt_dur(e['secs'])}\n└ {odds}")
-        return discord.Embed(title="🥚 CỬA HÀNG TRỨNG", color=0x7fd1ae, description=self.head() + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n\n" + "\n\n".join(lines))
+            lines.append(f"**{e['name']}** — {short(e['cost'])} Vàng, ấp {fmt_dur(e['secs'])}\n└ {odds}")
+        return discord.Embed(title="🥚 CỬA HÀNG TRỨNG", color=0x7fd1ae, description=self.head() + f"💰 Bạn có **{short(self.cog.prof(self.user.id)['money'])}** Vàng" + ("" if img else "\n\n" + "\n\n".join(lines)))
 
     async def buy(self, interaction):
         code = interaction.data["values"][0]
@@ -2147,7 +2300,9 @@ class EggView(OwnedView):
             await interaction.followup.send(err, ephemeral=True)
 
 
-class FeedView(OwnedView):
+class FeedView(ImageView):
+    IMG = "choan.png"
+
     def __init__(self, cog, user):
         super().__init__(cog, user)
         self.pid = None
@@ -2168,19 +2323,26 @@ class FeedView(OwnedView):
         sel.callback = self.pick
         self.add_item(sel)
         for i, (code, (name, cost, xp)) in enumerate(FOODS.items()):
-            b = Button(label=f"{name} {cost:,} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1 + i // 5)
+            b = Button(label=f"{name} {short(cost)} (+{xp} XP)"[:80], style=discord.ButtonStyle.primary, row=1 + i // 5)
             b.callback = self.make_feed(code)
             self.add_item(b)
         self.add_item(self.times_button(3))
 
-    def embed(self):
+    def image(self):
+        u = self.cog.prof(self.user.id)
+        p = find_pet(u, self.pid)
+        pet = p and {"code": p["sp"], "name": SP[p["sp"]]["name"], "lv": p["lv"], "look": look_of(p), "xp": p.get("xp", 0),
+                     "need": xp_need(p["lv"]) if p["lv"] < max_lv(p) else 0, "title": PI.lv_title(p["lv"])}
+        return PI.feed_image(pet, [(c, n, cost, xp) for c, (n, cost, xp) in FOODS.items()], u["money"])
+
+    def embed(self, img=False):
         p = find_pet(self.cog.prof(self.user.id), self.pid)
         pick = "" if p is None or p["lv"] >= max_lv(p) else (
-            f"Đang chọn **#{p['id']} {SP[p['sp']]['name']}** Cấp {p['lv']} — còn {xp_need(p['lv']) - p['xp']:,} XP để lên cấp {p['lv'] + 1}\n")
+            f"Đang chọn **#{p['id']} {SP[p['sp']]['name']}** Cấp {p['lv']} — còn {short(xp_need(p['lv']) - p['xp'])} XP để lên cấp {p['lv'] + 1}\n")
         return discord.Embed(title="🍖 CHO ĂN", color=0xe98a4f, description=(
-            self.head() + pick + f"💰 Bạn có **{self.cog.prof(self.user.id)['money']:,}** Vàng\n"
+            self.head() + pick + f"💰 Bạn có **{short(self.cog.prof(self.user.id)['money'])}** Vàng\n"
             f"Chọn thú rồi bấm món ăn (🔁 để cho ăn nhiều lần một cú bấm). Cấp tối đa **{MAX_LV}** (+{STAR_LV} mỗi ★ của thú).\n"
-            + "\n".join(f"{n} — {c:,} Vàng → +{x} XP" for n, c, x in FOODS.values())))
+            + ("" if img else "\n".join(f"{n} — {short(c)} Vàng → +{x} XP" for n, c, x in FOODS.values()))))
 
     async def pick(self, interaction):
         self.pid = int(interaction.data["values"][0])
@@ -2199,11 +2361,20 @@ class FeedView(OwnedView):
         return cb
 
 
-class ExploreView(OwnedView):
+class ExploreView(ImageView):
+    IMG, PER = "thamhiem.png", 6   # PER = điểm đến mỗi trang ảnh (3 × 2)
+
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        self.dest, self.pids, self.sels = "rung", [], []
+        self.dest, self.pids, self.sels, self.page = "rung", [], [], 0
         self.build()
+
+    def dest_list(self):
+        """Điểm đến đang mở: điểm sự kiện chỉ hiện khi thời tiết hiện tại đúng."""
+        return [c for c in DESTS if c not in EVENT_DEST or weather_at() == EVENT_DEST[c]]
+
+    def pages(self):
+        return -(-len(self.dest_list()) // self.PER)
 
     def idle(self):
         return [p for p in self.cog.prof(self.user.id)["pets"] if not is_away(p)][:25]
@@ -2212,12 +2383,16 @@ class ExploreView(OwnedView):
         """Dựng lại hai menu (giữ lựa chọn đang chọn làm mặc định) — nút bấm giữ nguyên."""
         for x in self.sels:
             self.remove_item(x)
-        u, idle = self.cog.prof(self.user.id), self.idle()
+        u, idle, lst = self.cog.prof(self.user.id), self.idle(), self.dest_list()
+        if self.dest not in lst:   # điểm sự kiện đã đóng cửa
+            self.dest = "rung"
+        self.page = min(self.page, self.pages() - 1)
+        self.prev.disabled, self.nxt.disabled = self.page == 0, self.page >= self.pages() - 1
         self.pids = [i for i in self.pids if any(p["id"] == i for p in idle)]
         d = Select(placeholder=f"Điểm đến: {DESTS[self.dest][0]}", options=[
-            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{int(base * GOLD_MULT_TRIP):,}", value=c, default=c == self.dest,
+            discord.SelectOption(label=f"{n} • {fmt_dur(trip_seconds(c, u['pet_up']))} • ~{short(int(base * GOLD_MULT_TRIP))}", value=c, default=c == self.dest,
                                  description=f"Rủi ro về tay trắng {max(0, risk - 0.02 * u['pet_up'].get('bua', 0)):.0%}{weather_tag(c)}")
-            for c, (n, _, base, risk) in DESTS.items() if c not in EVENT_DEST or weather_at() == EVENT_DEST[c]])
+            for c, (n, _, base, risk) in DESTS.items() if c in lst])
         d.callback = self.pick_dest
         self.sels = [d]
         if idle:
@@ -2229,18 +2404,43 @@ class ExploreView(OwnedView):
         for x in self.sels:
             self.add_item(x)
 
-    def embed(self):
+    def image(self):
+        u, w = self.cog.prof(self.user.id), weather_at()
+        cards = []
+        for c in self.dest_list()[self.page * self.PER:][:self.PER]:
+            n, _, base, risk = DESTS[c]
+            k = weather_mult(c, w)
+            cards.append({"name": n, "scene": DEST_SCENE[c], "dur": fmt_dur(trip_seconds(c, u["pet_up"])), "gold": int(base * GOLD_MULT_TRIP),
+                          "risk": max(0, risk - 0.02 * u["pet_up"].get("bua", 0)), "kinds": "/".join(KIND_NAME[x] for x in DEST_KINDS[c]),
+                          "weather": (k > 1) - (k < 1), "event": c in EVENT_DEST, "sel": c == self.dest})
+        party = [(p["sp"], look_of(p)) for i in self.pids if (p := find_pet(u, i))]
+        return PI.explore_image(cards, self.page + 1, self.pages(), party)
+
+    def embed(self, img=False):
         return discord.Embed(title="🧭 THÁM HIỂM", color=0x4fa3e9, description=(
             self.head() + f"Điểm đến: **{DESTS[self.dest][0]}** • Thú sẽ đi: **{len(self.pids)}**\n"
             "Chọn điểm đến + thú (hoặc **Tất cả thú rảnh**) rồi bấm **Xuất phát**. Về đúng giờ thì bấm **Thu hoạch**.\n"
             "Thú hiếm, cấp cao, Balo và Bùa may mắn cho nhiều vàng hơn. Đi hụt chỉ mất công, không mất thú.\n"
             "Thời tiết lúc **xuất phát** quyết định buff vàng và thú Giới Hạn của chuyến đó; chuyến thành công còn có thể gặp thú hoang hoặc nhặt mảnh linh hồn.\n"
             f"{weather_line()}\n\n"
-            + "\n".join(f"**{n}** — {fmt_dur(s)}, ~{int(b * GOLD_MULT_TRIP):,} Vàng cho thú Thường cấp 1 • hệ hợp: {'/'.join(KIND_NAME[k] for k in DEST_KINDS[c])} (+{round((KIND_BONUS - 1) * 100)}% vàng)"
-                         + (f" • chỉ khi {WEATHER[EVENT_DEST[c]][0]} • vé {round(EVENT_TICKET * 100)}% vàng/thú" if c in EVENT_DEST else "") for c, (n, s, b, _) in DESTS.items())))
+            + (f"Hệ hợp vùng được +{round((KIND_BONUS - 1) * 100)}% vàng. Điểm sự kiện (vé {round(EVENT_TICKET * 100)}% vàng/thú) chỉ mở khi: " + " • ".join(f"{DESTS[c][0]} ({WEATHER[w][0]})" for c, w in EVENT_DEST.items())
+               if img else
+               "\n".join(f"**{n}** — {fmt_dur(s)}, ~{short(int(b * GOLD_MULT_TRIP))} Vàng cho thú Thường cấp 1 • hệ hợp: {'/'.join(KIND_NAME[k] for k in DEST_KINDS[c])} (+{round((KIND_BONUS - 1) * 100)}% vàng)"
+                          + (f" • chỉ khi {WEATHER[EVENT_DEST[c]][0]} • vé {round(EVENT_TICKET * 100)}% vàng/thú" if c in EVENT_DEST else "") for c, (n, s, b, _) in DESTS.items()))))
 
     async def pick_dest(self, interaction):
         self.dest = interaction.data["values"][0]
+        self.page = self.dest_list().index(self.dest) // self.PER
+        await self.refresh(interaction)
+
+    @discord.ui.button(label="Trước", style=discord.ButtonStyle.secondary, emoji="◀", row=2)
+    async def prev(self, interaction, button):
+        self.page = max(0, self.page - 1)
+        await self.refresh(interaction)
+
+    @discord.ui.button(label="Sau", style=discord.ButtonStyle.secondary, emoji="▶", row=2)
+    async def nxt(self, interaction, button):
+        self.page += 1   # build() kẹp lại nếu vượt trang cuối
         await self.refresh(interaction)
 
     async def pick_pets(self, interaction):
@@ -2273,7 +2473,7 @@ class ExploreView(OwnedView):
             return await interaction.followup.send("Chưa có thú nào về tới nơi.", ephemeral=True)
         u = self.cog.prof(self.user.id)
         e = discord.Embed(title="💰 THÁM HIỂM VỀ", color=0xffc45a,
-                          description=f"Nhận **+{total:,} Vàng** — số dư **{u['money']:,}**." + "".join("\n" + n for n in notes))
+                          description=f"Nhận **+{short(total)} Vàng** — số dư **{short(u['money'])}**." + "".join("\n" + n for n in notes))
         kw = {}
         if HAS_PIL:
             try:
@@ -2282,7 +2482,7 @@ class ExploreView(OwnedView):
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ kết quả thám hiểm: {ex}")
         if not kw:
-            e.add_field(name="Chi tiết", value="\n".join(f"{SP[c]['name']} Cấp {l}: +{g:,}" for c, l, g, _ in rows)[:1000])
+            e.add_field(name="Chi tiết", value="\n".join(f"{SP[c]['name']} Cấp {l}: +{short(g)}" for c, l, g, _ in rows)[:1000])
         await interaction.followup.send(embed=e, ephemeral=True, **kw)
         for p in shout:   # thú hoang L/M/Giới Hạn: chiếu lộ diện
             if (gf := await reveal_file(p, "GẶP THÚ HOANG")):
@@ -2301,7 +2501,7 @@ class UpgradeView(OwnedView):
         sel = Select(placeholder="Chọn món muốn nâng cấp", options=[
             discord.SelectOption(
                 label=f"{n} • cấp {u['pet_up'].get(c, 0)}/{mx}"[:100], value=c,
-                description=(f"{desc} • giá {upgrade_cost(c, u['pet_up'].get(c, 0)):,}" if u["pet_up"].get(c, 0) < mx else "Đã tối đa")[:100])
+                description=(f"{desc} • giá {short(upgrade_cost(c, u['pet_up'].get(c, 0)))}" if u["pet_up"].get(c, 0) < mx else "Đã tối đa")[:100])
             for c, (n, desc, _, mx) in UPGRADES.items()])
         sel.callback = self.buy
         self.add_item(sel)
@@ -2309,8 +2509,8 @@ class UpgradeView(OwnedView):
 
     def embed(self):
         u = self.cog.prof(self.user.id)
-        return discord.Embed(title="🛒 ĐỒ NÂNG CẤP", color=0xb08cff, description=self.head() + f"💰 Bạn có **{u['money']:,}** Vàng • chọn món là nâng ngay (🔁 để nâng nhiều cấp một lần)\n\n" + "\n".join(
-            f"**{n}** — cấp {u['pet_up'].get(c, 0)}/{mx} • {d} mỗi cấp • giá cấp k: {b:,} × (k+1)²" for c, (n, d, b, mx) in UPGRADES.items()))
+        return discord.Embed(title="🛒 ĐỒ NÂNG CẤP", color=0xb08cff, description=self.head() + f"💰 Bạn có **{short(u['money'])}** Vàng • chọn món là nâng ngay (🔁 để nâng nhiều cấp một lần)\n\n" + "\n".join(
+            f"**{n}** — cấp {u['pet_up'].get(c, 0)}/{mx} • {d} mỗi cấp • giá cấp k: {short(b)} × (k+1)²" for c, (n, d, b, mx) in UPGRADES.items()))
 
     async def buy(self, interaction):
         code = interaction.data["values"][0]
@@ -2326,13 +2526,13 @@ class SoulView(OwnedView):
         if self.have:
             sel = Select(placeholder="Triệu hồi thú bằng mảnh linh hồn...", options=[
                 discord.SelectOption(label=f"{SP[c]['name']} • {n}/{SHARD_NEED[SP[c]['r']]} mảnh"[:100], value=c,
-                                     description=f"{PI.RARITY[SP[c]['r']][0]} • phí {SUMMON_FEE[SP[c]['r']]:,} Vàng"[:100])
+                                     description=f"{PI.RARITY[SP[c]['r']][0]} • phí {short(SUMMON_FEE[SP[c]['r']])} Vàng"[:100])
                 for c, n in self.have])
             sel.callback = self.pick
             self.add_item(sel)
 
     def embed(self):
-        rule = " • ".join(f"{PI.RARITY[r][0]} {SHARD_NEED[r]} mảnh + {SUMMON_FEE[r]:,}" for r in SHARD_NEED)
+        rule = " • ".join(f"{PI.RARITY[r][0]} {SHARD_NEED[r]} mảnh + {short(SUMMON_FEE[r])}" for r in SHARD_NEED)
         where = " • ".join(f"{DESTS[d][0]} → {PI.RARITY[r][0]}" for d, r in SHARD_RARITY.items())
         have = "\n".join(f"**{SP[c]['name']}** ({PI.RARITY[SP[c]['r']][0]}): {n}/{SHARD_NEED[SP[c]['r']]}" for c, n in self.have)
         return discord.Embed(title="🔮 MẢNH LINH HỒN", color=0xb08cff, description=(
@@ -2360,7 +2560,7 @@ class BreedView(OwnedView):
             self.add_item(sel)
 
     def embed(self):
-        rows = "\n".join(f"**{PI.RARITY[r][0]}** — phí {fee:,}: " + ", ".join(f"{PI.RARITY[k][0]} {v}%" for k, v in odds.items())
+        rows = "\n".join(f"**{PI.RARITY[r][0]}** — phí {short(fee)}: " + ", ".join(f"{PI.RARITY[k][0]} {v}%" for k, v in odds.items())
                          for r, (fee, odds) in BREED.items())
         return discord.Embed(title="🧬 LAI TẠO", color=0xe36fb0, description=(
             "Ghép **2 thú cùng độ hiếm** ra 1 thú mới cấp 1 (hệ giống một trong hai bố mẹ). Hai bố mẹ **mất**, phụ kiện trả về kho.\n"
@@ -2403,8 +2603,8 @@ async def shout_rare(interaction, user, pets):
 
 TOP_BOARDS = {"lv": ("⭐ Thú cấp cao nhất", lambda v: f"Cấp {v}"),
               "zoo": ("📖 Bộ sưu tập", lambda v: f"{v}/{len(SP)} loài"),
-              "gold": ("💰 Vàng kiếm từ thám hiểm", lambda v: f"{v:,}"),
-              "power": ("⚔️ Lực chiến đội", lambda v: f"{v:,}"),
+              "gold": ("💰 Vàng kiếm từ thám hiểm", lambda v: f"{short(v)}"),
+              "power": ("⚔️ Lực chiến đội", lambda v: f"{short(v)}"),
               "wins": ("🏅 Thắng PvP", lambda v: f"{v} trận")}
 
 
@@ -2513,7 +2713,7 @@ class AccessoryShopView(OwnedView):
     def build(self):
         self.clear_items()
         sel = Select(placeholder="Mua phụ kiện...", row=0, options=[
-            discord.SelectOption(label=f"{a['name']} • {a['price']:,} Vàng"[:100], value=c,
+            discord.SelectOption(label=f"{a['name']} • {short(a['price'])} Vàng"[:100], value=c,
                                  description=f"{SLOT_NAME[a['slot']]} • {acc_tag(c, a)}"[:100]) for c, a in self.items()])
         sel.callback = self.buy
         self.add_item(sel)
@@ -2528,13 +2728,13 @@ class AccessoryShopView(OwnedView):
     async def render(self):
         """→ (embed, file|None) của trang hiện tại."""
         u = self.cog.prof(self.user.id)
-        rows = [(c, a["name"], f"{SLOT_NAME[a['slot']]} • {acc_tag(c, a)}", f"{a['price']:,} Vàng") for c, a in self.items()]
+        rows = [(c, a["name"], f"{SLOT_NAME[a['slot']]} • {acc_tag(c, a)}", f"{short(a['price'])} Vàng") for c, a in self.items()]
         own = ", ".join(f"{PI.ACCESSORIES[c]['name']} ×{n}" for c, n in u["pet_gear"].items() if n > 0 and c in PI.ACCESSORIES)
         e = discord.Embed(title=f"👑 SHOP PHỤ KIỆN — trang {self.page + 1}/{self.pages}", color=0xc77dff)
         e.add_field(name="Kho của bạn", value=(own or "Trống")[:1000], inline=False)
         if self.fast:
             e.description = "\n".join(f"`{c}` **{n}** — {l1} • {l2} • **{pr}**" for c, n, l1, l2, pr in (
-                (c, a["name"], SLOT_NAME[a["slot"]], acc_tag(c, a), f"{a['price']:,}") for c, a in self.items()))
+                (c, a["name"], SLOT_NAME[a["slot"]], acc_tag(c, a), f"{short(a['price'])}") for c, a in self.items()))
             return e, None
         e.set_footer(text=f"Mặc/tháo bằng nút Trang bị ở chuồng • hoặc !mac <số #> <mã> / !thao <số #> <hat|back|aura> • có {MERGE_N} món trùng: !ghep <mã> → bản ✦")
         if HAS_PIL:
@@ -2604,11 +2804,53 @@ def guide_pages():
     return pages
 
 
+def _nm(label):
+    return label.split(" ", 1)[-1]   # bỏ emoji đầu tên vùng / thời tiết (ảnh không vẽ được emoji)
+
+
+def pet_guide_pages():
+    """→ [(tiêu đề, mô tả, ô ảnh | None)]; ô ảnh = (mã loài/mã trứng, tên, dòng 1, dòng 2) — cùng dạng với guide_pages()."""
+    eggs = [(c, e) for c, e in PI.EGGS.items() if not e.get("ev")]
+    egg_lines = "\n".join(f"🥚 **{e['name']}** {short(e['cost'])} • ấp {fmt_dur(e['secs'])} — " + " • ".join(f"{PI.RARITY[r][0]} {w}%" for r, w in e["odds"].items()) for _, e in eggs)
+    shard_dests = {r: [_nm(DESTS[d][0]) for d, rr in SHARD_RARITY.items() if rr == r and d in DESTS] for r in SHARD_NEED}
+    best_egg = {r: max(eggs + [(c, e) for c, e in PI.EGGS.items() if e.get("ev")], key=lambda x: x[1]["odds"].get(r, 0))[1]["name"] for r in "LM"}
+
+    def where(c):
+        s = SP[c]
+        if s.get("lim"):
+            return f"{_nm(DESTS[s['lim'][0]][0])} + {_nm(WEATHER[s['lim'][1]][0])}"
+        return f"Sự kiện {EVENTS[s['ev']]['name']}" if s.get("ev") else "Trứng • mảnh • thú hoang"
+
+    def cells(rs, pred=lambda s: True):
+        return [(c, s["name"], f"{PI.RARITY[s['r']][0]} • vàng ×{PI.RARITY[s['r']][2]:g}", where(c)) for c, s in SP.items() if s["r"] in rs and pred(s)]
+
+    ltd = cells("XZ", lambda s: s.get("lim"))
+    pages = [("📖 Các cách kiếm thú xịn", (
+        "🥚 **Trứng** — `!thucung` → mua trứng; trứng càng đắt càng dễ ra thú hiếm (trang 2).\n"
+        f"🔮 **Mảnh linh hồn** — thám hiểm / `!santhu` rơi mảnh; đủ mảnh + phí là **triệu hồi chắc chắn** đúng loài (trang 6).\n"
+        f"🐾 **Thú hoang** — mỗi chuyến thám hiểm thành công gặp {pct(WILD_PER_HOUR)}% × số giờ đi (tối đa 5%); loài hợp hệ của vùng đó.\n"
+        f"✨ **Giới Hạn** — chỉ rơi **đúng vùng + đúng thời tiết** (xem `!thoitiet`): {pct(LIMITED_RATE['X'])}% mỗi chuyến (VIP {pct(LIMITED_RATE['Z'])}%), "
+        f"mỗi loài tối đa {LIMITED_CAP['X']} con (VIP {LIMITED_CAP['Z']}) toàn server mỗi mùa (trang 4–5).\n"
+        f"🎪 **Sự kiện** — Trứng Sự Kiện {EVENT_EGG_COST} Token, 15% ra thú riêng của sự kiện (trang 5).\n"
+        f"🧬 **Lai tạo** — 2 thú cùng hạng Thường/Hiếm/Sử Thi có thể ra hạng cao hơn.\n"
+        f"⭐ **Nâng sao** — `!nangsao`: hiến thú trùng loài, mỗi ★ +{STAR_LV} cấp tối đa.\n"
+        f"🎒 **Túi** — chuồng đầy thì thú mới tự vào `!tui` (tối đa {BAG_SLOTS}), không mất con nào nữa."), None),
+        ("🥚 Trứng nào ra gì?", egg_lines, [(c, e["name"], f"Giá {short(e['cost'])} • ấp {fmt_dur(e['secs'])}", "Tốt nhất: " + (lambda r: f"{PI.RARITY[r][0]} {e['odds'][r]}%")(max(e["odds"], key=PI.RARITY_ORDER.index)))
+                                          for c, e in eggs]),
+        ("👑 Thú Thần Thoại", f"Vàng nhiều nhất game. Trứng dễ ra nhất: **{best_egg['M']}** • Huyền Thoại: **{best_egg['L']}**.\nHoặc gom **{SHARD_NEED['M']} mảnh** (phí {short(SUMMON_FEE['M'])}) ở: " + ", ".join(shard_dests["M"]) + ".", cells("M"))]
+    for i in range(0, len(ltd), 6):
+        pages.append((f"✨ Giới Hạn {i // 6 + 1}/{-(-len(ltd) // 6)}", "Đi **đúng vùng** khi **đúng thời tiết** (`!thoitiet`) — không có trong trứng. Dùng La Bàn Cổ / Bùa May Mắn để đi nhanh, nhiều chuyến.", ltd[i:i + 6]))
+    pages.append(("🎪 Thú sự kiện", f"Chỉ ra từ **Trứng Sự Kiện** ({EVENT_EGG_COST} Token) khi sự kiện đang chạy (`!skpet` xem lịch).", cells("X", lambda s: s.get("ev"))))
+    pages.append(("🔮 Mảnh linh hồn", "Đủ mảnh + phí = **triệu hồi chắc chắn** (nút Triệu hồi ở màn chuồng). Mảnh rơi khi thám hiểm / `!santhu` ở vùng tương ứng.",
+                  [(next(c for c, s in SP.items() if s["r"] == r), f"Hạng {PI.RARITY[r][0]}", f"Cần {n} mảnh • phí {short(SUMMON_FEE[r])}", "Rơi ở: " + ", ".join(shard_dests[r][:2])) for r, n in SHARD_NEED.items()]))
+    return pages
+
+
 class GuideView(OwnedView):
     """Hướng dẫn kiếm đồ xịn: ◀ ▶ hoặc menu nhảy trang."""
-    def __init__(self, cog, user):
+    def __init__(self, cog, user, pages=None, img=PI.gear_guide_image):
         super().__init__(cog, user)
-        self.pages, self.page = guide_pages(), 0
+        self.pages, self.img, self.page = pages or guide_pages(), img, 0
         self.build()
 
     def build(self):
@@ -2629,7 +2871,7 @@ class GuideView(OwnedView):
         if cells and HAS_PIL:
             try:
                 e.set_image(url="attachment://guide.png")
-                return e, to_file(await asyncio.to_thread(PI.gear_guide_image, title, f"Trang {self.page + 1}/{len(self.pages)}", cells), "guide.png")
+                return e, to_file(await asyncio.to_thread(self.img, title, f"Trang {self.page + 1}/{len(self.pages)}", cells), "guide.png")
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ hướng dẫn đồ: {ex}")
         if cells:
@@ -2795,41 +3037,84 @@ class SellModal(Modal, title="Đăng bán thú"):
 
 
 class MarketView(OwnedView):
+    PER = 6   # thẻ mỗi trang ảnh (3 × 2)
+
     def __init__(self, cog, user):
         super().__init__(cog, user)
-        self.lid = None
+        self.lid, self.page = None, 0
         mine = str(user.id)
         self.rows = sorted(all_listings(cog.bot.db), key=lambda x: x[1]["price"])[:25]
+        self.pages = max(1, -(-len(self.rows) // self.PER))
+        self.prev.disabled, self.nxt.disabled = True, self.pages == 1
         if self.rows:
             sel = Select(placeholder="Chọn thú muốn mua", options=[
                 discord.SelectOption(
-                    label=f"{pet_title(L['pet'])} Cấp {L['pet']['lv']} • {L['price']:,}"[:100], value=L["lid"],
+                    label=f"{n}. {pet_title(L['pet'])} Cấp {L['pet']['lv']} • {short(L['price'])}"[:100], value=L["lid"],
                     description=f"{PI.RARITY[SP[L['pet']['sp']]['r']][0]} • người bán {cog.bot.db[sid].get('name', '?')}"[:100])
-                for sid, L in self.rows if sid != mine] or [discord.SelectOption(label="(chỉ có tin của bạn)", value="-")])
+                for n, (sid, L) in enumerate(self.rows, 1) if sid != mine] or [discord.SelectOption(label="(chỉ có tin của bạn)", value="-")])
             sel.callback = self.pick
             self.add_item(sel)
         sellable = [p for p in cog.prof(user.id)["pets"] if cog.sell_now_price(p) and not is_away(p)][:25]
         if sellable:
             sel3 = Select(placeholder="Bán ngay cho tiệm (chọn là bán!)", row=3, options=[
-                discord.SelectOption(label=f"#{p['id']} {pet_title(p)} Cấp {p['lv']} • {cog.sell_now_price(p):,}"[:100], value=str(p["id"]))
+                discord.SelectOption(label=f"#{p['id']} {pet_title(p)} Cấp {p['lv']} • {short(cog.sell_now_price(p))}"[:100], value=str(p["id"]))
                 for p in sellable])
             sel3.callback = self.sell_now
             self.add_item(sel3)
         own = cog.prof(user.id)["pet_listings"]
         if own:
             sel2 = Select(placeholder="Gỡ thú đang rao bán của bạn", row=1, options=[
-                discord.SelectOption(label=f"`{L['lid']}` {SP[L['pet']['sp']]['name']} • {L['price']:,}"[:100], value=L["lid"])
+                discord.SelectOption(label=f"`{L['lid']}` {SP[L['pet']['sp']]['name']} • {short(L['price'])}"[:100], value=L["lid"])
                 for L in own])
             sel2.callback = self.unlist
             self.add_item(sel2)
 
     def embed(self):
         e = discord.Embed(title="🏪 CHỢ THÚ", color=0xe9c44f)
-        e.description = (f"Thuế bán **{MARKET_TAX:.0%}**. Rao tối đa {MAX_LISTINGS} thú, giá {PRICE_MIN:,} – {PRICE_MAX:,}.\n\n"
+        e.description = (f"Thuế bán **{MARKET_TAX:.0%}**. Rao tối đa {MAX_LISTINGS} thú, giá {short(PRICE_MIN)} – {short(PRICE_MAX)}.\n\n"
                          + ("\n".join(f"`{L['lid']}` **{pet_title(L['pet'])}** Cấp {L['pet']['lv']} "
-                                      f"({PI.RARITY[SP[L['pet']['sp']]['r']][0]}) — **{L['price']:,}**" for _, L in self.rows[:15])
+                                      f"({PI.RARITY[SP[L['pet']['sp']]['r']][0]}) — **{short(L['price'])}**" for _, L in self.rows[:15])
                             or "Chưa có ai rao bán. Hãy là người đầu tiên!"))
         return e
+
+    def cards(self):
+        """Dữ liệu thẻ của trang hiện tại cho PI.market_image (số thứ tự khớp menu chọn mua)."""
+        db, out = self.cog.bot.db, []
+        for n, (sid, L) in enumerate(self.rows[self.page * self.PER:][:self.PER], self.page * self.PER + 1):
+            p, c = L["pet"], combat_stats(L["pet"])
+            out.append({"n": n, "code": p["sp"], "name": SP[p["sp"]]["name"], "lv": p["lv"], "look": look_of(p), "kind": KIND_NAME[SP[p["sp"]]["kind"]],
+                        "price": L["price"], "lid": L["lid"], "seller": db[sid].get("name", "?"), "stats": (c["hp"], c["atk"], c["spd"]),
+                        "lines": bonus_lines(p), "mine": sid == str(self.user.id)})
+        return out
+
+    async def render(self):
+        """→ (embed, file | None); chưa có tin hoặc lỗi vẽ thì embed chữ."""
+        if HAS_PIL and self.rows:
+            try:
+                f = to_file(await asyncio.to_thread(PI.market_image, self.cards(), self.page + 1, self.pages, len(self.rows)), "cho.png")
+                e = discord.Embed(title="🏪 CHỢ THÚ", color=0xe9c44f, description=f"Thuế bán **{MARKET_TAX:.0%}**. Rao tối đa {MAX_LISTINGS} thú, giá {short(PRICE_MIN)} – {short(PRICE_MAX)}.\n"
+                                  "Chọn thú ở menu theo **số thứ tự** trên ảnh rồi bấm **Mua**.")
+                e.set_image(url="attachment://cho.png")
+                return e, f
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ Chợ Thú: {ex}")
+        return self.embed(), None
+
+    async def show(self, interaction):
+        self.prev.disabled, self.nxt.disabled = self.page == 0, self.page >= self.pages - 1
+        await interaction.response.defer()
+        e, f = await self.render()
+        await interaction.edit_original_response(embed=e, attachments=[f] if f else [], view=self)
+
+    @discord.ui.button(label="Trước", style=discord.ButtonStyle.secondary, emoji="◀", row=4)
+    async def prev(self, interaction, button):
+        self.page = max(0, self.page - 1)
+        await self.show(interaction)
+
+    @discord.ui.button(label="Sau", style=discord.ButtonStyle.secondary, emoji="▶", row=4)
+    async def nxt(self, interaction, button):
+        self.page = min(self.pages - 1, self.page + 1)
+        await self.show(interaction)
 
     async def pick(self, interaction):
         self.lid = interaction.data["values"][0]
@@ -2858,22 +3143,59 @@ def battle_text(res):
     return f"{head} (còn bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%})\n" + "\n".join(res["log"])
 
 
+VERDICT = {"a": ("THẮNG", (70, 190, 110)), "b": ("THUA", (226, 84, 84)), "draw": ("HÒA", (140, 150, 170))}
+
+
+def fight_image(fight):
+    """fight = (đội mình, đội địch, kết quả, nhãn) từ PetCog.run_fight → ảnh PIL."""
+    fs, foes, res, label = fight
+    word, col = VERDICT[res["win"]]
+    return PI.battle_image(label, "Kết quả trận đấu", fs, foes, "ĐỘI CỦA BẠN", "ĐỐI THỦ",
+                           verdict=(word, col, f"Còn lại: bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%}"))
+
+
+async def fight_file(fight):
+    """→ File ảnh trận đấu, hoặc None (không Pillow / lỗi vẽ → vẫn còn nhật ký chữ)."""
+    if fight and HAS_PIL:
+        try:
+            return to_file(await asyncio.to_thread(fight_image, fight), "tran.png")
+        except Exception as ex:
+            print(f"⚠️ Lỗi vẽ trận đấu: {ex}")
+    return None
+
+
+async def ach_render(u, got=""):
+    """→ (embed, file | None). Có ảnh thì chữ chỉ còn dòng thưởng; không thì danh sách chữ cũ."""
+    if HAS_PIL:
+        try:
+            f = to_file(await asyncio.to_thread(PI.achievement_image, achievements(u)), "thanhtuu.png")
+            e = discord.Embed(title="🏅 THÀNH TỰU THÚ CƯNG", color=0xffc45a, description=(got + "\n\n" if got else "") + "_Đạt mốc là tự nhận thưởng khi gõ `!thanhtuu`._")
+            e.set_image(url="attachment://thanhtuu.png")
+            return e, f
+        except Exception as ex:
+            print(f"⚠️ Lỗi vẽ thành tựu: {ex}")
+    return ach_embed(u, got), None
+
+
 def bar10(v, mx):
     k = 10 if mx <= 0 else max(0, min(10, int(10 * v / mx)))
     return "█" * k + "░" * (10 - k)
 
 
 def ach_embed(u, got=""):
-    rows = [f"{'✅' if a['claimed'] else '🎁' if a['done'] else '🔒'} **{a['name']}** — {a['have']}/{a['goal']} • {a['gold']:,} Vàng" + (f" + {a['acc']} phụ kiện" if a["acc"] else "")
+    rows = [f"{'✅' if a['claimed'] else '🎁' if a['done'] else '🔒'} **{a['name']}** — {a['have']}/{a['goal']} • {short(a['gold'])} Vàng" + (f" + {a['acc']} phụ kiện" if a["acc"] else "")
             for a in achievements(u)]
     return discord.Embed(title="🏅 THÀNH TỰU THÚ CƯNG", color=0xffc45a, description=(got + "\n\n" if got else "") + "\n".join(rows)
                          + "\n\n_Đạt mốc là tự nhận thưởng khi gõ `!thanhtuu`._")
 
 
-class ArenaView(OwnedView):
+class ArenaView(ImageView):
     """Đấu Pet: chọn đội 3 thú, đánh ải, boss ngày. Kết quả hiện ngay trên màn."""
+    IMG = "dau.png"
+
     def __init__(self, cog, user):
         super().__init__(cog, user)
+        self.fight = None   # trận vừa đánh (để vẽ kết quả); None = vẽ màn chuẩn bị
         self.build()
 
     def build(self):
@@ -2890,26 +3212,41 @@ class ArenaView(OwnedView):
             b.callback = cb
             self.add_item(b)
 
-    def embed(self):
+    def embed(self, img=False):
+        """img=True: ảnh đã có đội hình + máu + boss nên bỏ danh sách thú bằng chữ."""
         u = self.cog.prof(self.user.id)
         a, pets = arena(u), team_pets(u)
-        team = "\n".join(f"`#{p['id']}` {pet_title(p)} Cấp {p['lv']} — ❤️ {(c := combat_stats(p))['hp']:,} ⚔️ {c['atk']:,} 💨 {c['spd']}" for p in pets) or "_Chưa có đội — chọn ở menu bên dưới._"
+        team = "" if img else "\n".join(f"`#{p['id']}` {pet_title(p)} Cấp {p['lv']} — ❤️ {short((c := combat_stats(p))['hp'])} ⚔️ {short(c['atk'])} 💨 {c['spd']}" for p in pets) or "_Chưa có đội — chọn ở menu bên dưới._"
         n = u["pet_stage"] + 1
         boss = daily_boss(today())
-        body = (f"**Đội hình** (lực chiến {team_power(u):,})\n{team}\n{syn_text(pets)}\n\n"
+        body = (f"**Đội hình** (lực chiến {short(team_power(u))})\n{team + chr(10) if team else ''}{syn_text(pets)}\n\n"
                 f"🏰 Ải kế: **{n}**" + (f" (thú địch cấp {3 + 2 * n})" if n <= STAGE_MAX else " — đã vượt hết") + f" • lượt hôm nay {STAGE_DAILY - a['stage']}/{STAGE_DAILY}\n"
                 f"👹 Boss ngày: **{boss['name'][2:]}** • {'đã đánh' if a['boss'] else 'chưa đánh'}\n"
                 f"🏅 Thắng PvP: {u['pet_wins']} • hôm nay còn {PVP_DAILY - a['pvp']} trận có thưởng • `!thachdau @người`")
         return discord.Embed(title="⚔️ ĐẤU PET", color=0xe5484d, description=self.head() + body)
 
+    def image(self):
+        """Sau trận: kết quả hai đội • chưa đánh: đội mình đối đầu thú địch ải kế + boss ngày."""
+        if self.fight:
+            return fight_image(self.fight)
+        u = self.cog.prof(self.user.id)
+        n, boss = u["pet_stage"] + 1, daily_boss(today())
+        return PI.battle_image(f"Ải {n}" if n <= STAGE_MAX else f"Đã vượt hết {STAGE_MAX} ải", f"Lực chiến {short(team_power(u))} • lượt ải hôm nay còn {STAGE_DAILY - arena(u)['stage']}",
+                               team_fighters(u), stage_enemies(n) if n <= STAGE_MAX else [], "ĐỘI CỦA BẠN", "THÚ ĐỊCH ẢI KẾ",
+                               boss={"sp": boss["sp"], "name": boss["name"], "lv": BOSS_LV, "done": bool(arena(u)["boss"])})
+
     async def pick(self, interaction):
+        self.fight = None
         await self.refresh(interaction, self.cog.do_set_team(self.user.id, [int(v) for v in interaction.data["values"]]))
 
     async def stage(self, interaction):
-        await self.refresh(interaction, self.cog.do_stage(self.user.id))
+        n = self.cog.prof(self.user.id)["pet_stage"] + 1
+        note, self.fight = self.cog.run_fight(self.user.id, f"Ải {n}", self.cog.do_stage)
+        await self.refresh(interaction, note)
 
     async def boss(self, interaction):
-        await self.refresh(interaction, self.cog.do_boss_day(self.user.id))
+        note, self.fight = self.cog.run_fight(self.user.id, "Boss ngày", self.cog.do_boss_day)
+        await self.refresh(interaction, note)
 
 
 class EventView(OwnedView):
@@ -2927,7 +3264,7 @@ class EventView(OwnedView):
                 f"🎟️ **{bal} Token** (đã kiếm {earned} trong mùa) — rơi khi thám hiểm thành công và `!santhu`\n"
                 f"🥚 Trứng Sự Kiện **{EVENT_EGG_COST} Token**: 15% ra **{sp}**, còn lại Sử Thi 45 • Huyền Thoại 30 • Thần Thoại 10\n"
                 f"🎯 Mốc Token: {ms}\n\n"
-                f"👹 **Boss {sp}** — {min(total, mx):,}/{mx:,}\n`{bar10(total, mx)}` • bạn gây {b['dmg']:,} • lượt hôm nay {BOSS_TURNS - b['n']}/{BOSS_TURNS}"
+                f"👹 **Boss {sp}** — {short(min(total, mx))}/{short(mx)}\n`{bar10(total, mx)}` • bạn gây {short(b['dmg'])} • lượt hôm nay {BOSS_TURNS - b['n']}/{BOSS_TURNS}"
                 + (" • rương" + (" ✅ đã nhận" if b["claimed"] else " 🎁 mở được!" if b["dmg"] > 0 else "") if total >= mx else ""))
         return discord.Embed(title="🎪 SỰ KIỆN THÚ CƯNG", color=0xff7a59, description=self.head() + body)
 
