@@ -4,7 +4,7 @@ import discord
 from discord.ext import commands, tasks
 from discord.ui import View, Select, Button
 import random, json, os, asyncio, time, io
-import threading, hashlib, atexit
+import threading, hashlib, atexit, signal
 from threading import Thread, Condition
 from flask import Flask
 from collections import defaultdict
@@ -321,6 +321,15 @@ class GameBot(commands.Bot):
         self.money_src = {}  # {uid: (nhãn nguồn tiền, timestamp)} — game gắn nhãn để !lognguoichoi biết tiền từ đâu
         self.hub = GameHub()  # quản lý ván đang mở: lệnh !huy, tự huỷ khi không ai chơi
 
+    async def close(self):
+        # Render tắt bot bằng SIGTERM → lưu + backup Discord + đẩy nốt hàng chờ Mongo trước khi thoát (atexit không chạy khi bị SIGTERM)
+        try:
+            await asyncio.wait_for(save_system(), 10)
+            await asyncio.to_thread(_mongo_flush_on_exit)
+        except Exception as e:
+            print(f"⚠️ Lưu lúc tắt bot lỗi: {e}")
+        await super().close()
+
     async def setup_hook(self):
         load_local_db()
         for ext, optional in (("game_hub", False), ("heist_game", False), ("xidach_game", False), ("mine_game", False),
@@ -339,6 +348,12 @@ bot = GameBot()
 @tasks.loop(minutes=10)
 async def auto_backup():
     await save_system()
+
+@tasks.loop(seconds=20)
+async def autosave():
+    # ghi nhanh (local + Mongo) để thay đổi không phải chờ 10 phút của auto_backup; shortcut: ghi cả DB, quá lớn thì chuyển sang ghi theo người thay đổi
+    if data:   # data rỗng (lỗi nạp) thì không ghi, tránh xoá sạch Mongo
+        save_local()
 
 # ==========================================
 # [4] SẢNH CHỜ MA SÓI (LOBBY CÓ ĐẦY ĐỦ UI HƯỚNG DẪN)
@@ -1812,6 +1827,12 @@ async def on_ready():
         if not auto_backup.is_running():
             auto_backup.start()
             print("✅ Đã bật Auto Backup")
+        if not autosave.is_running():
+            autosave.start()
+        try:
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: asyncio.ensure_future(bot.close()))
+        except (NotImplementedError, RuntimeError, ValueError):
+            pass   # Windows không hỗ trợ
 
     try:
         await bot.change_presence(activity=discord.Game(name="!daichien | !cuopnganhang | !xidach | !ck | !jjk"))
