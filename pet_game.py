@@ -1892,7 +1892,7 @@ class ZooView(OwnedView):
         codes = PI.zoo_codes()
         sel = Select(placeholder="Nhảy tới hạng...", row=0, options=[
             discord.SelectOption(label=f"{PI.RARITY[r][0]} {sum(1 for c in SP if SP[c]['r'] == r and c in self.owned)}/{sum(1 for s in SP.values() if s['r'] == r)}",
-                                 value=str(next(i for i, c in enumerate(codes) if SP[c]["r"] == r) // PI.ZOO_PER)) for r in PI.RARITY_ORDER])
+                                 value=r) for r in PI.RARITY_ORDER])   # value = mã hạng (duy nhất); trước là số trang nên nhiều hạng trùng trang → Discord từ chối menu
         sel.callback = self.jump
         self.add_item(sel)
         for label, step, dis in (("◀ Trước", -1, self.page == 0), ("Sau ▶", 1, self.page == self.pages - 1)):
@@ -1915,7 +1915,7 @@ class ZooView(OwnedView):
         return cb
 
     async def jump(self, interaction):
-        self.page = int(interaction.data["values"][0])
+        self.page = next(i for i, c in enumerate(PI.zoo_codes()) if SP[c]["r"] == interaction.data["values"][0]) // PI.ZOO_PER
         await self.show(interaction)
 
 
