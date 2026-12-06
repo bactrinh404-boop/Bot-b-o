@@ -126,6 +126,25 @@ async def make_room(channel, name, user_ids):
     """Tạo luồng riêng tư cho ván và thêm người chơi. Thiếu quyền → thử luồng công khai → cuối cùng dùng chính kênh cũ."""
     if not isinstance(channel, discord.TextChannel):  # đã ở trong luồng/DM thì không lồng thêm
         return channel
+    # Luồng kế thừa quyền kênh cha: nếu @everyone bị tắt "Gửi tin trong luồng" thì người chơi vào được nhưng không chat được.
+    # Kênh riêng có quyền gán thẳng cho từng người nên luôn chat được → thử trước, thiếu Manage Channels thì rơi xuống luồng.
+    guild = channel.guild
+    ow = {guild.default_role: discord.PermissionOverwrite(view_channel=False),
+          guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True,
+                                                attach_files=True, read_message_history=True)}
+    for uid in user_ids:
+        m = guild.get_member(uid)
+        if m is None:
+            try:
+                m = await guild.fetch_member(uid)
+            except discord.HTTPException:
+                continue
+        ow[m] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+    try:
+        return await guild.create_text_channel(name[:90], category=channel.category, overwrites=ow,
+                                               reason="Phòng game riêng")
+    except (discord.Forbidden, discord.HTTPException):
+        pass
     for kind, extra in ((discord.ChannelType.private_thread, {"invitable": False}),
                         (discord.ChannelType.public_thread, {})):
         try:
