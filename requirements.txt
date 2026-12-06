@@ -6,3 +6,4 @@ g4f
 curl_cffi
 aiohttp
 Pillow>=10.1
+pymongo
