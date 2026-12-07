@@ -79,4 +79,12 @@ if HAS_PIL:
     p = pets[0]; c = G.combat_stats(p)
     img = G.PI.stat_card(p["sp"], p["lv"], "Test", c, "🛡️ Tanker", G.KIND_ROLE["turtle"], list(G.KIND_ROLE.values()), 10 + p["lv"] // 5 + 4, ["Mặc: thử"])
     assert img.size[0] == 640
+# 6) Thần Thoại > Giới Hạn khi đánh nhau; bảng chỉ số tất cả thú vẽ được; thách đấu chạy được
+assert G.CMB_RARITY["M"] > max(G.CMB_RARITY["X"], G.CMB_RARITY["Z"]) and G.CMB_RARITY["L"] < G.CMB_RARITY["X"]
+if HAS_PIL:
+    rows = [{"id": p["id"], "sp": p["sp"], "lv": p["lv"], "look": G.look_of(p), "st": G.combat_stats(p), "role": G.ROLE_NAME[SP[p["sp"]]["kind"]], "tag": "túi" if i else ""} for i, p in enumerate(pets)]
+    G.PI.stat_table(rows, "Test", 1, 3).save("/tmp/table.png")
+db["3"] = {"money": 0, "pets": [mk("dog")], "pet_team": [1]}
+note, fight = cog.run_fight(1, "Thách đấu", cog.do_duel, types.SimpleNamespace(id=3, display_name="Bạn"), random.Random(4))
+assert "Thách đấu" in note and fight and "🟦" not in note and "🟥" not in note, note
 print("OK")

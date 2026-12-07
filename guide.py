@@ -192,8 +192,8 @@ def p_thucung():
             "• **`!mac <số #> <mã>`** / **`!thao <số #> <hat|back|aura>`** — mặc/tháo phụ kiện\n"
             "• **`!nangsao <số #>`** — hiến thú trùng loài để thêm ★ (+10% vàng mỗi sao, tối đa ★5)\n"
             "• **`!ghep [mã]`** — ghép **3 món trùng** thành bản ✦ mạnh hơn 30% (phí 50% giá món)\n"
-            "• **`!chiso <số #> [@người]`** — ảnh chỉ số chiến đấu: HP, ATK, DEF, SPD, chí mạng, né + vai trò\n"
-            "• **`!danhquai`** (`!quai`, `!dq`) — đánh quái ngẫu nhiên bằng đội hình, hồi **30 giây**: thắng được vàng + XP, trận diễn ra từng vòng ngay trong chat, thắng liên tiếp được **chuỗi 🔥 +10% vàng/trận**\n"
+            "• **`!chiso`** — bảng ảnh chỉ số **tất cả thú** (chuồng + túi, xếp theo lực chiến) • **`!chiso <số #> [@người]`** — thẻ chi tiết một thú • **`!chiso @người`** — thú của họ\n"
+            "• **`!danhquai`** (`!quai`, `!dq`) — đánh quái ngẫu nhiên bằng đội hình, hồi **30 giây**: thắng được vàng + XP, trận diễn ra từng vòng có ảnh ngay trong chat, thắng liên tiếp được **chuỗi 🔥 +10% vàng/trận**\n"
             "• **`!doihinh <#> [#] [#]`** — xếp đội 1–3 thú (thú đầu đứng tuyến đầu) • **`!daupet`** — đánh ải, Boss ngày\n"
             "• **`!thachdau @người`** — giao hữu với đội người khác, trận diễn ra từng vòng ngay trong chat\n"
             "• **`!bosuutap`** — bộ sưu tập, thưởng khi đủ loài của một hạng\n"
@@ -201,7 +201,7 @@ def p_thucung():
             "• **`!phukien`** — cửa hàng phụ kiện\n"
             "• **`!kiemdo`** — hướng dẫn kiếm đồ xịn có ảnh: nguồn đồ, món mạnh nhất, bản ✦, các bộ")),
         ("Chiến đấu & chỉ số", (
-            "**Chỉ số mỗi thú** (xem bằng `!chiso <số #>`): ❤️ **HP** máu • ⚔️ **ATK** sức đánh • 🛡️ **DEF** phòng thủ (giảm sát thương nhận) • "
+            "**Chỉ số mỗi thú** (xem bằng `!chiso`): ❤️ **HP** máu • ⚔️ **ATK** sức đánh • 🛡️ **DEF** phòng thủ (giảm sát thương nhận) • "
             "💨 **SPD** tốc độ (nhanh đánh trước) • 💥 **Chí mạng** (đòn ×1,5) • 🌀 **Né** (tránh hẳn một đòn).\n"
             "Chỉ số tăng theo cấp, độ hiếm, ★, Shiny và phụ kiện (Mũ → ATK, Lưng → HP + DEF, Hào quang → SPD); mỗi loài lệch nhẹ ±8%.\n\n"
             "**Vai trò theo hệ — để build đội:**\n"

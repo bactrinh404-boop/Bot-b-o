@@ -18,6 +18,7 @@ import io
 import random
 import string
 import time
+import typing
 import unicodedata
 
 import discord
@@ -895,6 +896,8 @@ def all_listings(db):
 # ĐỢT 3: CHIẾN ĐẤU (hàm thuần)
 # ==========================================
 TEAM_MAX, ROUNDS_MAX, LOG_MAX = 3, 30, 12
+# nhân sức mạnh chiến đấu theo hạng: Thần Thoại phải trên cả Giới Hạn (khác PI.RARITY vì Giới Hạn VIP ×12 ở đó là hệ số vàng, giữ nguyên cho kinh tế)
+CMB_RARITY = {"C": 1.0, "R": 1.6, "E": 2.6, "L": 4.5, "X": 5.5, "Z": 7.0, "M": 8.0}
 KIND_SPD = {"cat": 3, "bird": 4, "dog": 1, "bunny": 3, "dragon": 2, "turtle": -2}   # hệ số tốc độ theo hệ
 # vai trò theo hệ: (nhân HP, nhân ATK, nhân DEF, tỉ lệ chí mạng, tỉ lệ né) — build đội: Rùa gánh đầu, Mèo/Rồng gây sát thương, Chim/Thỏ nhanh + né
 KIND_ROLE = {"turtle": (1.35, 0.80, 1.60, 0.05, 0.00), "dog": (1.10, 1.10, 1.00, 0.10, 0.02), "cat": (0.90, 1.15, 0.80, 0.20, 0.08),
@@ -915,7 +918,7 @@ XP_STAGE, XP_PVP = 10, 20                # XP mỗi thú của đội: 10 + 2×�
 def combat_stats(pet):
     """{hp, atk, def, spd, crit, eva} từ cấp, độ hiếm, sao, Shiny, hệ (vai trò), loài (lệch ±8% cố định) và phụ kiện (theo ô Mũ/Lưng/Hào quang)."""
     lv, sp = pet["lv"], SP[pet["sp"]]
-    p = PI.RARITY[sp["r"]][2] ** 0.6 * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1.15 if pet.get("shiny") else 1.0)
+    p = CMB_RARITY[sp["r"]] ** 0.6 * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1.15 if pet.get("shiny") else 1.0)
     mh, ma, md, crit, eva = KIND_ROLE[sp["kind"]]
     jit = lambda k: 0.92 + 0.16 * random.Random(pet["sp"] + k).random()   # mỗi loài một chút khác nhau, không đổi giữa các lần
     st = {"hp": (60 + 12 * lv) * p * mh * jit("hp"), "atk": (8 + 2 * lv) * p * ma * jit("atk"), "def": (4 + lv) * p * md * jit("def"),
@@ -2087,25 +2090,37 @@ class PetCog(commands.Cog):
         await play_fight(ctx, note, fight)
 
     @commands.command(name="chiso", aliases=["stats", "thongso", "chisopet"])
-    async def chiso(self, ctx, pid: int = None, member: discord.Member = None):
+    async def chiso(self, ctx, a: typing.Union[int, discord.Member] = None, b: discord.Member = None):
+        """!chiso = bảng chỉ số mọi thú của bạn • !chiso @người = của họ • !chiso <số #> [@người] = thẻ chi tiết một thú."""
+        pid, owner = (None, a) if isinstance(a, discord.Member) else (a, b)
+        owner = owner or ctx.author
+        u = self.prof(owner.id)
         if pid is None:
-            return await ctx.send("Cách dùng: `!chiso <số #> [@người]` — xem chỉ số chiến đấu (HP, ATK, DEF, SPD, chí mạng, né) và vai trò của thú.")
-        owner = member or ctx.author
-        p = find_pet(self.prof(owner.id), pid)
+            pool = [(p, "") for p in u["pets"]] + [(p, "túi") for p in u["pet_bag"]]
+            if not pool:
+                return await ctx.send("🐾 Chưa có thú nào để xem chỉ số.")
+            rows = sorted(({"id": p["id"], "sp": p["sp"], "lv": p["lv"], "look": look_of(p), "st": combat_stats(p), "role": ROLE_NAME[SP[p["sp"]]["kind"]], "tag": t,
+                            "power": int((combat_stats(p)["hp"] * combat_stats(p)["atk"]) ** 0.5)} for p, t in pool), key=lambda r: -r["power"])
+            head = f"📊 **Chỉ số {len(rows)} thú của {owner.display_name}** (xếp theo lực chiến) • xem kỹ một con: `!chiso <số #>`"
+            if not HAS_PIL:
+                return await ctx.send(head + "\n" + "\n".join(f"`#{r['id']}` {SP[r['sp']]['name']} Lv{r['lv']} {r['role']} — HP {short(r['st']['hp'])} ATK {short(r['st']['atk'])} DEF {short(r['st']['def'])} SPD {r['st']['spd']}" for r in rows[:25]))
+            files = []
+            for i in range(0, min(len(rows), STAT_PER_IMG * 5), STAT_PER_IMG):
+                files.append(to_file(await asyncio.to_thread(PI.stat_table, rows[i:i + STAT_PER_IMG], f"Thú của {owner.display_name}"[:28], i + 1, len(rows)), f"chiso{i}.png"))
+            return await ctx.send(head + (f"\n_(chỉ hiện {STAT_PER_IMG * 5} thú mạnh nhất)_" if len(rows) > STAT_PER_IMG * 5 else ""), files=files)
+        p = find_pet(u, pid)
         if p is None:
-            return await ctx.send("❌ Không tìm thấy thú mang số # đó.")
+            return await ctx.send("❌ Không tìm thấy thú mang số # đó trong chuồng (thú trong túi xem ở bảng `!chiso`).")
         c, kind = combat_stats(p), SP[p["sp"]]["kind"]
-        text = (f"**{pet_title(p)}** • Cấp {p['lv']} • {ROLE_NAME[kind]}\n"
-                f"❤️ HP {short(c['hp'])} • ⚔️ ATK {short(c['atk'])} • 🛡️ DEF {short(c['def'])} • 💨 SPD {c['spd']} • 💥 Chí mạng {c['crit']:.0%} • 🌀 Né {c['eva']:.0%}")
+        text = f"**{pet_title(p)}** • Cấp {p['lv']} • {ROLE_NAME[kind]}"
         f = None
         if HAS_PIL:
             try:
-                top = {"spd": 10 + p["lv"] // 5 + max(KIND_SPD.values())}
                 f = to_file(await asyncio.to_thread(lambda: PI.stat_card(p["sp"], p["lv"], f"Chỉ số của {owner.display_name}"[:28], c, ROLE_NAME[kind], KIND_ROLE[kind],
-                                                                          list(KIND_ROLE.values()), top["spd"], bonus_lines(p), **card_kwargs(p))), "chiso.png")
+                                                                          list(KIND_ROLE.values()), 10 + p["lv"] // 5 + max(KIND_SPD.values()), bonus_lines(p), **card_kwargs(p))), "chiso.png")
             except Exception as ex:
                 print(f"⚠️ Lỗi vẽ chỉ số: {ex}")
-        await ctx.send(text if f is None else text.split("\n")[0], **({"file": f} if f else {}))
+        await ctx.send(text if f else text + f"\n❤️ HP {short(c['hp'])} • ⚔️ ATK {short(c['atk'])} • 🛡️ DEF {short(c['def'])} • 💨 SPD {c['spd']} • 💥 {c['crit']:.0%} • 🌀 {c['eva']:.0%}", **({"file": f} if f else {}))
 
     @commands.command(name="thanhtuu", aliases=["thanhtich", "ach"])
     async def thanhtuu(self, ctx):
@@ -3245,6 +3260,7 @@ def fight_image(fight):
                            verdict=(word, col, f"Còn lại: bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%}"))
 
 
+STAT_PER_IMG = 10   # số thú mỗi ảnh bảng chỉ số (Discord cho tối đa 10 ảnh/tin; ta gửi ≤5)
 LIVE_STEPS, LIVE_DELAY = 8, 1.3   # shortcut: trận dài gộp lại tối đa LIVE_STEPS lần sửa tin nhắn (Discord giới hạn tốc độ sửa); muốn mượt hơn thì tăng bước, giảm delay
 KIND_EMO = {"cat": "🐱", "dog": "🐶", "bird": "🐦", "bunny": "🐰", "turtle": "🐢", "dragon": "🐉"}
 
@@ -3266,8 +3282,23 @@ def live_embed(label, fs, foes, hps, lines, head):
     return e
 
 
+async def live_pic(label, fs, foes, hps, lines, head, tag):
+    """→ (embed, file | None): ảnh hai đội với máu hiện tại + các đòn vừa đánh; không Pillow/lỗi vẽ thì dùng thanh máu chữ."""
+    e = live_embed(label, fs, foes, hps, lines, head)
+    if HAS_PIL:
+        try:
+            img = await asyncio.to_thread(PI.battle_image, label, "Trận đấu", [dict(f, hp=h) for f, h in zip(fs, hps[0])], [dict(f, hp=h) for f, h in zip(foes, hps[1])],
+                                          "ĐỘI CỦA BẠN", "ĐỐI THỦ", verdict=("ĐANG ĐÁNH", (140, 150, 170), head))
+            e.clear_fields()
+            e.set_image(url=f"attachment://tran{tag}.png")
+            return e, to_file(img, f"tran{tag}.png")
+        except Exception as ex:
+            print(f"⚠️ Lỗi vẽ trận đấu trực tiếp: {ex}")
+    return e, None
+
+
 async def play_fight(ctx, note, fight):
-    """Diễn trận như owo: một tin nhắn tự sửa từng vòng (máu tụt, đòn đánh chạy ra), cuối cùng đổi thành kết quả + ảnh. Phần thưởng đã ghi xong từ trước."""
+    """Diễn trận như owo: một tin nhắn có ẢNH hai đội tự đổi từng vòng (máu tụt) + các đòn vừa đánh, cuối cùng là ảnh kết quả. Phần thưởng đã ghi xong từ trước."""
     if not fight:
         return await ctx.send(note)
     fs, foes, res, label = fight
@@ -3275,13 +3306,14 @@ async def play_fight(ctx, note, fight):
     n = len(rl)
     steps = sorted({round(i * n / LIVE_STEPS) for i in range(1, LIVE_STEPS + 1)}) if n > LIVE_STEPS else list(range(1, n + 1))
     try:
-        msg = await ctx.send(embed=live_embed(label, fs, foes, snap[0], ["Hai đội lao vào nhau!"], "Chuẩn bị..."))
+        e, f = await live_pic(label, fs, foes, snap[0], ["Hai đội lao vào nhau!"], "Chuẩn bị...", 0)
+        msg = await ctx.send(embed=e, **({"file": f} if f else {}))
         prev = 0
         for k in steps:
             await asyncio.sleep(LIVE_DELAY)
-            lines = [x for r in rl[prev:k] for x in r][-6:]
+            e, f = await live_pic(label, fs, foes, snap[k], [x for r in rl[prev:k] for x in r][-6:], f"Vòng {k}/{n}", k)
             prev = k
-            await msg.edit(embed=live_embed(label, fs, foes, snap[k], lines, f"Vòng {k}/{n}"))
+            await msg.edit(embed=e, attachments=[f] if f else [])
         await asyncio.sleep(LIVE_DELAY)
         f = await fight_file(fight)
         await msg.edit(content=note, embed=None, attachments=[f] if f else [])

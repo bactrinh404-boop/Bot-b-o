@@ -1606,6 +1606,36 @@ def stat_card(code, lv, title, st, role, mult, mult_all, spd_top, lines=(), shin
     return img.convert("RGB")
 
 
+def stat_table(rows, title, first, total):
+    """Bảng chỉ số nhiều thú. rows = [{id, sp, lv, look=(shiny, sao, phụ kiện), st=combat_stats, role, tag}]; first = thứ tự dòng đầu, total = tổng số thú."""
+    if not HAS_PIL:
+        return None
+    W, RH, X = 960, 68, (340, 440, 530, 615, 690, 765, 860)
+    img = gradient(W, 112 + RH * len(rows) + 10, BG_TOP, BG_BOT).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 6], fill=AMBER)
+    shadow_text(d, (22, 16), T(_plain(title), 28), get_font(28), (255, 255, 255))
+    d.text((24, 54), T(f"Thú {first}–{first + len(rows) - 1} / {total} • xếp theo lực chiến"), font=get_font(14, False), fill=(170, 184, 206))
+    for x, h in zip(X[1:], ("HP", "ATK", "DEF", "SPD", "Chí mạng", "Né")):
+        d.text((x + 70, 86), T(h), font=get_font(13), fill=AMBER, anchor="rm")
+    d.text((340, 86), T("Vai trò"), font=get_font(13), fill=AMBER)
+    for i, r in enumerate(rows):
+        y = 104 + i * RH
+        rname, rcol, _ = RARITY[SPECIES[r["sp"]]["r"]]
+        shiny, star, acc = r["look"]
+        rounded(d, [14, y, W - 14, y + RH - 6], r=12, fill=mix(BG_BOT, rcol, 0.14), outline=mix(BG_BOT, rcol, 0.6), width=2)
+        img.alpha_composite(sprite_scaled(r["sp"], 56, shiny, acc), (22, y + 3))
+        d = ImageDraw.Draw(img)
+        nm = T(f"#{r['id']} {_plain(SPECIES[r['sp']]['name'])}" + (f" {'★' * star}" if star > 1 else ""), 30)
+        d.text((88, y + 12), nm, font=fit_font(d, nm, 16, 250), fill=(255, 255, 255))
+        d.text((88, y + 36), T(f"Cấp {r['lv']} • {rname}" + (f" • {r['tag']}" if r["tag"] else "")), font=get_font(12, False), fill=rcol)
+        d.text((X[0], y + 31), T(_plain(r["role"])), font=get_font(15), fill=(235, 240, 250), anchor="lm")
+        st = r["st"]
+        for x, v in zip(X[1:], (short(st["hp"]), short(st["atk"]), short(st["def"]), str(st["spd"]), f"{st['crit']:.0%}", f"{st['eva']:.0%}")):
+            d.text((x + 70, y + 31), T(v), font=get_font(16), fill=(255, 255, 255), anchor="rm")
+    return img.convert("RGB")
+
+
 def battle_image(title, sub, left, right, left_label, right_label, verdict=None, boss=None):
     """Màn đấu pet: hai đội đối đầu. left/right = list fighter (hp giảm dần sau trận).
     verdict = (chữ, màu, dòng phụ) → dải kết quả; boss = {sp, name, lv, done} → dải boss ngày."""
