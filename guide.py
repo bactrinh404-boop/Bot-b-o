@@ -175,7 +175,7 @@ def p_thucung():
     return [
         ("Cơ bản", (
             "**Vòng đời:** mua trứng → ấp (3 phút – 2 giờ) → nở thú (Thường → Thần Thoại, thêm 2 hạng **Giới Hạn** không rơi từ trứng) → "
-            "cho ăn lên cấp → cử đi **thám hiểm 1 phút – 12 giờ** lấy vàng, hoặc **săn thú** nhanh mỗi phút.\n\n"
+            "cho ăn lên cấp → cử đi **thám hiểm 1 phút – 12 giờ** lấy vàng, hoặc **săn thú** nhanh mỗi 30 giây.\n\n"
             "• **Cấp tối đa 50** ở ★1, **+25 cấp cho mỗi ★ thêm** (★5 = cấp 150).\n"
             "• Thú hiếm + cấp cao + đồ nâng cấp = nhiều vàng hơn. Thú có **hệ** (Mèo, Chó, Chim, Thỏ, Rùa, Rồng): đi vùng hợp hệ được **+10% vàng**.\n"
             "• 🎁 Mỗi ngày **1 trứng miễn phí**. Nhận liên tiếp để tăng chuỗi 🔥, ngày thứ 7 ra **Trứng Bạc**.\n"
@@ -185,17 +185,36 @@ def p_thucung():
             "**Bắt đầu:** gõ `!thucung` (`!pet`, `!tc`) để mở chuồng.")),
         ("Bảng lệnh", (
             "• **`!thucung`** — mở chuồng: mua trứng, cho ăn, thám hiểm, nâng cấp, chợ\n"
-            "• **`!santhu [số #]`** (`!hunt`) — săn nhanh, hồi **60 giây**: vàng + XP, có thể nhặt Bánh Quy, phụ kiện, Trứng Bạc. Bỏ trống số # thì dùng thú cấp cao nhất đang rảnh\n"
+            "• **`!santhu [số #]`** (`!hunt`) — săn nhanh, hồi **30 giây**: vàng + XP, có thể nhặt Bánh Quy, phụ kiện, Trứng Bạc. Bỏ trống số # thì dùng thú cấp cao nhất đang rảnh\n"
             "• **`!chothu`** — Chợ Thú, xem & mua thú người khác rao\n"
             "• **`!banthu <số #> <giá>`** — đăng bán nhanh (thuế chợ 5%, tối đa 5 tin)\n"
             "• **`!xem <số #> [@người]`** — thẻ thú để khoe\n"
             "• **`!mac <số #> <mã>`** / **`!thao <số #> <hat|back|aura>`** — mặc/tháo phụ kiện\n"
             "• **`!nangsao <số #>`** — hiến thú trùng loài để thêm ★ (+10% vàng mỗi sao, tối đa ★5)\n"
             "• **`!ghep [mã]`** — ghép **3 món trùng** thành bản ✦ mạnh hơn 30% (phí 50% giá món)\n"
+            "• **`!chiso <số #> [@người]`** — ảnh chỉ số chiến đấu: HP, ATK, DEF, SPD, chí mạng, né + vai trò\n"
+            "• **`!danhquai`** (`!quai`, `!dq`) — đánh quái ngẫu nhiên bằng đội hình, hồi **30 giây**: thắng được vàng + XP, trận diễn ra từng vòng ngay trong chat, thắng liên tiếp được **chuỗi 🔥 +10% vàng/trận**\n"
+            "• **`!doihinh <#> [#] [#]`** — xếp đội 1–3 thú (thú đầu đứng tuyến đầu) • **`!daupet`** — đánh ải, Boss ngày\n"
+            "• **`!thachdau @người`** — giao hữu với đội người khác, trận diễn ra từng vòng ngay trong chat\n"
             "• **`!bosuutap`** — bộ sưu tập, thưởng khi đủ loài của một hạng\n"
             "• **`!toppet`** — bảng xếp hạng • **`!nhiemvu`** — nhiệm vụ ngày/tuần trả vàng ngay\n"
             "• **`!phukien`** — cửa hàng phụ kiện\n"
             "• **`!kiemdo`** — hướng dẫn kiếm đồ xịn có ảnh: nguồn đồ, món mạnh nhất, bản ✦, các bộ")),
+        ("Chiến đấu & chỉ số", (
+            "**Chỉ số mỗi thú** (xem bằng `!chiso <số #>`): ❤️ **HP** máu • ⚔️ **ATK** sức đánh • 🛡️ **DEF** phòng thủ (giảm sát thương nhận) • "
+            "💨 **SPD** tốc độ (nhanh đánh trước) • 💥 **Chí mạng** (đòn ×1,5) • 🌀 **Né** (tránh hẳn một đòn).\n"
+            "Chỉ số tăng theo cấp, độ hiếm, ★, Shiny và phụ kiện (Mũ → ATK, Lưng → HP + DEF, Hào quang → SPD); mỗi loài lệch nhẹ ±8%.\n\n"
+            "**Vai trò theo hệ — để build đội:**\n"
+            "• 🛡️ **Rùa — Tanker:** HP + DEF cao nhất, đánh yếu. Xếp **đứng đầu** để gánh đòn.\n"
+            "• 🗡️ **Mèo — Sát thủ:** ATK + chí mạng cao, mỏng máu.\n"
+            "• 🐉 **Rồng — Bá chủ:** ATK cao, đủ máu và giáp.\n"
+            "• 🪽 **Chim — Tốc độ:** nhanh nhất, né khá, giáp mỏng.\n"
+            "• 🌀 **Thỏ — Né tránh:** né nhiều nhất, sức đánh vừa.\n"
+            "• ⚔️ **Chó — Chiến binh:** cân bằng.\n\n"
+            "**Xếp đội:** địch luôn đánh thú **đứng đầu** còn sống trước, nên `!doihinh <Rùa> <Mèo> <Chim>` thường tốt hơn xếp ngược. "
+            "Đủ 3 thú cùng hệ +15% ATK/HP/DEF, 3 hệ khác nhau +10%.\n\n"
+            "**Nơi đánh:** `!danhquai` (quái ngẫu nhiên, cấp quanh đội của bạn, hạng ngẫu nhiên) • `!daupet` (60 ải, Boss ngày) • `!thachdau @người`. "
+            "Thắng được XP cho cả đội, đánh quái và ải còn được vàng.")),
         ("Thời tiết & thú hiếm", (
             "• 🌦️ Thời tiết **chung cả server**, đổi mỗi **3 giờ** (nắng, mưa, sương mù, tuyết, bão, sao băng, cầu vồng, nguyệt thực). "
             "Mỗi loại **+vàng** một vùng và **−15%** một vùng khác.\n"
@@ -245,7 +264,8 @@ def p_lenh():
             "`!quayhu <cược>` • `!doanso <cược>`\n"
             "Mỗi lệnh bỏ trống cược hoặc gõ `luat` sẽ hiện luật.")),
         ("Thú cưng", (
-            "`!thucung` • `!santhu [#]` • `!chothu` • `!banthu <#> <giá>` • `!xem <#>`\n"
+            "`!thucung` • `!santhu [#]` • `!chothu` • `!banthu <#> <giá>` • `!xem <#>` • `!chiso <#>`\n"
+            "`!danhquai` • `!doihinh` • `!daupet` • `!thachdau @người`\n"
             "`!mac` • `!thao` • `!ghep` • `!nangsao <#>` • `!bosuutap` • `!toppet`\n"
             "`!nhiemvu` • `!phukien` • `!kiemdo`")),
         ("Tiện ích", (

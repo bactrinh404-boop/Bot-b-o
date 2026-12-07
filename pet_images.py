@@ -1567,8 +1567,43 @@ def _fslot(img, x, y, w, f, enemy):
         _stars(d, x + w - 12, y + 18, star)
     d.text((tx, y + 34), T(f"Cấp {f['lv']} • {rname}"), font=get_font(13, False), fill=(110, 120, 140) if dead else rcol)
     bar(d, tx, y + 56, w - 112, 10, max(0.0, f["hp"]) / f["max"], (226, 84, 84) if enemy else (90, 210, 130))
-    t = T(f"HP {short(max(0, int(f['hp'])))}/{short(int(f['max']))} • ATK {short(int(f['atk']))} • SPD {f['spd']}")
+    t = T(f"HP {short(max(0, int(f['hp'])))} • ATK {short(int(f['atk']))} • DEF {short(int(f.get('def', 0)))} • SPD {f['spd']}")
     d.text((tx, y + 72), t, font=fit_font(d, t, 12, w - 108), fill=(190, 200, 218))
+
+
+STAT_ROWS = (("hp", "HP — máu", (90, 210, 130)), ("atk", "ATK — sức đánh", (255, 120, 90)), ("def", "DEF — phòng thủ", (90, 160, 255)),
+             ("spd", "SPD — tốc độ", (255, 205, 80)), ("crit", "Chí mạng", (255, 100, 180)), ("eva", "Né đòn", (160, 120, 255)))
+
+
+def stat_card(code, lv, title, st, role, mult, mult_all, spd_top, lines=(), shiny=False, star=1, acc=None, xp=None):
+    """Thẻ chỉ số chiến đấu. st = combat_stats(); mult = (nhân HP, ATK, DEF...) của hệ thú, mult_all = của mọi hệ.
+    Thanh dài = mạnh so với hệ mạnh nhất ở chỉ số đó (cùng cấp, độ hiếm) → nhìn ra vai trò; con số bên phải là chỉ số thật."""
+    if not HAS_PIL:
+        return None
+    W, H = 640, 150 + len(STAT_ROWS) * 44 + 28 + 22 * len(lines)
+    img = gradient(W, H, BG_TOP, BG_BOT).convert("RGBA")
+    rname, rcol, _ = RARITY[SPECIES[code]["r"]]
+    ImageDraw.Draw(img).rectangle([0, 0, W, 6], fill=rcol)
+    img.alpha_composite(sprite_scaled(code, 110, shiny, acc), (20, 22))
+    d = ImageDraw.Draw(img)
+    shadow_text(d, (150, 24), T(_plain(title), 26), get_font(26), (255, 255, 255))
+    d.text((152, 66), T(f"{_plain(SPECIES[code]['name'])} • Cấp {lv} • {rname}", 40), font=get_font(16, False), fill=rcol)
+    d.text((152, 94), T(f"Vai trò: {_plain(role)}"), font=get_font(16), fill=AMBER)
+    for i, (k, lab, col) in enumerate(STAT_ROWS):
+        y = 150 + i * 44
+        if k in ("crit", "eva"):
+            frac, val = st[k] / 0.25, f"{st[k]:.0%}"
+        elif k == "spd":
+            frac, val = st[k] / spd_top, str(st[k])
+        else:
+            j = ("hp", "atk", "def").index(k)
+            frac, val = mult[j] / max(m[j] for m in mult_all), short(st[k])
+        d.text((24, y + 10), T(lab), font=get_font(15), fill=(214, 222, 236), anchor="lm")
+        bar(d, 190, y + 3, 330, 14, max(0.04, min(1.0, frac)), col)
+        d.text((W - 24, y + 10), T(val), font=get_font(17), fill=(255, 255, 255), anchor="rm")
+    for i, ln in enumerate(lines):
+        d.text((24, 150 + len(STAT_ROWS) * 44 + 10 + 22 * i), T(_plain(ln), 70), font=get_font(14, False), fill=(170, 184, 206))
+    return img.convert("RGB")
 
 
 def battle_image(title, sub, left, right, left_label, right_label, verdict=None, boss=None):

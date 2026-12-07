@@ -189,7 +189,7 @@ def pstate(u):
                  ("pet_zoo_claimed", []), ("pet_hatched", 0), ("pet_streak", 0), ("pet_hunt_at", 0),
                  ("pet_shards", {}), ("pet_ltd", []), ("pet_quest", {}),
                  ("pet_team", []), ("pet_stage", 0), ("pet_arena", {}), ("pet_wins", 0), ("pet_tokens", {}),
-                 ("pet_boss", {}), ("pet_ach", []), ("pet_treasures", 0), ("pet_evt_claimed", []), ("pet_bag", [])):
+                 ("pet_boss", {}), ("pet_mon_at", 0), ("pet_mon_streak", 0), ("pet_ach", []), ("pet_treasures", 0), ("pet_evt_claimed", []), ("pet_bag", [])):
         u.setdefault(k, v)
     now = time.time()
     for e in u["pet_eggs"]:
@@ -679,7 +679,7 @@ def breed(u, a, b, rng=random):
     return f"🧬 Lai tạo ra **{pet_title(pet)}**! (-{short(fee)} Vàng, hai thú bố mẹ đã mất)", pet
 
 
-HUNT_CD = 60   # giây giữa hai lần !santhu
+HUNT_CD = 30   # giây giữa hai lần !santhu
 STREAK_GOLD = 20_000   # vàng thưởng mỗi ngày trong chuỗi (tối đa 7 ngày)
 
 
@@ -896,7 +896,13 @@ def all_listings(db):
 # ==========================================
 TEAM_MAX, ROUNDS_MAX, LOG_MAX = 3, 30, 12
 KIND_SPD = {"cat": 3, "bird": 4, "dog": 1, "bunny": 3, "dragon": 2, "turtle": -2}   # hệ số tốc độ theo hệ
-ACC_COMBAT = {"hat": ("atk", 0.06), "back": ("hp", 0.08), "aura": ("spd", 0.05)}   # phụ kiện cộng theo Ô (không theo từng món); bản ✦ ×PREMIUM_MULT
+# vai trò theo hệ: (nhân HP, nhân ATK, nhân DEF, tỉ lệ chí mạng, tỉ lệ né) — build đội: Rùa gánh đầu, Mèo/Rồng gây sát thương, Chim/Thỏ nhanh + né
+KIND_ROLE = {"turtle": (1.35, 0.80, 1.60, 0.05, 0.00), "dog": (1.10, 1.10, 1.00, 0.10, 0.02), "cat": (0.90, 1.15, 0.80, 0.20, 0.08),
+             "bird": (0.85, 1.05, 0.70, 0.12, 0.15), "bunny": (0.95, 0.90, 0.90, 0.10, 0.20), "dragon": (1.10, 1.20, 1.10, 0.15, 0.03)}
+ROLE_NAME = {"turtle": "🛡️ Tanker", "dog": "⚔️ Chiến binh", "cat": "🗡️ Sát thủ", "bird": "🪽 Tốc độ", "bunny": "🌀 Né tránh", "dragon": "🐉 Bá chủ"}
+# phụ kiện cộng theo Ô (không theo từng món); bản ✦ ×PREMIUM_MULT. shortcut: phụ kiện chưa cộng crit/né, thêm khi muốn món chuyên crit
+ACC_COMBAT = {"hat": (("atk", 0.06),), "back": (("hp", 0.08), ("def", 0.08)), "aura": (("spd", 0.05),)}
+CRIT_MULT = 1.5
 SYN_SAME, SYN_MIXED = 0.15, 0.10         # 3 thú cùng hệ • 3 hệ khác nhau (cộng vào ATK và HP)
 STAGE_MAX, STAGE_DAILY, PVP_DAILY = 60, 10, 10   # ải cuối • lượt ải/ngày • trận PvP thắng có thưởng/ngày
 STAGE_RARITY = ((5, "C"), (12, "R"), (25, "E"), (40, "L"))   # ải ≤ mốc → hạng thú địch; qua hết = Thần Thoại
@@ -907,14 +913,18 @@ XP_STAGE, XP_PVP = 10, 20                # XP mỗi thú của đội: 10 + 2×�
 
 
 def combat_stats(pet):
-    """{hp, atk, spd} từ cấp, độ hiếm, sao, Shiny, phụ kiện (cộng theo ô Mũ/Lưng/Hào quang)."""
+    """{hp, atk, def, spd, crit, eva} từ cấp, độ hiếm, sao, Shiny, hệ (vai trò), loài (lệch ±8% cố định) và phụ kiện (theo ô Mũ/Lưng/Hào quang)."""
     lv, sp = pet["lv"], SP[pet["sp"]]
     p = PI.RARITY[sp["r"]][2] ** 0.6 * (1 + 0.1 * (pet.get("star", 1) - 1)) * (1.15 if pet.get("shiny") else 1.0)
-    st = {"hp": (60 + 12 * lv) * p, "atk": (8 + 2 * lv) * p, "spd": 10 + lv // 5 + KIND_SPD[sp["kind"]]}
-    for slot, (k, v) in ACC_COMBAT.items():
+    mh, ma, md, crit, eva = KIND_ROLE[sp["kind"]]
+    jit = lambda k: 0.92 + 0.16 * random.Random(pet["sp"] + k).random()   # mỗi loài một chút khác nhau, không đổi giữa các lần
+    st = {"hp": (60 + 12 * lv) * p * mh * jit("hp"), "atk": (8 + 2 * lv) * p * ma * jit("atk"), "def": (4 + lv) * p * md * jit("def"),
+          "spd": 10 + lv // 5 + KIND_SPD[sp["kind"]]}
+    for slot, fx in ACC_COMBAT.items():
         if (a := PI.ACCESSORIES.get((pet.get("acc") or {}).get(slot))):
-            st[k] *= 1 + v * (PI.PREMIUM_MULT if "from" in a else 1)
-    return {k: max(1, int(v)) for k, v in st.items()}
+            for k, v in fx:
+                st[k] *= 1 + v * (PI.PREMIUM_MULT if "from" in a else 1)
+    return {**{k: max(1, int(v)) for k, v in st.items()}, "crit": crit, "eva": eva}
 
 
 def synergy(pets):
@@ -926,7 +936,8 @@ def synergy(pets):
 def fighter(pet, syn=0.0):
     s = combat_stats(pet)
     hp = s["hp"] * (1 + syn)
-    return {"name": SP[pet["sp"]]["name"], "hp": hp, "max": hp, "atk": s["atk"] * (1 + syn), "spd": s["spd"],
+    return {"name": SP[pet["sp"]]["name"], "hp": hp, "max": hp, "atk": s["atk"] * (1 + syn), "def": s["def"] * (1 + syn), "spd": s["spd"],
+            "crit": s["crit"], "eva": s["eva"],
             "sp": pet["sp"], "lv": pet["lv"], "look": look_of(pet)}   # 3 khoá cuối chỉ để vẽ ảnh trận đấu
 
 
@@ -948,27 +959,36 @@ def team_power(u):
 
 def simulate(a, b, rng=random, rounds=ROUNDS_MAX):
     """Hai đội (list fighter — bị sửa hp tại chỗ) đánh theo vòng, nhanh đánh trước, đòn nhắm địch còn sống đầu tiên.
-    → {win: a|b|draw, log, dmg_a, dmg_b, pct_a, pct_b}. Hết vòng: bên còn % HP tổng cao hơn thắng."""
+    → {win: a|b|draw, log, snap, dmg_a, dmg_b, pct_a, pct_b}. Hết vòng: bên còn % HP tổng cao hơn thắng.
+    Sát thương = ATK × ATK/(ATK+DEF thủ) (DEF càng cao càng giảm, không bao giờ về 0); chí mạng ×CRIT_MULT; thủ có thể né. snap = máu hai đội đầu trận + sau mỗi vòng, rl = các đòn của từng vòng (để diễn trận trực tiếp)."""
     side, dmg, log, cut = {"a": a, "b": b}, {"a": 0.0, "b": 0.0}, [], False
     alive = lambda t: [f for f in t if f["hp"] > 0]
+    hps = lambda: ([f["hp"] for f in a], [f["hp"] for f in b])
+    snap, rl = [hps()], []
     for _ in range(rounds):
+        cur = []
         for f, k in sorted(((f, k) for k, t in side.items() for f in t), key=lambda x: -x[0]["spd"]):
             foes = alive(side["b" if k == "a" else "a"])
             if f["hp"] <= 0 or not foes:
                 continue
-            t, crit = foes[0], rng.random() < 0.10
-            hit = min(f["atk"] * rng.uniform(0.9, 1.1) * (1.5 if crit else 1), t["hp"])   # không tính phần thừa khi hạ gục
+            t, crit = foes[0], rng.random() < f.get("crit", 0.10)
+            miss = rng.random() < t.get("eva", 0)
+            hit = 0.0 if miss else min(f["atk"] * rng.uniform(0.9, 1.1) * (CRIT_MULT if crit else 1) * f["atk"] / (f["atk"] + t.get("def", 0)), t["hp"])   # không tính phần thừa khi hạ gục
             t["hp"] -= hit
             dmg[k] += hit
+            line = f"{'🟦' if k == 'a' else '🟥'} {f['name']} → {t['name']} " + ("💨 né" if miss else f"-{short(int(hit))}{' 💥' if crit else ''}{' ☠️' if t['hp'] <= 0 else ''}")
+            cur.append(line)
             if len(log) < LOG_MAX:
-                log.append(f"{'🟦' if k == 'a' else '🟥'} {f['name']} → {t['name']} -{short(int(hit))}{' 💥' if crit else ''}{' ☠️' if t['hp'] <= 0 else ''}")
+                log.append(line)
             else:
                 cut = True
+        snap.append(hps())
+        rl.append(cur)
         if not alive(a) or not alive(b):
             break
     pct = {k: sum(max(0.0, f["hp"]) for f in t) / (sum(f["max"] for f in t) or 1) for k, t in side.items()}
     win = "a" if not alive(b) else "b" if not alive(a) else "a" if pct["a"] > pct["b"] else "b" if pct["b"] > pct["a"] else "draw"
-    return {"win": win, "log": log + (["…"] if cut else []), "dmg_a": dmg["a"], "dmg_b": dmg["b"], "pct_a": pct["a"], "pct_b": pct["b"]}
+    return {"win": win, "log": log + (["…"] if cut else []), "snap": snap, "rl": rl, "dmg_a": dmg["a"], "dmg_b": dmg["b"], "pct_a": pct["a"], "pct_b": pct["b"]}
 
 
 def stage_enemies(n):
@@ -976,6 +996,22 @@ def stage_enemies(n):
     rng = random.Random(n)
     pool = [c for c, s in SP.items() if s["r"] == next((r for cap, r in STAGE_RARITY if n <= cap), "M")]
     return [fighter({"sp": rng.choice(pool), "lv": 3 + 2 * n}) for _ in range(TEAM_MAX)]
+
+
+MONSTER_CD = 30                                  # giây giữa hai lần !danhquai
+MONSTER_RARITY = (("C", 55), ("R", 30), ("E", 12), ("L", 3))   # tỉ lệ hạng quái ngẫu nhiên
+STREAK_BONUS, STREAK_CAP = 0.10, 10                 # mỗi trận thắng liên tiếp +10% vàng, tối đa 10 trận (+90%); thua là về 0
+MONSTER_GOLD = 0.3                               # thắng: vàng = hunt_gold(thú mạnh nhất) × hệ số này (rẻ hơn !santhu vì đã có thêm XP)
+
+
+def monster_team(pets, rng=random):
+    """Quái ngẫu nhiên: bằng số thú trong đội, cấp quanh cấp trung bình (±2), hạng ngẫu nhiên theo MONSTER_RARITY."""
+    lv = max(1, round(sum(p["lv"] for p in pets) / len(pets)))
+    out = []
+    for _ in pets:
+        r = rng.choices([r for r, _ in MONSTER_RARITY], [w for _, w in MONSTER_RARITY])[0]
+        out.append(fighter({"sp": rng.choice([c for c, s in SP.items() if s["r"] == r]), "lv": max(1, lv + rng.randint(-2, 2))}))
+    return out
 
 
 def boss_fighter(sp, hp_mult):
@@ -1580,7 +1616,8 @@ class PetCog(commands.Cog):
         u["pet_team"] = ids
         self.bot.save_local()
         pets = team_pets(u)
-        return "✅ Đội hình: " + ", ".join(f"**{pet_title(p)}**" for p in pets) + f"\n{syn_text(pets)}"
+        return ("✅ Đội hình (thú đầu tiên đứng tuyến đầu, bị đánh trước — nên xếp Tanker 🛡️ lên đầu): "
+                + " ➜ ".join(f"**{pet_title(p)}** {ROLE_NAME[SP[p['sp']]['kind']].split()[0]}" for p in pets) + f"\n{syn_text(pets)}")
 
     def _fight(self, uid, u, enemies, rng, rounds=ROUNDS_MAX):
         """→ (kết quả | None, lỗi). Thiếu đội thì không đánh."""
@@ -1641,6 +1678,31 @@ class PetCog(commands.Cog):
         return (f"👹 **Boss ngày {boss['name'][2:]}** — {battle_text(res)}\nĐã hạ **{lost:.0%}** máu boss" + (" — **HẠ GỤC!** 🎉" if killed else "")
                 + f"\n💰 +{short(gold)} Vàng")
 
+    def do_monster(self, uid, rng=random):
+        """Đánh quái ngẫu nhiên bằng đội hình (như owo): thắng được vàng + XP cho cả đội, thua chỉ được 1/4 XP. Hồi MONSTER_CD giây."""
+        u, now = self.prof(uid), time.time()
+        if (wait := u["pet_mon_at"] + MONSTER_CD - now) > 0:
+            return f"⏳ Đội đang nghỉ — đánh quái tiếp sau **{int(wait) + 1} giây**."
+        pets = team_pets(u)
+        res, err = self._fight(uid, u, monster_team(pets, rng), rng) if pets else (None, "❌ Chưa có đội hình — chọn 1–3 thú ở `!daupet` hoặc `!doihinh <số #> <số #> <số #>`.")
+        if err:
+            return err
+        u["pet_mon_at"] = now
+        lv = max(f["lv"] for f in self.last_fight[int(uid)][1])
+        won = res["win"] == "a"
+        xp = (5 + lv // 2) if won else max(1, (5 + lv // 2) // 4)
+        u["pet_mon_streak"] = u["pet_mon_streak"] + 1 if won else 0
+        bonus = 1 + STREAK_BONUS * min(u["pet_mon_streak"] - 1, STREAK_CAP - 1) if won else 0
+        gold = int(best_gold(pets) * MONSTER_GOLD * bonus) if won else 0
+        ups = self._team_xp(u, xp)
+        u["money"] += gold
+        if gold:
+            self.bot.money_src[int(uid)] = ("Thú Cưng · đánh quái", now)
+        self.bot.save_local()
+        return (f"👾 **Đánh quái** — {battle_head(res)}\n" + (f"💰 +{short(gold)} Vàng • " if won else "") + f"✨ +{xp} XP chia cho đội"
+                + (f" • 🆙 {ups} lần lên cấp" if ups else "")
+                + (f"\n🔥 **Chuỗi thắng {u['pet_mon_streak']}** (+{round((bonus - 1) * 100)}% vàng, tối đa +{round(STREAK_BONUS * (STREAK_CAP - 1) * 100)}%)" if won else "\n💔 Mất chuỗi thắng"))
+
     def do_duel(self, uid, target, rng=random):
         """Giao hữu với đội của người khác (họ không cần có mặt). Không cược vàng; chỉ thắng mới tính thưởng, tối đa PVP_DAILY trận/ngày."""
         if uid == target.id:
@@ -1651,7 +1713,7 @@ class PetCog(commands.Cog):
         res, err = self._fight(uid, u, team_fighters(t), rng) if team_pets(t) else (None, f"❌ **{target.display_name}** chưa lập đội hình.")
         if err:
             return err
-        a, out = arena(u), f"⚔️ **Thách đấu {target.display_name}** — {battle_text(res)}"
+        a, out = arena(u), f"⚔️ **Thách đấu {target.display_name}** — {battle_head(res)}"
         if res["win"] == "a":
             if a["pvp"] < PVP_DAILY:
                 a["pvp"] += 1
@@ -2017,8 +2079,33 @@ class PetCog(commands.Cog):
         if member is None:
             return await ctx.send("Cách dùng: `!thachdau @người` — đánh giao hữu với đội của họ (không cược vàng).")
         note, fight = self.run_fight(ctx.author.id, f"Thách đấu {member.display_name}"[:30], self.do_duel, member)
-        f = await fight_file(fight)
-        await ctx.send(note, **({"file": f} if f else {}))
+        await play_fight(ctx, note, fight)
+
+    @commands.command(name="danhquai", aliases=["quai", "monster", "dq"])
+    async def danhquai(self, ctx):
+        note, fight = self.run_fight(ctx.author.id, "Đánh quái", self.do_monster)
+        await play_fight(ctx, note, fight)
+
+    @commands.command(name="chiso", aliases=["stats", "thongso", "chisopet"])
+    async def chiso(self, ctx, pid: int = None, member: discord.Member = None):
+        if pid is None:
+            return await ctx.send("Cách dùng: `!chiso <số #> [@người]` — xem chỉ số chiến đấu (HP, ATK, DEF, SPD, chí mạng, né) và vai trò của thú.")
+        owner = member or ctx.author
+        p = find_pet(self.prof(owner.id), pid)
+        if p is None:
+            return await ctx.send("❌ Không tìm thấy thú mang số # đó.")
+        c, kind = combat_stats(p), SP[p["sp"]]["kind"]
+        text = (f"**{pet_title(p)}** • Cấp {p['lv']} • {ROLE_NAME[kind]}\n"
+                f"❤️ HP {short(c['hp'])} • ⚔️ ATK {short(c['atk'])} • 🛡️ DEF {short(c['def'])} • 💨 SPD {c['spd']} • 💥 Chí mạng {c['crit']:.0%} • 🌀 Né {c['eva']:.0%}")
+        f = None
+        if HAS_PIL:
+            try:
+                top = {"spd": 10 + p["lv"] // 5 + max(KIND_SPD.values())}
+                f = to_file(await asyncio.to_thread(lambda: PI.stat_card(p["sp"], p["lv"], f"Chỉ số của {owner.display_name}"[:28], c, ROLE_NAME[kind], KIND_ROLE[kind],
+                                                                          list(KIND_ROLE.values()), top["spd"], bonus_lines(p), **card_kwargs(p))), "chiso.png")
+            except Exception as ex:
+                print(f"⚠️ Lỗi vẽ chỉ số: {ex}")
+        await ctx.send(text if f is None else text.split("\n")[0], **({"file": f} if f else {}))
 
     @commands.command(name="thanhtuu", aliases=["thanhtich", "ach"])
     async def thanhtuu(self, ctx):
@@ -3138,9 +3225,13 @@ class MarketView(OwnedView):
         await interaction.response.send_modal(SellModal(self.cog))
 
 
-def battle_text(res):
+def battle_head(res):
     head = {"a": "🏆 **THẮNG**", "b": "💀 **THUA**", "draw": "🤝 **HOÀ**"}[res["win"]]
-    return f"{head} (còn bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%})\n" + "\n".join(res["log"])
+    return f"{head} (còn bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%})"
+
+
+def battle_text(res):
+    return battle_head(res) + "\n" + "\n".join(res["log"])
 
 
 VERDICT = {"a": ("THẮNG", (70, 190, 110)), "b": ("THUA", (226, 84, 84)), "draw": ("HÒA", (140, 150, 170))}
@@ -3152,6 +3243,50 @@ def fight_image(fight):
     word, col = VERDICT[res["win"]]
     return PI.battle_image(label, "Kết quả trận đấu", fs, foes, "ĐỘI CỦA BẠN", "ĐỐI THỦ",
                            verdict=(word, col, f"Còn lại: bạn {res['pct_a']:.0%} • địch {res['pct_b']:.0%}"))
+
+
+LIVE_STEPS, LIVE_DELAY = 8, 1.3   # shortcut: trận dài gộp lại tối đa LIVE_STEPS lần sửa tin nhắn (Discord giới hạn tốc độ sửa); muốn mượt hơn thì tăng bước, giảm delay
+KIND_EMO = {"cat": "🐱", "dog": "🐶", "bird": "🐦", "bunny": "🐰", "turtle": "🐢", "dragon": "🐉"}
+
+
+def hp_bar(h, m, col):
+    k = 0 if h <= 0 else min(10, max(1, int(10 * h / m + 0.999)))
+    return col * k + "⬛" * (10 - k)
+
+
+def team_text(fs, hps, col):
+    return "\n".join(f"{KIND_EMO[SP[f['sp']]['kind']]} **{f['name']}** Lv{f['lv']}{' ☠️' if h <= 0 else ''}\n{hp_bar(h, f['max'], col)} {short(max(0, int(h)))}/{short(int(f['max']))}"
+                     for f, h in zip(fs, hps))
+
+
+def live_embed(label, fs, foes, hps, lines, head):
+    e = discord.Embed(title=f"⚔️ {label}", color=0xe5484d, description=f"**{head}**\n" + "\n".join(lines))
+    e.add_field(name="🟦 Đội của bạn", value=team_text(fs, hps[0], "🟩"), inline=True)
+    e.add_field(name="🟥 Đối thủ", value=team_text(foes, hps[1], "🟥"), inline=True)
+    return e
+
+
+async def play_fight(ctx, note, fight):
+    """Diễn trận như owo: một tin nhắn tự sửa từng vòng (máu tụt, đòn đánh chạy ra), cuối cùng đổi thành kết quả + ảnh. Phần thưởng đã ghi xong từ trước."""
+    if not fight:
+        return await ctx.send(note)
+    fs, foes, res, label = fight
+    snap, rl = res["snap"], res["rl"]
+    n = len(rl)
+    steps = sorted({round(i * n / LIVE_STEPS) for i in range(1, LIVE_STEPS + 1)}) if n > LIVE_STEPS else list(range(1, n + 1))
+    try:
+        msg = await ctx.send(embed=live_embed(label, fs, foes, snap[0], ["Hai đội lao vào nhau!"], "Chuẩn bị..."))
+        prev = 0
+        for k in steps:
+            await asyncio.sleep(LIVE_DELAY)
+            lines = [x for r in rl[prev:k] for x in r][-6:]
+            prev = k
+            await msg.edit(embed=live_embed(label, fs, foes, snap[k], lines, f"Vòng {k}/{n}"))
+        await asyncio.sleep(LIVE_DELAY)
+        f = await fight_file(fight)
+        await msg.edit(content=note, embed=None, attachments=[f] if f else [])
+    except discord.HTTPException:   # tin nhắn bị xoá/lỗi mạng giữa chừng: vẫn báo kết quả
+        await ctx.send(note)
 
 
 async def fight_file(fight):
